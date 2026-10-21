@@ -1,0 +1,38 @@
+import { Test } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { AppModule } from './../src/app.module.js';
+import { configureHttp } from '../src/platform/http/configure-http.js';
+
+describe('AppController (e2e)', () => {
+  let app: INestApplication<App>;
+
+  beforeEach(async () => {
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+
+    app = moduleFixture.createNestApplication();
+    configureHttp(app);
+    await app.init();
+  });
+
+  it('GET /api/v1/health boots all modules and reports liveness', () => {
+    return request(app.getHttpServer())
+      .get('/api/v1/health')
+      .expect(200)
+      .expect({ name: 'nuzulna-backend', status: 'ok' });
+  });
+
+  it('does not expose unimplemented rental operations', () => {
+    return request(app.getHttpServer())
+      .post('/api/v1/rentals/contracts')
+      .send({})
+      .expect(404);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+});

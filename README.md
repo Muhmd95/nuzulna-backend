@@ -1,0 +1,108 @@
+# Nuzulna Backend
+
+NestJS modular monolith for the Nuzulna apartment rental learning project.
+
+## Current state
+
+The runnable foundation contains six business modules, 17 internal modules,
+environment validation, and an HTTP health endpoint. Each internal module has a
+controller, service, and repository wired through Nest dependency injection.
+Business operations, authentication, and persistence are not implemented.
+Empty controllers expose no business endpoints.
+
+**Selected:** TypeScript, NestJS, PostgreSQL, modular monolith.
+**Pending:** ORM/driver, migrations tooling, authentication strategy, frontend stack.
+Communication and notifications are deferred from the initial scope.
+
+## Requirements and setup
+
+- Node.js 24.x, version 24.15 or newer. Initially verified with 24.18.0.
+- npm 11.x.
+- PostgreSQL becomes necessary when database integration is implemented.
+
+From this repository in PowerShell:
+
+```powershell
+npm ci
+Copy-Item .env.example .env
+npm run start:dev
+```
+
+The server loads .env at startup; existing environment variables take precedence.
+The default address is 127.0.0.1:3000. Change HOST and PORT when necessary.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:3000/api/v1/health
+```
+
+Expected response:
+
+```json
+{ "name": "nuzulna-backend", "status": "ok" }
+```
+
+This is a liveness check, not database readiness. No database connection is opened.
+Unimplemented business endpoints return HTTP 404.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| npm run start:dev | Start Nest with file watching |
+| npm run build | Compile the production application |
+| npm run start:prod | Run the compiled application after building |
+| npm run typecheck | Type-check application and tests |
+| npm run lint | Run the starter's type-aware Oxlint checks |
+| npm run format | Format source, tests, and configuration |
+| npm run format:check | Check formatting without modifying files |
+| npm test | Run unit and architecture tests with Vitest |
+| npm run test:architecture | Check module boundaries and dependency directions |
+| npm run test:e2e | Boot all modules and exercise the HTTP boundary |
+| npm run check | Run the complete local verification sequence |
+
+Vitest and Oxlint came with the official Nest starter used for this repository.
+No deployment provider or ORM has been added.
+
+## Business modules
+
+| Module | Internal modules |
+| --- | --- |
+| Identity | accounts, authentication, profiles, access |
+| Properties | inventory, listings, verification |
+| Discovery | accommodation-search |
+| Viewings | requests, scheduling |
+| Rentals | applications, contracts, availability, stays, extensions |
+| Reviews | property-reviews, people-reviews |
+
+Inside each internal module:
+
+```text
+applications/
+├── rental-applications.module.ts
+├── rental-applications.controller.ts
+├── rental-applications.service.ts
+├── rental-applications.repository.ts
+├── dto/
+├── domain/
+├── ports/
+└── README.md
+```
+
+The primary organization is **controller → service → repository**. Empty supporting
+directories are optional extension points; add abstractions when a real operation needs them.
+Database queries belong directly in each repository; there is no separate persistence folder.
+
+## Start here
+
+1. Read [architecture overview](docs/architecture/overview.md).
+2. Read [module boundaries](docs/architecture/module-boundaries.md) and
+   [contribution instructions](CONTRIBUTING.md), including
+   [Git commit conventions](COMMIT_CONVENTIONS.md).
+3. Agree the remaining policies in the business-rule documents.
+4. Choose PostgreSQL access and migration tools.
+5. Implement one database-backed feature, with validation and permissions, through
+   controller, service, and repository.
+
+The parent folder's Nuzulna_Learning_and_Implementation_Plan.md is the team delivery
+plan outside this standalone repository. Architecture decisions that must travel
+with source code are recorded under docs/.
