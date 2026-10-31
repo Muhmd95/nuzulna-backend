@@ -177,6 +177,14 @@ CREATE TABLE contracts (
   updated_at      timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE UNIQUE INDEX one_active_contract_per_user_per_listing
+  ON contracts (listing_id, user_id)
+  WHERE status IN ('confirmed', 'active');      -- at most one confirmed/active contract per user per listing
+
+CREATE UNIQUE INDEX one_active_contract_per_user_per_room
+  ON contracts (room_id, user_id)
+  WHERE status IN ('confirmed', 'active') AND room_id IS NOT NULL;   -- room-level contracts only; NULL room_id = whole-apartment contract
+
 CREATE TABLE apartment_reviews (
   id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   contract_id  BIGINT NOT NULL UNIQUE REFERENCES contracts(id),  -- one review per contract; eligibility = recorded stay (§15.2)
