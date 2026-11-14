@@ -1,0 +1,26 @@
+openapi: 3.0.0
+paths:
+  /api/v1/health:
+    get:
+      operationId: AppController_getHealth
+      parameters: []
+      responses:
+        "200":
+          description: ""
+      tags:
+        - App
+info:
+  title: Nuzulna Backend API
+  description: Modular Monolith API Specification
+  version: 1.0.0
+  contact: {}
+tags: []
+servers: []
+components:
+  securitySchemes:
+    JWT-auth:
+      scheme: bearer
+      bearerFormat: JWT
+      type: http
+      description: Enter your JWT bearer token
+  schemas: {}

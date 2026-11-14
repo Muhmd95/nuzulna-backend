@@ -6,14 +6,15 @@ This directory provides comprehensive guides for each foundational technology an
 
 ## Technology Index
 
-| Technology / Tool | Category | Documentation Link |
-|---|---|---|
-| **Zod & nestjs-zod** | Schema & Validation | [Zod Guide](./zod.md) |
-| **OpenTelemetry (OTel)** | Observability & Tracing | [OpenTelemetry Guide](./open-telemetry.md) |
-| **Pino & nestjs-pino** | Structured Logging | [Pino Logging Guide](./pino-logging.md) |
-| **NestJS** | Framework & Monolith Runtime | [NestJS Architecture Guide](./nestjs.md) |
-| **TypeScript & NodeNext ESM** | Language & Module System | [TypeScript & Pure ESM Guide](./typescript-esm.md) |
-| **Vitest & Oxlint** | Testing & Quality Tooling | [Vitest & Oxlint Guide](./vitest-and-oxlint.md) |
+| Technology / Tool | Category | Repository Location | Documentation Link |
+|---|---|---|---|
+| **Zod & nestjs-zod** | Schema & Validation | `src/platform/configuration/`, `src/shared/schemas/`, `src/platform/http/pipes/` | [Zod Guide](./zod.md) |
+| **OpenAPI & Swagger UI** | API Explorer & Contract Export | `src/platform/http/openapi/`, `src/generate-openapi.ts` | [Swagger & OpenAPI Guide](./swagger-openapi.md) |
+| **OpenTelemetry (OTel)** | Observability & Tracing | `src/platform/telemetry/`, `src/main.ts` | [OpenTelemetry Guide](./open-telemetry.md) |
+| **Pino & nestjs-pino** | Structured Logging | `src/platform/logger/`, `src/main.ts` | [Pino Logging Guide](./pino-logging.md) |
+| **NestJS** | Framework & Monolith Runtime | `src/app.module.ts`, `src/modules/`, `src/platform/` | [NestJS Architecture Guide](./nestjs.md) |
+| **TypeScript & NodeNext ESM** | Language & Module System | `tsconfig.json`, `package.json` | [TypeScript & Pure ESM Guide](./typescript-esm.md) |
+| **Vitest & Oxlint** | Testing & Quality Tooling | `vitest.config.ts`, `.oxlintrc.json`, `test/` | [Vitest & Oxlint Guide](./vitest-and-oxlint.md) |
 
 ---
 
