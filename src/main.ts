@@ -11,7 +11,7 @@ async function bootstrap() {
   const config = app.get(ConfigurationService);
   configureHttp(app);
   app.enableShutdownHooks();
-  await app.listen(config.environment.port, config.environment.host);
+  await app.listen(config.port, config.host);
 }
 
 await bootstrap();
