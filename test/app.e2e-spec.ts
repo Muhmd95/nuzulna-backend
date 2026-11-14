@@ -25,6 +25,26 @@ describe('AppController (e2e)', () => {
       .expect({ name: 'nuzulna-backend', status: 'ok' });
   });
 
+  it('propagates x-request-id header across request lifecycle', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/health')
+      .set('x-request-id', 'test-req-12345')
+      .expect(200);
+
+    expect(res.headers['x-request-id']).toBe('test-req-12345');
+  });
+
+  it('generates a uuid x-request-id header when none is provided', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/health')
+      .expect(200);
+
+    expect(res.headers['x-request-id']).toBeDefined();
+    expect(res.headers['x-request-id']).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+  });
+
   it('does not expose unimplemented rental operations', () => {
     return request(app.getHttpServer())
       .post('/api/v1/rentals/contracts')

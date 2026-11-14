@@ -18,7 +18,13 @@ Welcome to the comprehensive reference guide for the **Nuzulna Backend** codebas
    - [NestJS Decorators and Dependency Injection Patterns](#nestjs-decorators-and-dependency-injection-patterns)
    - [Application Lifecycle, Global HTTP Prefix & Shutdown Hooks](#application-lifecycle-global-http-prefix--shutdown-hooks)
    - [Environment Configuration Validation](#environment-configuration-validation)
-3. [Exhaustive File-by-File Breakdown](#3-exhaustive-file-by-file-breakdown)
+3. [Telemetry, Tracing & Structured Logging Guide](#3-telemetry-tracing--structured-logging-guide)
+   - [How Observability Works in Nuzulna](#how-observability-works-in-nuzulna)
+   - [OpenTelemetry Tracing: Modes & Auto-Instrumentation](#opentelemetry-tracing-modes--auto-instrumentation)
+   - [How to Use TracingService for Custom Spans & Trace IDs](#how-to-use-tracingservice-for-custom-spans--trace-ids)
+   - [Structured Pino Logging: Levels, Context & Trace Correlation](#structured-pino-logging-levels-context--trace-correlation)
+   - [Sensitive Data Redaction & Request ID Propagation](#sensitive-data-redaction--request-id-propagation)
+4. [Exhaustive File-by-File Breakdown](#4-exhaustive-file-by-file-breakdown)
    - [Root Configuration & Tooling Files](#root-configuration--tooling-files)
    - [Application Entrypoint & Core Bootstrapping](#application-entrypoint--core-bootstrapping)
    - [Platform & Shared Infrastructure](#platform--shared-infrastructure)
@@ -30,7 +36,7 @@ Welcome to the comprehensive reference guide for the **Nuzulna Backend** codebas
    - [Business Module 6: Viewings](#business-module-6-viewings)
    - [Testing & Architecture Verification Suite](#testing--architecture-verification-suite)
    - [Database & Documentation Artifacts](#database--documentation-artifacts)
-4. [How to Implement a New Feature / Operation](#4-how-to-implement-a-new-feature--operation)
+5. [How to Implement a New Feature / Operation](#5-how-to-implement-a-new-feature--operation)
 
 ---
 
@@ -238,7 +244,173 @@ Environment variables are validated synchronously at application launch (`valida
 
 ---
 
-## 3. Exhaustive File-by-File Breakdown
+## 3. Telemetry, Tracing & Structured Logging Guide
+
+Observability in Nuzulna Backend is built on two complementary, tightly-integrated pillars:
+1. **OpenTelemetry (Distributed Tracing)**: Tracks the full journey of each HTTP request across modules, auto-instruments Node.js and NestJS, and provides precise latency measurements.
+2. **Pino (Structured Logging)**: Emits high-throughput JSON logs, automatically correlates with the active OpenTelemetry trace ID, propagates request IDs, and masks sensitive data.
+
+### How Observability Works in Nuzulna
+
+```text
+Incoming HTTP Request
+       │
+       ▼
+[OpenTelemetry NodeSDK (src/platform/telemetry/tracer.ts)]
+  - Boots in main.ts before NestFactory loads
+  - Assigns unique 32-hex W3C traceId (e.g. 4bf92f3577b34da6a3ce929d0e0e4736)
+  - Creates root HTTP server span with route metadata
+       │
+       ▼
+[Pino HTTP Middleware (src/platform/logger/logger.module.ts)]
+  - Extracts traceId & spanId from active OpenTelemetry context
+  - Extracts or generates x-request-id UUID and sets it on response header
+  - Auto-logs incoming request & completion metrics (status code, responseTime)
+       │
+       ▼
+[NestJS Application Code (Services / Repositories)]
+  - Injected Logger automatically embeds the active traceId on all log lines
+  - Injected TracingService can create child spans (withSpan) for fine-grained profiling
+       │
+       ▼
+Outgoing HTTP Response (with x-request-id header attached)
+```
+
+### OpenTelemetry Tracing: Modes & Auto-Instrumentation
+
+OpenTelemetry boots at line 8 of `src/main.ts` via `initTracer()` in `src/platform/telemetry/tracer.ts`. It must run before any NestJS modules load so that Node's built-in HTTP network modules can be hooked.
+
+#### The Three Runtime Modes
+The tracer automatically adapts based on your environment variables:
+
+| Mode | Trigger in `.env` | Exporter Used | Behavior |
+|---|---|---|---|
+| **Local Development (Default)** | Neither `OTEL_EXPORTER_OTLP_ENDPOINT` nor `OTEL_LOG_SPANS=true` | `InMemorySpanExporter` | Generates active W3C `traceId`s and `spanId`s in memory so your local logs are correlated without needing an external collector. |
+| **Local Console Debugging** | `OTEL_LOG_SPANS=true` | `ConsoleSpanExporter` | Prints the full completed JSON span objects directly into your terminal console alongside your logs. |
+| **Production / Staging** | `OTEL_EXPORTER_OTLP_ENDPOINT=http://...` | `OTLPTraceExporter` | Streams traces via HTTP/OTLP to your central APM backend (Jaeger, Grafana Tempo, Datadog). |
+
+#### Auto-Instrumentation
+OpenTelemetry automatically instruments:
+- Incoming HTTP requests (URL, route, method, status code, user agent).
+- Express middleware and route execution.
+- Outgoing HTTP client requests.
+- Node.js `fs` instrumentation is explicitly disabled to avoid noisy file read/write spans.
+
+---
+
+### How to Use TracingService for Custom Spans & Trace IDs
+
+The `TracingService` is exported from the `@Global()` `TelemetryModule` (`src/platform/telemetry/telemetry.module.ts`). You can inject it into any service or controller without importing `TelemetryModule`.
+
+#### 1. Creating a Manual Child Span with `withSpan()`
+Use `withSpan()` to trace complex business logic, slow calculations, or external API calls:
+
+```typescript
+import { Injectable, Inject } from '@nestjs/common';
+import { TracingService } from '../../../platform/telemetry/tracing.service.js';
+import { ContractsRepository } from './contracts.repository.js';
+
+@Injectable()
+export class ContractsService {
+  constructor(
+    @Inject(TracingService) private readonly tracing: TracingService,
+    @Inject(ContractsRepository) private readonly repository: ContractsRepository,
+  ) {}
+
+  async generateRentalContract(rentalApplicationId: string) {
+    return this.tracing.withSpan('ContractsService.generateRentalContract', async (span) => {
+      // 1. Tag the span with domain attributes
+      this.tracing.setAttributes({
+        'rental.applicationId': rentalApplicationId,
+        'contract.type': 'standard_student_v1',
+      });
+
+      // 2. Perform the operation (errors are automatically caught, recorded on the span, and re-thrown)
+      const contract = await this.repository.createContractRecord(rentalApplicationId);
+      return contract;
+    });
+  }
+}
+```
+
+#### 2. Reading the Active Trace ID
+Useful when returning a support reference ID to a client in an error response:
+
+```typescript
+const traceId = this.tracing.activeTraceId; // e.g. '4bf92f3577b34da6a3ce929d0e0e4736'
+const spanId = this.tracing.activeSpanId;   // e.g. '00f067aa0ba902b7'
+```
+
+---
+
+### Structured Pino Logging: Levels, Context & Trace Correlation
+
+Logging is configured in `src/platform/logger/logger.module.ts` via `nestjs-pino`. Always inject `Logger` from `nestjs-pino`:
+
+```typescript
+import { Injectable, Inject } from '@nestjs/common';
+import { Logger } from 'nestjs-pino';
+
+@Injectable()
+export class ListingsService {
+  constructor(
+    @Inject(Logger) private readonly logger: Logger,
+  ) {}
+
+  async publishListing(listingId: string, landlordId: string) {
+    // Pass context object FIRST, log message SECOND:
+    this.logger.log({ listingId, landlordId }, 'Publishing rental listing');
+
+    try {
+      // business logic...
+      this.logger.log({ listingId }, 'Listing published successfully');
+    } catch (error) {
+      this.logger.error({ listingId, landlordId, error }, 'Failed to publish listing');
+      throw error;
+    }
+  }
+}
+```
+
+#### Log Levels
+- `logger.trace(context, msg)`: Deep execution traces and byte buffers.
+- `logger.debug(context, msg)`: Diagnostics during development.
+- `logger.log(context, msg)`: Normal operational events (`info`).
+- `logger.warn(context, msg)`: Non-fatal anomalies (e.g. rate limit near capacity).
+- `logger.error(context, msg)`: Errors requiring investigation.
+- `logger.fatal(context, msg)`: Catastrophic process-terminating failures.
+
+#### Trace Correlation in Logs
+Every log line automatically receives the active OpenTelemetry `traceId` and `spanId`. In local development (`NODE_ENV=development`), `pino-pretty` formats them clearly:
+
+```text
+[2026-11-14 16:30:15.123 +0200] INFO: [4bf92f3577b34da6a3ce929d0e0e4736] Publishing rental listing {"listingId":"...","landlordId":"..."}
+[2026-11-14 16:30:15.145 +0200] INFO: [4bf92f3577b34da6a3ce929d0e0e4736] request completed {"res":{"statusCode":200},"responseTime":22}
+```
+
+In production (`NODE_ENV=production`), logs are emitted as single-line NDJSON directly to stdout:
+```json
+{"level":30,"time":1763130615123,"traceId":"4bf92f3577b34da6a3ce929d0e0e4736","spanId":"00f067aa0ba902b7","msg":"Publishing rental listing","listingId":"...","landlordId":"..."}
+```
+
+---
+
+### Sensitive Data Redaction & Request ID Propagation
+
+1. **Automatic Redaction**:
+   `pino-http` automatically replaces sensitive values with `[REDACTED]`:
+   - `req.headers.authorization`
+   - `req.headers.cookie`
+   - `req.body.password`
+   - `req.body.token`
+2. **Request ID Propagation**:
+   - Reads `x-request-id` or `x-correlation-id` from incoming request headers.
+   - If not present, generates a new UUID.
+   - Sets the `x-request-id` response header so frontend clients can correlate their requests with backend logs.
+
+---
+
+## 4. Exhaustive File-by-File Breakdown
 
 ### Root Configuration & Tooling Files
 
@@ -288,7 +460,17 @@ Environment variables are validated synchronously at application launch (`valida
 | `src/platform/database/database.module.ts` | Placeholder NestJS module for database infrastructure (PostgreSQL connection pool, migration runner, ORM/driver). |
 | `src/platform/database/README.md` | Architectural documentation on the pending database driver/ORM selection and connection strategy. |
 | `src/platform/http/configure-http.ts` | Technical utility function setting the global API route prefix to `api/v1`. |
+| `src/platform/http/http.module.ts` | Global NestJS module registering `ZodValidationPipe` globally via `APP_PIPE`. |
+| `src/platform/http/pipes/zod-validation.pipe.ts` | Re-exports `ZodValidationPipe` from `nestjs-zod` for request validation. |
+| `src/platform/http/pipes/zod-validation.pipe.spec.ts` | Unit tests for `ZodValidationPipe` DTO validation and error handling. |
 | `src/platform/http/README.md` | Documentation for HTTP conventions, interceptors, global filters, and route versioning. |
+| `src/platform/logger/logger.module.ts` | Global `AppLoggerModule` configuring `nestjs-pino` with OpenTelemetry trace correlation, `pino-pretty` in development, request ID propagation, and sensitive field redaction. |
+| `src/platform/telemetry/tracer.ts` | Initializes OpenTelemetry `NodeSDK` with Node auto-instrumentations and OTLP trace export before application bootstrap. |
+| `src/platform/telemetry/tracing.service.ts` | Injectable service wrapping `@opentelemetry/api` for custom manual spans (`withSpan`) and active traceId/spanId extraction. |
+| `src/platform/telemetry/tracing.service.spec.ts` | Unit tests for `TracingService` span creation and error handling. |
+| `src/platform/telemetry/telemetry.module.ts` | Global NestJS module providing and exporting `TracingService`. |
+| `src/shared/schemas/common.schemas.ts` | Reusable Zod primitives: `UuidSchema`, `PaginationQuerySchema`, and `PaginatedResponseSchema` helper. |
+| `src/shared/schemas/common.schemas.spec.ts` | Unit tests for shared Zod schemas. |
 | `src/shared/README.md` | Documentation for cross-cutting utility helpers (date math, pagination tokens, currency) that do not depend on business logic. |
 
 ---
@@ -524,7 +706,7 @@ Responsible for physical property inspections and scheduled viewing appointments
 
 ---
 
-## 4. How to Implement a New Feature / Operation
+## 5. How to Implement a New Feature / Operation
 
 When implementing a new business operation (e.g., submitting a rental application), follow this strict checklist:
 
