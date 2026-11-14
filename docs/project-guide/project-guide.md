@@ -127,11 +127,106 @@ The TypeScript compiler enforces strict typing flags (`tsconfig.json`):
 - `exactOptionalPropertyTypes: true`: Disallows setting optional properties to `undefined` unless explicitly declared as `| undefined`.
 - `target: "ES2023"`: Emits modern, optimized JavaScript syntax.
 
-### NestJS Decorators and Dependency Injection Patterns
-- `@Module({ imports, controllers, providers, exports })`: Defines Nest module boundaries, internal wiring, and public export points.
-- `@Controller('path/prefix')`: Marks a class as an incoming HTTP controller with an explicit route prefix.
-- `@Injectable()`: Registers a class as a managed provider within the Nest dependency injection container.
-- `@Inject(Token)`: Explicitly resolves a dependency token by constructor parameter.
+### NestJS Core Decorators
+
+#### `@Module({ imports, controllers, providers, exports })`
+The fundamental organizational building block in NestJS. A Module scopes and encapsulates classes into cohesive units:
+- **`controllers`**: The incoming HTTP boundary. Lists the controller classes defined in this module that Nest instantiates and registers with the router.
+- **`providers`**: The internal workers instantiated and managed by the Nest Dependency Injection (DI) container (services, repositories, helpers). By default, providers are **private** to this module.
+- **`exports`**: The specific public subset of `providers` that this module makes visible and injectable to other modules. If a service is in `providers` but NOT in `exports`, outside modules cannot inject it.
+- **`imports`**: The list of other modules whose exported providers this module wishes to use in its own controllers and providers.
+
+#### `@Controller('path/prefix')`
+Marks a class as an incoming HTTP controller.
+- **Routing**: The prefix string (e.g. `'identity/accounts'`) automatically prefixes every endpoint inside this controller. When combined with the application's global prefix (`api/v1`), an action becomes accessible at `/api/v1/identity/accounts/...`.
+- **Protocol Boundary**: Controllers are responsible for parsing HTTP verbs (`@Get()`, `@Post()`, `@Put()`, `@Delete()`, `@Patch()`), handling route params (`@Param()`), query strings (`@Query()`), request bodies (`@Body()`), and mapping them to HTTP status codes. Controllers contain **no business logic and no database queries**.
+
+#### `@Injectable()`
+Marks a class as a managed provider that can be registered in the Nest IoC (Inversion of Control) container.
+- Classes decorated with `@Injectable()` can be injected into constructors of controllers or other services.
+- By default, Nest creates providers as application-scoped singletons (instantiated once and shared across the entire application).
+
+#### `@Inject(Token)`
+An explicit parameter decorator used inside constructors to specify the exact injection token:
+```typescript
+constructor(
+  @Inject(AccountsRepository) private readonly repository: AccountsRepository,
+) {}
+```
+- **Why we use explicit `@Inject()`**: Normally, TypeScript can emit type metadata (`design:paramtypes`) for automatic dependency resolution. However, under strict ESM, alternative bundlers, or test runners (like Vitest, Vite, or SWC), metadata emission can sometimes be stripped or behave inconsistently. Using explicit `@Inject(ClassName)` makes dependency wiring 100% visible, deterministic, and immune to metadata stripping.
+
+---
+
+### Understanding the Difference: `imports` vs. `exports` vs. `facade`
+
+A frequent point of confusion in modular architectures is how `imports`, `exports`, and `facade` interact:
+
+```text
+┌────────────────────────────────────────────────────────┐
+│                     IdentityModule                     │
+│                                                        │
+│  ┌──────────────────────┐    ┌──────────────────────┐  │
+│  │    AccountsModule    │    │ AuthorizationModule  │  │
+│  │ (providers, service) │    │(providers, service)  │  │
+│  └──────────┬───────────┘    └──────────┬───────────┘  │
+│             │                           │              │
+│             ▼                           ▼              │
+│      ┌─────────────────────────────────────────┐       │
+│      │             IdentityFacade              │       │
+│      │   (Single public door for Identity)     │       │
+│      └────────────────────┬────────────────────┘       │
+│                           │                            │
+│  exports: [IdentityFacade]│                            │
+└───────────────────────────┼────────────────────────────┘
+                            │
+               imports: [IdentityModule]
+                            │
+┌───────────────────────────▼────────────────────────────┐
+│                     RentalsModule                      │
+│                                                        │
+│  Can inject: @Inject(IdentityFacade)                   │
+│  CANNOT inject: AccountsService, AccountsRepository    │
+└────────────────────────────────────────────────────────┘
+```
+
+#### 1. What is `exports`?
+`exports` defines **what leaves a module**.
+- By default, everything inside a module is private and invisible to the rest of the application.
+- When Module A puts a provider in its `exports` array, it declares: *"Any module that imports Module A is allowed to inject this specific provider."*
+- **Example in internal modules**: `AccountsModule` exports `AccountsService` so its parent `IdentityModule` can wire it into `IdentityFacade`.
+
+#### 2. What is `imports`?
+`imports` defines **what enters a module**.
+- When Module B lists `ModuleA` in its `imports` array, Module B gains access to whatever Module A placed in its `exports`.
+- It does **not** give access to Module A's private providers or controllers—only what Module A explicitly exported.
+
+#### 3. What is a `Facade` and why do we use it instead of just exporting internal services?
+A **Facade** is an architectural pattern (the "Front Desk" or "Public API Gateway" of a business domain).
+
+Imagine `RentalsModule` needs to verify if a user exists or check their permissions.
+- **Without a Facade (Bad approach - Tightly Coupled)**:
+  `IdentityModule` exports `AccountsService`, `AccountsRepository`, `AuthorizationService`, `RolesService`, and `ProfilesService`.
+  `RentalsModule` imports all of them and directly talks to `AccountsService` and `RolesService`.
+  *Why is this bad?*
+  1. **Tight Coupling**: `Rentals` now knows the internal details of `Identity`. If `Identity` refactors or splits `AccountsService` into two classes, `Rentals` breaks!
+  2. **Boundary Leaks**: Other modules can call internal methods that were never intended for external consumption (e.g. altering password hashes or internal state).
+  3. **Spaghetti Dependencies**: It becomes impossible to track who calls what across modules.
+
+- **With a Facade (The Nuzulna architecture - Loosely Coupled)**:
+  - `IdentityModule` exports **only one provider**: `IdentityFacade`.
+  - All internal services (`AccountsService`, `RolesService`, etc.) remain private inside `Identity`.
+  - `IdentityFacade` exposes simple, intentional public methods (e.g. `verifyUserActive(userId)`).
+  - Outside modules (`Rentals`, `Properties`, `Discovery`) only inject `IdentityFacade`.
+  - If `Identity` refactors its internal databases, tables, or services, the external contract (`IdentityFacade`) stays stable, and outside modules do not break!
+
+#### Summary Comparison Table
+
+| Concept | Purpose | Scope / Visibility | Real-World Analogy |
+|---|---|---|---|
+| **`providers`** | Classes instantiated and managed by Nest DI. | Private to the declaring module by default. | The internal staff working inside an office department. |
+| **`exports`** | The subset of providers made available to other modules. | Public to any module that imports this module. | The doors that are unlocked for authorized visitors. |
+| **`imports`** | External modules brought in to borrow their exported tools. | Incoming dependency contract. | A signed service agreement to use another department's resources. |
+| **`Facade`** | A dedicated class serving as the single public gateway for a business domain. | Placed in `exports` as the sole public touchpoint for external modules. | The front-desk receptionist: handles outside inquiries and coordinates behind the scenes without letting visitors roam private back offices. |
 
 ### Application Lifecycle, Global HTTP Prefix & Shutdown Hooks
 - `src/main.ts` calls `app.setGlobalPrefix('api/v1')` via `src/platform/http/configure-http.ts`.
@@ -139,7 +234,7 @@ The TypeScript compiler enforces strict typing flags (`tsconfig.json`):
 - Top-level await is enabled to allow clean asynchronous bootstrapping.
 
 ### Environment Configuration Validation
-Environment variables are validated synchronously at application launch (`validateEnvironment()` in `src/platform/configuration/environment.validation.ts`). If mandatory variables (`NODE_ENV`, `PORT`, `HOST`) are missing, invalid, or out of range, the process fails fast immediately before listening for network connections. The resulting configuration object is deep-frozen with `Object.freeze()`.
+Environment variables are validated synchronously at application launch (`validateEnv()` in `src/platform/configuration/env.schema.ts`). If mandatory variables (`NODE_ENV`, `PORT`, `DATABASE_URL`, etc.) are missing, invalid, or out of range, the process fails fast immediately with formatted Zod error messages before listening for network connections. The validated configuration is accessible via the strongly typed `ConfigurationService`.
 
 ---
 
@@ -185,10 +280,11 @@ Environment variables are validated synchronously at application launch (`valida
 
 | File | Purpose & Responsibilities |
 |---|---|
-| `src/platform/configuration/configuration.module.ts` | NestJS module registering and exporting `ConfigurationService` globally across the application. |
-| `src/platform/configuration/configuration.service.ts` | Injectable service that executes environment validation at startup and exposes the validated, immutable `environment` object. |
-| `src/platform/configuration/environment.validation.ts` | Pure validation function parsing and validating `NODE_ENV`, `PORT`, and `HOST` from `process.env`. |
-| `src/platform/configuration/environment.validation.spec.ts` | Unit test suite validating valid configurations, default values, port range boundaries, and invalid variable rejection. |
+| `src/platform/configuration/configuration.module.ts` | Global NestJS module configuring `@nestjs/config` with Zod validation, exporting `ConfigurationService`. |
+| `src/platform/configuration/configuration.service.ts` | Injectable service wrapping `@nestjs/config` providing typed access to all environment variables (`port`, `host`, `databaseUrl`, `logLevel`, `otelServiceName`, etc.) and helper booleans (`isProduction`, `isDevelopment`, `isTest`). |
+| `src/platform/configuration/configuration.service.spec.ts` | Unit test suite verifying typed getters and environment flags on `ConfigurationService`. |
+| `src/platform/configuration/env.schema.ts` | Zod schema defining environment types, constraints, defaults, and the `validateEnv()` fail-fast function. |
+| `src/platform/configuration/env.schema.spec.ts` | Unit tests for Zod environment validation: coercion, defaults, range boundaries, and invalid variable rejection. |
 | `src/platform/database/database.module.ts` | Placeholder NestJS module for database infrastructure (PostgreSQL connection pool, migration runner, ORM/driver). |
 | `src/platform/database/README.md` | Architectural documentation on the pending database driver/ORM selection and connection strategy. |
 | `src/platform/http/configure-http.ts` | Technical utility function setting the global API route prefix to `api/v1`. |
