@@ -1,0 +1,449 @@
+# Nuzulna Backend — Complete Codebase, Architecture & Conventions Guide
+
+Welcome to the comprehensive reference guide for the **Nuzulna Backend** codebase. This document details the architectural principles, NestJS & TypeScript conventions, runtime mechanics, and provides an exhaustive file-by-file breakdown of every file in the repository.
+
+---
+
+## Table of Contents
+
+1. [Architectural Overview & Foundational Principles](#1-architectural-overview--foundational-principles)
+   - [Modular Monolith Architecture](#modular-monolith-architecture)
+   - [Layered Pattern: Controller → Service → Repository](#layered-pattern-controller--service--repository)
+   - [Dependency Inversion & Construction Injection](#dependency-inversion--construction-injection)
+   - [Encapsulation: Internal Modules vs Public Contracts & Facades](#encapsulation-internal-modules-vs-public-contracts--facades)
+   - [Zero Fake Logic / Zero Mock Policy](#zero-fake-logic--zero-mock-policy)
+2. [TypeScript & NestJS Conventions](#2-typescript--nestjs-conventions)
+   - [NodeNext Pure ESM & `.js` Extension Rule](#nodenext-pure-esm--js-extension-rule)
+   - [Strict TypeScript Configuration](#strict-typescript-configuration)
+   - [NestJS Decorators and Dependency Injection Patterns](#nestjs-decorators-and-dependency-injection-patterns)
+   - [Application Lifecycle, Global HTTP Prefix & Shutdown Hooks](#application-lifecycle-global-http-prefix--shutdown-hooks)
+   - [Environment Configuration Validation](#environment-configuration-validation)
+3. [Exhaustive File-by-File Breakdown](#3-exhaustive-file-by-file-breakdown)
+   - [Root Configuration & Tooling Files](#root-configuration--tooling-files)
+   - [Application Entrypoint & Core Bootstrapping](#application-entrypoint--core-bootstrapping)
+   - [Platform & Shared Infrastructure](#platform--shared-infrastructure)
+   - [Business Module 1: Discovery](#business-module-1-discovery)
+   - [Business Module 2: Identity](#business-module-2-identity)
+   - [Business Module 3: Properties](#business-module-3-properties)
+   - [Business Module 4: Rentals](#business-module-4-rentals)
+   - [Business Module 5: Reviews](#business-module-5-reviews)
+   - [Business Module 6: Viewings](#business-module-6-viewings)
+   - [Testing & Architecture Verification Suite](#testing--architecture-verification-suite)
+   - [Database & Documentation Artifacts](#database--documentation-artifacts)
+4. [How to Implement a New Feature / Operation](#4-how-to-implement-a-new-feature--operation)
+
+---
+
+## 1. Architectural Overview & Foundational Principles
+
+### Modular Monolith Architecture
+Nuzulna Backend is organized as a **modular monolith**. It compiles and deploys as a single application unit running on Node.js and NestJS, backed by a planned single PostgreSQL database. 
+
+Instead of microservices that communicate over volatile HTTP/gRPC networks, domain boundaries are enforced in-process at compile time and verified via automated architecture tests (`npm run test:architecture`).
+
+The codebase is split into **6 business domains**:
+1. **Discovery**: Searching accommodation listings and matching students/users.
+2. **Identity**: User registration, authentication, authorization, role hierarchy, and profiles.
+3. **Properties**: Landlord properties, rooms/apartments inventory, listings, verification, and landlord application intake.
+4. **Rentals**: Rental application lifecycle, calendar availability, contracts, extensions, and historical stays.
+5. **Reviews**: Property reviews and co-tenant people reviews.
+6. **Viewings**: Physical viewing requests and staff scheduling.
+
+### Layered Pattern: Controller → Service → Repository
+Each internal feature strictly follows the three-layer architectural pattern:
+
+```text
+HTTP Client
+    │
+    ▼
+Controller  (@Controller)       --> Handles HTTP protocol, routing, input DTO validation, status codes
+    │
+    ▼
+Service     (@Injectable)       --> Owns business rules, workflow orchestration, validation policies
+    │
+    ▼
+Repository  (@Injectable)       --> Owns data access and queries (PostgreSQL / ORM adapter)
+```
+
+- **Controllers** never contain business logic, database queries, or SQL.
+- **Services** never interact directly with HTTP request/response objects (`req`, `res`).
+- **Repositories** contain all data querying and persistence methods. There is no separate persistence folder; queries belong directly in the repository.
+
+### Dependency Inversion & Construction Injection
+All dependencies are declared and passed through class constructors. To make wiring explicit and avoid issues when test transformers strip or alter type metadata, constructors use explicit `@Inject(TargetClass)`:
+
+```typescript
+@Injectable()
+export class AccountsService {
+  constructor(
+    @Inject(AccountsRepository) private readonly repository: AccountsRepository,
+  ) {}
+}
+```
+
+### Encapsulation: Internal Modules vs Public Contracts & Facades
+Modules enforce strict privacy rules:
+- **`internal/` folders are private**: No module may import files from another module's `internal/` directory. Doing so fails automated architecture tests.
+- **Public Facades (`*.facade.ts`)**: When another module needs to trigger operations or query data across domain boundaries, it must inject the destination module's exported `Facade` class.
+- **Public Types (`public/` directory)**: Data contracts, shared interfaces, and public DTOs meant for cross-module communication live in the module's `public/` folder.
+- **Allowed Dependency Graph**:
+  ```text
+  Identity    ──> (no business dependencies)
+  Properties  ──> Identity
+  Rentals     ──> Properties, Identity
+  Discovery   ──> Properties, Rentals, Identity
+  Viewings    ──> Properties, Identity
+  Reviews     ──> Rentals, Identity
+  ```
+
+### Zero Fake Logic / Zero Mock Policy
+To avoid accumulating technical debt or masking unimplemented functionality, placeholder templates contain **zero fake success responses, mock data arrays, or simulated databases**. Unimplemented routes return standard HTTP 404 until real database-backed operations are developed.
+
+---
+
+## 2. TypeScript & NestJS Conventions
+
+### NodeNext Pure ESM & `.js` Extension Rule
+The project is configured as a native ECMAScript Module (`"type": "module"` in `package.json`, `"module": "nodenext"`, and `"moduleResolution": "nodenext"` in `tsconfig.json`).
+
+> [!IMPORTANT]
+> Under NodeNext ESM, **all relative TypeScript imports MUST explicitly include the `.js` file extension**, even though the source file is `.ts`.
+>
+> Correct:
+> ```typescript
+> import { AccountsService } from './accounts.service.js';
+> import { validateEnvironment } from './environment.validation.js';
+> ```
+> Incorrect:
+> ```typescript
+> import { AccountsService } from './accounts.service'; // Fails TypeScript compilation!
+> ```
+
+### Strict TypeScript Configuration
+The TypeScript compiler enforces strict typing flags (`tsconfig.json`):
+- `strict: true`: Enables all strict type-checking options.
+- `strictPropertyInitialization: true`: Ensures class properties are initialized in the constructor.
+- `noUncheckedIndexedAccess: true`: Objects accessed via index signature include `undefined` in their type, preventing runtime indexing errors.
+- `exactOptionalPropertyTypes: true`: Disallows setting optional properties to `undefined` unless explicitly declared as `| undefined`.
+- `target: "ES2023"`: Emits modern, optimized JavaScript syntax.
+
+### NestJS Decorators and Dependency Injection Patterns
+- `@Module({ imports, controllers, providers, exports })`: Defines Nest module boundaries, internal wiring, and public export points.
+- `@Controller('path/prefix')`: Marks a class as an incoming HTTP controller with an explicit route prefix.
+- `@Injectable()`: Registers a class as a managed provider within the Nest dependency injection container.
+- `@Inject(Token)`: Explicitly resolves a dependency token by constructor parameter.
+
+### Application Lifecycle, Global HTTP Prefix & Shutdown Hooks
+- `src/main.ts` calls `app.setGlobalPrefix('api/v1')` via `src/platform/http/configure-http.ts`.
+- `app.enableShutdownHooks()` ensures database connections and socket listeners gracefully close on `SIGTERM` or `SIGINT`.
+- Top-level await is enabled to allow clean asynchronous bootstrapping.
+
+### Environment Configuration Validation
+Environment variables are validated synchronously at application launch (`validateEnvironment()` in `src/platform/configuration/environment.validation.ts`). If mandatory variables (`NODE_ENV`, `PORT`, `HOST`) are missing, invalid, or out of range, the process fails fast immediately before listening for network connections. The resulting configuration object is deep-frozen with `Object.freeze()`.
+
+---
+
+## 3. Exhaustive File-by-File Breakdown
+
+### Root Configuration & Tooling Files
+
+| File | Purpose & Responsibilities |
+|---|---|
+| `.copilot-commit-message-instructions.md` | Guidelines for GitHub Copilot when generating automated commit messages, enforcing Conventional Commits. |
+| `.editorconfig` | Cross-editor formatting standards (indentation size: 2 spaces, UTF-8 charset, lf line endings, trim trailing whitespace). |
+| `.env.example` | Template defining required and optional environment variables (`NODE_ENV`, `HOST`, `PORT`) for local setups. |
+| `.gitattributes` | Git configuration enforcing consistent LF line-ending normalization across platforms (Windows, Linux, macOS). |
+| `.gitignore` | Ignores `node_modules/`, build outputs (`dist/`), temporary logs, IDE directories (`.vscode/`, `.idea/`), and `.env` files. |
+| `.node-version` | Declares the required Node.js engine version (Node.js 24.x). |
+| `.oxlintrc.json` | Configuration for Oxlint, the high-performance Rust-based linter with type-aware analysis rules enabled. |
+| `.prettierrc` | Prettier code styling rules (single quotes, trailing commas, 2-space indentation). |
+| `CONTRIBUTING.md` | Guide for developers detailing the daily Git workflow, coding conventions, ESM import rules, and quality gates. |
+| `README.md` | Primary project documentation: requirements, architecture table, setup commands, and directory overview. |
+| `nest-cli.json` | NestJS CLI configuration specifying schema collection, source root (`src`), and build options (`deleteOutDir: true`). |
+| `package.json` | Project manifest: defines dependencies (NestJS v12, RxJS, reflect-metadata), devDependencies (Vitest, Oxlint, Prettier, TypeScript 6), ESM type, and scripts. |
+| `package-lock.json` | Deterministic lockfile pinning exact versions of all installed npm dependencies and sub-dependencies. |
+| `tsconfig.json` | Main TypeScript compiler configuration with strict flags, NodeNext resolution, decorator metadata, and ES2023 target. |
+| `tsconfig.build.json` | Extends `tsconfig.json` specifically for production builds, excluding test files (`**/*.spec.ts`). |
+| `vitest.config.ts` | Vitest configuration for unit and architecture test suites matching `**/*.spec.ts`. |
+| `vitest.config.e2e.ts` | Vitest configuration dedicated to end-to-end integration tests matching `**/*.e2e-spec.ts`. |
+
+---
+
+### Application Entrypoint & Core Bootstrapping
+
+| File | Purpose & Responsibilities |
+|---|---|
+| `src/main.ts` | Main execution entrypoint. Loads `.env`, bootstraps `AppModule` using `NestFactory.create()`, configures global HTTP routing prefix, enables shutdown hooks, and binds to the configured host and port. |
+| `src/app.module.ts` | Root NestJS module (`AppModule`). Imports the platform technical modules (`ConfigurationModule`, `DatabaseModule`) and all 6 business modules (`IdentityModule`, `PropertiesModule`, `DiscoveryModule`, `ViewingsModule`, `RentalsModule`, `ReviewsModule`). |
+| `src/app.controller.ts` | Root HTTP controller exposing the system health check route (`GET /api/v1/health`), returning application status and name. |
+| `src/app.controller.spec.ts` | Unit test for `AppController`, verifying that `getHealth()` returns `{ name: 'nuzulna-backend', status: 'ok' }`. |
+| `src/app.service.ts` | Root application service providing the business logic for the health check endpoint. |
+
+---
+
+### Platform & Shared Infrastructure
+
+| File | Purpose & Responsibilities |
+|---|---|
+| `src/platform/configuration/configuration.module.ts` | NestJS module registering and exporting `ConfigurationService` globally across the application. |
+| `src/platform/configuration/configuration.service.ts` | Injectable service that executes environment validation at startup and exposes the validated, immutable `environment` object. |
+| `src/platform/configuration/environment.validation.ts` | Pure validation function parsing and validating `NODE_ENV`, `PORT`, and `HOST` from `process.env`. |
+| `src/platform/configuration/environment.validation.spec.ts` | Unit test suite validating valid configurations, default values, port range boundaries, and invalid variable rejection. |
+| `src/platform/database/database.module.ts` | Placeholder NestJS module for database infrastructure (PostgreSQL connection pool, migration runner, ORM/driver). |
+| `src/platform/database/README.md` | Architectural documentation on the pending database driver/ORM selection and connection strategy. |
+| `src/platform/http/configure-http.ts` | Technical utility function setting the global API route prefix to `api/v1`. |
+| `src/platform/http/README.md` | Documentation for HTTP conventions, interceptors, global filters, and route versioning. |
+| `src/shared/README.md` | Documentation for cross-cutting utility helpers (date math, pagination tokens, currency) that do not depend on business logic. |
+
+---
+
+### Business Module 1: Discovery
+
+Responsible for searching published listings and matching accommodation seekers.
+
+| File | Purpose & Responsibilities |
+|---|---|
+| `src/modules/discovery/discovery.module.ts` | Top-level Discovery module. Aggregates internal `SearchModule` and `MatchingModule`. |
+| `src/modules/discovery/README.md` | Module summary explaining discovery capabilities and rules. |
+| **`internal/search/`** | **Listing Search Feature** |
+| `search.module.ts` | Registers `SearchController`, `SearchService`, and `SearchRepository`. Exports `SearchService`. |
+| `search.controller.ts` | Controller with route prefix `'discovery/search'`. Injects `SearchService`. |
+| `search.service.ts` | Business logic for searching published listings with date and availability awareness. Injects `SearchRepository`. |
+| `search.repository.ts` | Persistence placeholder for search queries, full-text indexes, and filters. |
+| `search/README.md` | Documentation of the search sub-module architecture. |
+| **`internal/matching/`** | **User & Student Matching Feature** |
+| `matching.module.ts` | Registers `MatchingController`, `MatchingService`, and `MatchingRepository`. Exports `MatchingService`. |
+| `matching.controller.ts` | Controller with route prefix `'discovery/matching'`. Injects `MatchingService`. |
+| `matching.service.ts` | Logic for roommate/student compatibility matching based on lifestyle, university, and preferences. Injects `MatchingRepository`. |
+| `matching.repository.ts` | Persistence placeholder for matching profiles and compatibility scoring. |
+| `matching/README.md` | Documentation of the matching sub-module architecture. |
+
+---
+
+### Business Module 2: Identity
+
+Responsible for user authentication, accounts, profiles, authorization, and disjoint user roles.
+
+| File | Purpose & Responsibilities |
+|---|---|
+| `src/modules/identity/identity.module.ts` | Top-level Identity module. Aggregates `AccountsModule`, `AuthenticationModule`, `ProfilesModule`, `AuthorizationModule`, and `RolesModule`. Exports `IdentityFacade`. |
+| `src/modules/identity/identity.facade.ts` | Public injectable entry point for other modules to request identity checks. |
+| `src/modules/identity/README.md` | Identity domain documentation. |
+| `src/modules/identity/public/identity.types.ts` | Public type definitions (e.g. `UserSummary`) safe for consumption by external business modules. |
+| `src/modules/identity/public/README.md` | Documentation for public identity contracts. |
+| **`internal/accounts/`** | **User Account Lifecycle** |
+| `accounts.module.ts` | Registers `AccountsController`, `AccountsService`, `AccountsRepository`. Exports `AccountsService`. |
+| `accounts.controller.ts` | Controller with route prefix `'identity/accounts'`. |
+| `accounts.service.ts` | Account creation, status management, email verification, and deactivation. Injects `AccountsRepository`. |
+| `accounts.repository.ts` | Persistence layer for `users` database table records. |
+| `accounts/README.md` | Architecture documentation for accounts. |
+| **`internal/authentication/`** | **Auth Strategies & Sessions** |
+| `authentication.module.ts` | Registers `AuthenticationController`, `AuthenticationService`, `AuthenticationRepository`. |
+| `authentication.controller.ts` | Controller with route prefix `'identity/authentication'`. |
+| `authentication.service.ts` | Password hashing, token minting/verification, and login/logout workflows. Injects `AuthenticationRepository`. |
+| `authentication.repository.ts` | Persistence for tokens, credentials, and refresh sessions. |
+| `authentication/README.md` | Documentation for authentication mechanisms. |
+| **`internal/profiles/`** | **User & Student Profiles** |
+| `profiles.module.ts` | Registers `ProfilesController`, `ProfilesService`, `ProfilesRepository`. |
+| `profiles.controller.ts` | Controller with route prefix `'identity/profiles'`. |
+| `profiles.service.ts` | Manages user profiles and student-specific attributes (university, major, bio). Injects `ProfilesRepository`. |
+| `profiles.repository.ts` | Persistence layer for `profiles` and `students` tables. |
+| `profiles/README.md` | Documentation for profile rules and visibility settings. |
+| **`internal/authorization/`** | **Permissions & Access Control** |
+| `authorization.module.ts` | Registers `AuthorizationController`, `AuthorizationService`, `AuthorizationRepository`. |
+| `authorization.controller.ts` | Controller with route prefix `'identity/authorization'`. |
+| `authorization.service.ts` | Permission evaluation, resource ownership checks, and capability gates. Injects `AuthorizationRepository`. |
+| `authorization.repository.ts` | Persistence for permission matrices and policies. |
+| `authorization/README.md` | Documentation for authorization and access enforcement. |
+| **`internal/roles/`** | **Disjoint Role Management** |
+| `roles.module.ts` | Registers `RolesController`, `RolesService`, `RolesRepository`. |
+| `roles.controller.ts` | Controller with route prefix `'identity/roles'`. |
+| `roles.service.ts` | Handles disjoint user role relations (`user`, `student`, `admin`, `staff`, `landlord`). Injects `RolesRepository`. |
+| `roles.repository.ts` | Persistence for role assignments and role-specific subrelations. |
+| `roles/README.md` | Documentation for disjoint role architecture and rules. |
+
+---
+
+### Business Module 3: Properties
+
+Responsible for landlord property inventory, published listings, physical inspection verification, and landlord application intake.
+
+| File | Purpose & Responsibilities |
+|---|---|
+| `src/modules/properties/properties.module.ts` | Aggregates `InventoryModule`, `ListingsModule`, `VerificationModule`, and `PropertyApplicationsModule`. Exports `PropertiesFacade`. |
+| `src/modules/properties/properties.facade.ts` | Public injectable entry point for cross-module property queries. |
+| `src/modules/properties/README.md` | Properties module documentation. |
+| `src/modules/properties/public/README.md` | Guide for public property contracts and interfaces. |
+| **`internal/inventory/`** | **Physical Property Structures** |
+| `inventory.module.ts` | Registers and exports `InventoryService`. Injects `InventoryController` and `InventoryRepository`. |
+| `inventory.controller.ts` | Controller with route prefix `'properties/inventory'`. |
+| `inventory.service.ts` | Manages apartments, rooms, bed capacity, and amenities. Injects `InventoryRepository`. |
+| `inventory.repository.ts` | Persistence for property inventory structures. |
+| `inventory/README.md` | Architecture documentation for property inventory. |
+| **`internal/listings/`** | **Advertised Listings** |
+| `listings.module.ts` | Registers and exports `ListingsService`. |
+| `listings.controller.ts` | Controller with route prefix `'properties/listings'`. |
+| `listings.service.ts` | Handles pricing, descriptions, publication state, and listing photos. Injects `ListingsRepository`. |
+| `listings.repository.ts` | Persistence for published listings. |
+| `listings/README.md` | Architecture notes for listing publication rules. |
+| **`internal/verification/`** | **Staff Verification** |
+| `verification.module.ts` | Registers and exports `VerificationService`. |
+| `verification.controller.ts` | Controller with route prefix `'properties/verification'`. |
+| `verification.service.ts` | Staff verification requests, on-site inspection findings, and approval status. Injects `VerificationRepository`. |
+| `verification.repository.ts` | Persistence for property verification reports. |
+| `verification/README.md` | Architecture documentation for property inspection. |
+| **`internal/applications/`** | **Landlord Application Intake** |
+| `property-applications.module.ts` | Registers and exports `PropertyApplicationsService`. |
+| `property-applications.controller.ts` | Controller with route prefix `'properties/applications'`. |
+| `property-applications.service.ts` | Landlord-side view and intake of incoming rental and extension applications for their properties. Injects `PropertyApplicationsRepository`. |
+| `property-applications.repository.ts` | Persistence for property-scoped applications. |
+| `applications/README.md` | Architecture documentation for property application intake. |
+
+---
+
+### Business Module 4: Rentals
+
+Responsible for the tenant rental journey: applications, availability calendars, binding agreements, contract extensions, and historical stays.
+
+| File | Purpose & Responsibilities |
+|---|---|
+| `src/modules/rentals/rentals.module.ts` | Aggregates `RentalApplicationsModule`, `ContractsModule`, `AvailabilityModule`, `StaysModule`, and `ExtensionsModule`. Exports `RentalsFacade`. |
+| `src/modules/rentals/rentals.facade.ts` | Public injectable entry point for rental information (e.g. stay verification for reviews). |
+| `src/modules/rentals/README.md` | Rentals module documentation. |
+| `src/modules/rentals/public/README.md` | Guide for public rental contracts. |
+| **`internal/applications/`** | **Rental Application Lifecycle** |
+| `rental-applications.module.ts` | Registers and exports `RentalApplicationsService`. |
+| `rental-applications.controller.ts` | Controller with route prefix `'rentals/applications'`. |
+| `rental-applications.service.ts` | Tenant application submission, status transitions, review by staff, and approvals. Injects `RentalApplicationsRepository`. |
+| `rental-applications.repository.ts` | Persistence for tenant rental applications. |
+| `applications/README.md` | Documentation for rental application rules. |
+| **`internal/availability/`** | **Calendar & Capacity Locks** |
+| `availability.module.ts` | Registers and exports `AvailabilityService`. |
+| `availability.controller.ts` | Controller with route prefix `'rentals/availability'`. |
+| `availability.service.ts` | Authoritative reservation tracking, calendar blocks, overlap checks, and capacity locking. Injects `AvailabilityRepository`. |
+| `availability.repository.ts` | Persistence for availability blocks and reservation slots. |
+| `availability/README.md` | Documentation for concurrency and calendar availability rules. |
+| **`internal/contracts/`** | **Rental Agreements & Terms** |
+| `contracts.module.ts` | Registers and exports `ContractsService`. |
+| `contracts.controller.ts` | Controller with route prefix `'rentals/contracts'`. |
+| `contracts.service.ts` | Agreed terms, deposit requirements, digital signatures, confirmation, and cancellations. Injects `ContractsRepository`. |
+| `contracts.repository.ts` | Persistence for binding contracts and versioned agreement snapshots. |
+| `contracts/README.md` | Documentation for contract state machines. |
+| **`internal/extensions/`** | **Stay Extensions** |
+| `extensions.module.ts` | Registers and exports `ExtensionsService`. |
+| `extensions.controller.ts` | Controller with route prefix `'rentals/extensions'`. |
+| `extensions.service.ts` | Lease extension requests, term negotiation, and atomic contract amendments. Injects `ExtensionsRepository`. |
+| `extensions.repository.ts` | Persistence for extension requests. |
+| `extensions/README.md` | Documentation for lease extension rules. |
+| **`internal/stays/`** | **Actual Occupancy Records** |
+| `stays.module.ts` | Registers and exports `StaysService`. |
+| `stays.controller.ts` | Controller with route prefix `'rentals/stays'`. |
+| `stays.service.ts` | Historical records of actual move-in/move-out dates and shared co-tenants (used by Reviews for eligibility). Injects `StaysRepository`. |
+| `stays.repository.ts` | Persistence for stay occupancy history. |
+| `stays/README.md` | Documentation for stay tracking. |
+
+---
+
+### Business Module 5: Reviews
+
+Responsible for user-generated feedback: property reviews and roommate/people reviews.
+
+| File | Purpose & Responsibilities |
+|---|---|
+| `src/modules/reviews/reviews.module.ts` | Aggregates `PropertyReviewsModule` and `PeopleReviewsModule`. Exports `ReviewsFacade`. |
+| `src/modules/reviews/reviews.facade.ts` | Public injectable entry point for review metrics and moderation. |
+| `src/modules/reviews/README.md` | Reviews module overview. |
+| `src/modules/reviews/public/README.md` | Public review contracts. |
+| **`internal/property-reviews/`** | **Property Reviews** |
+| `property-reviews.module.ts` | Registers and exports `PropertyReviewsService`. |
+| `property-reviews.controller.ts` | Controller with route prefix `'reviews/properties'`. |
+| `property-reviews.service.ts` | Property review submission, stay verification (via Rentals), ratings aggregation, and moderation. Injects `PropertyReviewsRepository`. |
+| `property-reviews.repository.ts` | Persistence for property ratings and text feedback. |
+| `property-reviews/README.md` | Documentation for property review eligibility. |
+| **`internal/people-reviews/`** | **Roommate & Co-Tenant Reviews** |
+| `people-reviews.module.ts` | Registers and exports `PeopleReviewsService`. |
+| `people-reviews.controller.ts` | Controller with route prefix `'reviews/people'`. |
+| `people-reviews.service.ts` | Peer reviews between students/roommates who shared an accommodation stay, preventing self-reviews. Injects `PeopleReviewsRepository`. |
+| `people-reviews.repository.ts` | Persistence for peer reviews. |
+| `people-reviews/README.md` | Documentation for peer review verification rules. |
+
+---
+
+### Business Module 6: Viewings
+
+Responsible for physical property inspections and scheduled viewing appointments.
+
+| File | Purpose & Responsibilities |
+|---|---|
+| `src/modules/viewings/viewings.module.ts` | Aggregates `ViewingRequestsModule` and `ViewingSchedulingModule`. Exports `ViewingsFacade`. |
+| `src/modules/viewings/viewings.facade.ts` | Public entry point for viewing status queries. |
+| `src/modules/viewings/README.md` | Viewings module overview. |
+| `src/modules/viewings/public/README.md` | Public viewing contracts. |
+| **`internal/requests/`** | **Viewing Requests** |
+| `viewing-requests.module.ts` | Registers and exports `ViewingRequestsService`. |
+| `viewing-requests.controller.ts` | Controller with route prefix `'viewings/requests'`. |
+| `viewing-requests.service.ts` | Tenant viewing requests, staff assignments, cancellations, and status tracking. Injects `ViewingRequestsRepository`. |
+| `viewing-requests.repository.ts` | Persistence for viewing requests. |
+| `requests/README.md` | Documentation for viewing request workflows. |
+| **`internal/scheduling/`** | **Appointment Calendar & Staff Slots** |
+| `viewing-scheduling.module.ts` | Registers and exports `ViewingSchedulingService`. |
+| `viewing-scheduling.controller.ts` | Controller with route prefix `'viewings/scheduling'`. |
+| `viewing-scheduling.service.ts` | Viewing calendar slots, staff schedule coordination, appointment confirmations, and rescheduling. Injects `ViewingSchedulingRepository`. |
+| `viewing-scheduling.repository.ts` | Persistence for scheduled viewing appointments. |
+| `scheduling/README.md` | Documentation for scheduling rules and conflict resolution. |
+
+---
+
+### Testing & Architecture Verification Suite
+
+| File | Purpose & Responsibilities |
+|---|---|
+| `test/app.e2e-spec.ts` | End-to-end integration test booting the full application via Supertest. Verifies that `GET /api/v1/health` responds with HTTP 200, and verifies that unimplemented business endpoints return HTTP 404. |
+| `test/architecture/module-boundaries.spec.ts` | Architecture test parsing TypeScript AST to enforce modular monolith boundary rules: rejects forbidden cross-module internal imports, validates allowed dependency directions, and asserts cycle-free imports. |
+| `test/support/module-boundaries.ts` | Static analysis engine powering the architecture tests. Analyzes imports, exports, and dynamic imports across all project source files. |
+| `test/support/fixtures/README.md` | Documentation for reusable test fixtures, mock datasets, and generators. |
+| `test/integration/README.md` | Documentation outlining the future PostgreSQL test suite once persistence is integrated. |
+
+---
+
+### Database & Documentation Artifacts
+
+| File | Purpose & Responsibilities |
+|---|---|
+| `database/migrations/README.md` | Notes and standards for future schema migration tools (e.g. Prisma, Drizzle, Kysely, or Flyway). |
+| `database/seeds/README.md` | Notes and standards for development database seed scripts and deterministic test data. |
+| `docs/architecture/decisions/0001-modular-monolith.md` | Architecture Decision Record (ADR) documenting the rationale for selecting a modular monolith over microservices. |
+| `docs/architecture/module-boundaries.md` | Specification of allowed dependency directions, export rules, and privacy invariants between business modules. |
+| `docs/architecture/overview.md` | High-level system architecture document covering components, boundaries, concurrency, and transactions. |
+| `docs/business-rules/availability.md` | Business rules governing calendar availability, capacity checks, and reservation locks. |
+| `docs/business-rules/permissions.md` | Role-based and attribute-based access control policies across user roles (student, landlord, staff, admin). |
+| `docs/business-rules/rental-lifecycle.md` | State machine specification for rental applications, approvals, contracts, cancellations, and extensions. |
+| `docs/business-rules/review-eligibility.md` | Business rules defining when a tenant or roommate is eligible to submit a review based on confirmed stays. |
+| `docs/database/data-dictionary.md` | Comprehensive database table and column dictionary detailing types, nullability, constraints, and relationships. |
+| `docs/database/erd.md` | Entity-Relationship Diagram (ERD) and relational mapping documentation. |
+| `docs/database/ddl/0001-user-entity.sql` | PostgreSQL DDL script creating `users`, `profiles`, `students`, and `universities` tables. |
+| `docs/database/ddl/0002-department-entity.sql` | PostgreSQL DDL script adding department entities and relationships. |
+| `docs/idea/apartment_rental_project.md` | Project proposal and business problem description for student accommodation rental. |
+| `docs/idea/nuzulna_apartment_rental_platform_proposal.md` | Detailed proposal outline, target audience, core features, and platform workflow. |
+
+---
+
+## 4. How to Implement a New Feature / Operation
+
+When implementing a new business operation (e.g., submitting a rental application), follow this strict checklist:
+
+1. **Locate the Owning Internal Feature**: Identify which internal module owns the data and lifecycle (e.g., `src/modules/rentals/internal/applications/`).
+2. **Define the Request DTO**:
+   Create a DTO file under `internal/applications/dto/` with runtime validation (e.g., using `class-validator` / `zod`).
+3. **Add Repository Query**:
+   Implement the exact database query or transaction in `rental-applications.repository.ts`.
+4. **Implement Service Operation**:
+   In `rental-applications.service.ts`, implement the business rules, validation, and repository coordination.
+5. **Expose Controller Route**:
+   Add the HTTP route handler in `rental-applications.controller.ts` with appropriate HTTP method (`@Get`, `@Post`), path, and status code.
+6. **Cross-Module Access**:
+   If another module needs this feature, expose a method on `RentalsFacade` (`rentals.facade.ts`) and declare any shared data transfer types in `public/`.
+7. **Write Tests**:
+   Add unit tests (`*.spec.ts`) verifying success, validation errors, and permission rejections.
+8. **Run Verification**:
+   Execute `npm run check` (`typecheck`, `lint`, `format:check`, `test`, `test:architecture`, `build`) before committing.
