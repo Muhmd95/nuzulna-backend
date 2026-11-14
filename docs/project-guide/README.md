@@ -24,7 +24,13 @@ Welcome to the comprehensive reference guide for the **Nuzulna Backend** codebas
    - [How to Use TracingService for Custom Spans & Trace IDs](#how-to-use-tracingservice-for-custom-spans--trace-ids)
    - [Structured Pino Logging: Levels, Context & Trace Correlation](#structured-pino-logging-levels-context--trace-correlation)
    - [Sensitive Data Redaction & Request ID Propagation](#sensitive-data-redaction--request-id-propagation)
-4. [Exhaustive File-by-File Breakdown](#4-exhaustive-file-by-file-breakdown)
+4. [OpenAPI Specification & Swagger UI Guide](#4-openapi-specification--swagger-ui-guide)
+   - [Interactive Swagger UI (`/api/docs`)](#interactive-swagger-ui-apidocs)
+   - [Automatic OpenAPI Contract Generation (`docs/openapi.yml`)](#automatic-openapi-contract-generation-docsopenapiyml)
+   - [Headless CLI Generator (`npm run openapi:generate`)](#headless-cli-generator-npm-run-openapigenerate)
+   - [Writing Zod DTOs for Automatic OpenAPI Schemas](#writing-zod-dtos-for-automatic-openapi-schemas)
+   - [Controller Documentation Decorators](#controller-documentation-decorators)
+5. [Exhaustive File-by-File Breakdown](#5-exhaustive-file-by-file-breakdown)
    - [Root Configuration & Tooling Files](#root-configuration--tooling-files)
    - [Application Entrypoint & Core Bootstrapping](#application-entrypoint--core-bootstrapping)
    - [Platform & Shared Infrastructure](#platform--shared-infrastructure)
@@ -36,7 +42,7 @@ Welcome to the comprehensive reference guide for the **Nuzulna Backend** codebas
    - [Business Module 6: Viewings](#business-module-6-viewings)
    - [Testing & Architecture Verification Suite](#testing--architecture-verification-suite)
    - [Database & Documentation Artifacts](#database--documentation-artifacts)
-5. [How to Implement a New Feature / Operation](#5-how-to-implement-a-new-feature--operation)
+6. [How to Implement a New Feature / Operation](#6-how-to-implement-a-new-feature--operation)
 
 ---
 
@@ -410,7 +416,70 @@ In production (`NODE_ENV=production`), logs are emitted as single-line NDJSON di
 
 ---
 
-## 4. Exhaustive File-by-File Breakdown
+## 4. OpenAPI Specification & Swagger UI Guide
+
+OpenAPI provides a standardized contract describing all RESTful endpoints in Nuzulna Backend.
+
+### Interactive Swagger UI (`/api/docs`)
+In development and staging environments (`NODE_ENV !== 'production'`), Swagger UI is automatically mounted at:
+```text
+http://127.0.0.1:3000/api/docs
+```
+It supports:
+- Interactive testing of all endpoints.
+- Persistent JWT Bearer Authorization via the **Authorize** button.
+- Rich parameter descriptions and schema constraints derived directly from Zod DTOs.
+
+### Automatic OpenAPI Contract Generation (`docs/openapi.yml`)
+Whenever the development server starts (`npm run start:dev`), `src/main.ts` generates and writes the full OpenAPI 3.0 specification into `docs/openapi.yml`. This ensures that the committed contract in the repository is always synchronized with your TypeScript code without manual export steps.
+
+### Headless CLI Generator (`npm run openapi:generate`)
+For CI/CD workflows, automated contract testing, or documentation pipelines, you can generate `docs/openapi.yml` headlessly without running a persistent web server:
+```bash
+npm run openapi:generate
+```
+This runs `src/generate-openapi.ts`, which compiles the NestJS dependency graph in-memory, exports the YAML document, and shuts down cleanly.
+
+### Writing Zod DTOs for Automatic OpenAPI Schemas
+DTOs created with `createZodDto` from `nestjs-zod` are automatically converted into OpenAPI schema components:
+```typescript
+import { z } from 'zod';
+import { createZodDto } from 'nestjs-zod';
+
+export const CreatePropertySchema = z.object({
+  title: z.string().min(5).max(100).describe('Headline title for listing'),
+  monthlyRent: z.coerce.number().positive().describe('Monthly rent amount in USD'),
+  address: z.string().min(1).describe('Street address of property'),
+});
+
+export class CreatePropertyDto extends createZodDto(CreatePropertySchema) {}
+```
+
+### Controller Documentation Decorators
+Annotate controller classes and methods with `@nestjs/swagger` decorators:
+```typescript
+import { Controller, Post, Body, Inject } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { CreatePropertyDto } from './dto/create-property.dto.js';
+
+@ApiTags('Properties - Inventory')
+@ApiBearerAuth('JWT-auth')
+@Controller('properties/inventory')
+export class InventoryController {
+  @Post()
+  @ApiOperation({ summary: 'Create a new property inventory record' })
+  @ApiResponse({ status: 201, description: 'Property created successfully' })
+  @ApiResponse({ status: 400, description: 'Validation error' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  async createProperty(@Body() dto: CreatePropertyDto) {
+    // ...
+  }
+}
+```
+
+---
+
+## 5. Exhaustive File-by-File Breakdown
 
 ### Root Configuration & Tooling Files
 
@@ -445,6 +514,7 @@ In production (`NODE_ENV=production`), logs are emitted as single-line NDJSON di
 | `src/app.controller.ts` | Root HTTP controller exposing the system health check route (`GET /api/v1/health`), returning application status and name. |
 | `src/app.controller.spec.ts` | Unit test for `AppController`, verifying that `getHealth()` returns `{ name: 'nuzulna-backend', status: 'ok' }`. |
 | `src/app.service.ts` | Root application service providing the business logic for the health check endpoint. |
+| `src/generate-openapi.ts` | Standalone CLI script (`npm run openapi:generate`) that boots the application in headless mode, builds the OpenAPI 3.0 document, and writes `docs/openapi.yml`. |
 
 ---
 
@@ -452,6 +522,7 @@ In production (`NODE_ENV=production`), logs are emitted as single-line NDJSON di
 
 | File | Purpose & Responsibilities |
 |---|---|
+| `docs/openapi.yml` | Automatically generated OpenAPI 3.0 contract specification in YAML format. |
 | `src/platform/configuration/configuration.module.ts` | Global NestJS module configuring `@nestjs/config` with Zod validation, exporting `ConfigurationService`. |
 | `src/platform/configuration/configuration.service.ts` | Injectable service wrapping `@nestjs/config` providing typed access to all environment variables (`port`, `host`, `databaseUrl`, `logLevel`, `otelServiceName`, etc.) and helper booleans (`isProduction`, `isDevelopment`, `isTest`). |
 | `src/platform/configuration/configuration.service.spec.ts` | Unit test suite verifying typed getters and environment flags on `ConfigurationService`. |
@@ -461,6 +532,8 @@ In production (`NODE_ENV=production`), logs are emitted as single-line NDJSON di
 | `src/platform/database/README.md` | Architectural documentation on the pending database driver/ORM selection and connection strategy. |
 | `src/platform/http/configure-http.ts` | Technical utility function setting the global API route prefix to `api/v1`. |
 | `src/platform/http/http.module.ts` | Global NestJS module registering `ZodValidationPipe` globally via `APP_PIPE`. |
+| `src/platform/http/openapi/openapi.setup.ts` | Configures `@nestjs/swagger` with `DocumentBuilder`, integrates `nestjs-zod` DTO schemas, mounts Swagger UI at `/api/docs`, and serializes OpenAPI to YAML. |
+| `src/platform/http/openapi/openapi.setup.spec.ts` | Unit test suite for Swagger configuration, JWT security scheme, and YAML export. |
 | `src/platform/http/pipes/zod-validation.pipe.ts` | Re-exports `ZodValidationPipe` from `nestjs-zod` for request validation. |
 | `src/platform/http/pipes/zod-validation.pipe.spec.ts` | Unit tests for `ZodValidationPipe` DTO validation and error handling. |
 | `src/platform/http/README.md` | Documentation for HTTP conventions, interceptors, global filters, and route versioning. |
@@ -706,7 +779,7 @@ Responsible for physical property inspections and scheduled viewing appointments
 
 ---
 
-## 5. How to Implement a New Feature / Operation
+## 6. How to Implement a New Feature / Operation
 
 When implementing a new business operation (e.g., submitting a rental application), follow this strict checklist:
 

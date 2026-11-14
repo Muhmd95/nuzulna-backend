@@ -12,12 +12,24 @@ import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 import { ConfigurationService } from './platform/configuration/configuration.service.js';
 import { configureHttp } from './platform/http/configure-http.js';
+import {
+  setupOpenApi,
+  writeOpenApiYaml,
+} from './platform/http/openapi/openapi.setup.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
   const config = app.get(ConfigurationService);
   configureHttp(app);
+
+  if (!config.isProduction) {
+    const document = setupOpenApi(app);
+    if (config.isDevelopment) {
+      writeOpenApiYaml(document);
+    }
+  }
+
   app.enableShutdownHooks();
   await app.listen(config.port, config.host);
 }
