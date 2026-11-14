@@ -1,13 +1,21 @@
 import { existsSync } from 'node:fs';
 import { loadEnvFile } from 'node:process';
+
+if (existsSync('.env')) loadEnvFile('.env');
+
+import { initTracer } from './platform/telemetry/tracer.js';
+
+initTracer();
+
 import { NestFactory } from '@nestjs/core';
+import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 import { ConfigurationService } from './platform/configuration/configuration.service.js';
 import { configureHttp } from './platform/http/configure-http.js';
 
 async function bootstrap() {
-  if (existsSync('.env')) loadEnvFile('.env');
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  app.useLogger(app.get(Logger));
   const config = app.get(ConfigurationService);
   configureHttp(app);
   app.enableShutdownHooks();
