@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
-import { AccommodationSearchModule } from './internal/accommodation-search/accommodation-search.module.js';
+import { SearchModule } from './internal/search/search.module.js';
+import { MatchingModule } from './internal/matching/matching.module.js';
 
 @Module({
-  imports: [AccommodationSearchModule],
+  imports: [SearchModule, MatchingModule],
 })
 export class DiscoveryModule {}

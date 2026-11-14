@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AccommodationSearchRepository } from './accommodation-search.repository.js';
+import { SearchRepository } from './search.repository.js';
 
 /** Compose published property results with rental availability through public module interfaces. Properties must not import Rentals for search. */
 @Injectable()
-export class AccommodationSearchService {
+export class SearchService {
   constructor(
-    @Inject(AccommodationSearchRepository)
-    private readonly repository: AccommodationSearchRepository,
+    @Inject(SearchRepository)
+    private readonly repository: SearchRepository,
   ) {}
 }

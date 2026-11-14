@@ -4,7 +4,7 @@ NestJS modular monolith for the Nuzulna apartment rental learning project.
 
 ## Current state
 
-The runnable foundation contains six business modules, 17 internal modules,
+The runnable foundation contains six business modules, 20 internal modules,
 environment validation, and an HTTP health endpoint. Each internal module has a
 controller, service, and repository wired through Nest dependency injection.
 Business operations, authentication, and persistence are not implemented.
@@ -67,9 +67,9 @@ No deployment provider or ORM has been added.
 
 | Module | Internal modules |
 | --- | --- |
-| Identity | accounts, authentication, profiles, access |
-| Properties | inventory, listings, verification |
-| Discovery | accommodation-search |
+| Identity | accounts, authentication, profiles, authorization, roles |
+| Properties | inventory, listings, verification, applications |
+| Discovery | search, matching |
 | Viewings | requests, scheduling |
 | Rentals | applications, contracts, availability, stays, extensions |
 | Reviews | property-reviews, people-reviews |
