@@ -4,6 +4,7 @@ import { AuthenticationModule } from './internal/authentication/authentication.m
 import { ProfilesModule } from './internal/profiles/profiles.module.js';
 import { AuthorizationModule } from './internal/authorization/authorization.module.js';
 import { RolesModule } from './internal/roles/roles.module.js';
+import { AcademicsModule } from './internal/academics/academics.module.js';
 import { IdentityFacade } from './identity.facade.js';
 
 @Module({
@@ -13,6 +14,7 @@ import { IdentityFacade } from './identity.facade.js';
     ProfilesModule,
     AuthorizationModule,
     RolesModule,
+    AcademicsModule,
   ],
   providers: [IdentityFacade],
   exports: [IdentityFacade],

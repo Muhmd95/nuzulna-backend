@@ -65,6 +65,34 @@ describe('business module boundaries', () => {
     ).toEqual([]);
   });
 
+  it('permits reviews importing properties facade for rating aggregation', () => {
+    expect(
+      inspect(
+        "import { PropertiesFacade } from '../properties/properties.facade.js';",
+        'reviews',
+      ).violations,
+    ).toEqual([]);
+  });
+
+  it('permits operations importing identity facade for staff lookup', () => {
+    expect(
+      inspect(
+        "import { IdentityFacade } from '../identity/identity.facade.js';",
+        'operations',
+      ).violations,
+    ).toEqual([]);
+  });
+
+  it('rejects operations importing properties (maintains lean cycle-free operations)', () => {
+    const result = inspect(
+      "import { PropertiesFacade } from '../properties/properties.facade.js';",
+      'operations',
+    );
+    expect(result.violations).toContain(
+      'operations -> properties: dependency is not allowed',
+    );
+  });
+
   it('rejects a dependency that would reverse property/rental ownership', () => {
     const result = inspect(
       "import { RentalsFacade } from '../rentals/rentals.facade.js';",

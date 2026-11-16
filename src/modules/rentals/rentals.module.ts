@@ -4,6 +4,7 @@ import { ContractsModule } from './internal/contracts/contracts.module.js';
 import { AvailabilityModule } from './internal/availability/availability.module.js';
 import { StaysModule } from './internal/stays/stays.module.js';
 import { ExtensionsModule } from './internal/extensions/extensions.module.js';
+import { LandlordIntakeModule } from './internal/landlord-intake/landlord-intake.module.js';
 import { RentalsFacade } from './rentals.facade.js';
 
 @Module({
@@ -13,6 +14,7 @@ import { RentalsFacade } from './rentals.facade.js';
     AvailabilityModule,
     StaysModule,
     ExtensionsModule,
+    LandlordIntakeModule,
   ],
   providers: [RentalsFacade],
   exports: [RentalsFacade],

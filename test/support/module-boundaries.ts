@@ -9,11 +9,14 @@ export interface SourceFile {
 export const allowedDependencies: Readonly<Record<string, readonly string[]>> =
   {
     identity: [],
-    properties: ['identity'],
+    operations: ['identity'],
+    properties: ['identity', 'operations'],
+    rentals: ['properties', 'identity', 'operations'],
+    viewings: ['rentals', 'properties', 'operations', 'identity'],
     discovery: ['properties', 'rentals', 'identity'],
-    viewings: ['properties', 'identity'],
-    rentals: ['properties', 'identity'],
-    reviews: ['rentals', 'identity'],
+    reviews: ['rentals', 'properties', 'identity'],
+    communication: ['identity', 'operations'],
+    maintenance: ['rentals', 'operations', 'identity'],
   };
 
 function moduleName(filename: string, sourceRoot: string): string | undefined {
