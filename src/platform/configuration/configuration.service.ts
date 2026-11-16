@@ -8,13 +8,13 @@ export class ConfigurationService {
     @Inject(ConfigService)
     private readonly configService: ConfigService<EnvConfig, true>,
   ) {}
-
-  get<T extends keyof EnvConfig>(key: T): EnvConfig[T] {
-    return this.configService.get(key, { infer: true });
+  // this makes T only be a type of the keys of the EnvConfig then returns the type of the value of this key
+  get<T extends keyof EnvConfig>(key: T): EnvConfig[T] { // defines a generic function for the config
+    return this.configService.get(key, { infer: true }); // infer enables autoamtic type inference to auto complete
   }
 
-  get nodeEnv(): EnvConfig['NODE_ENV'] {
-    return this.get('NODE_ENV');
+  get nodeEnv(): EnvConfig['NODE_ENV'] { // creates a getter
+    return this.get('NODE_ENV'); // this uses the generic function defined above
   }
 
   get port(): EnvConfig['PORT'] {
