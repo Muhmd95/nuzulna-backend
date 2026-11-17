@@ -1,4 +1,4 @@
-# Nuzulna — Users API Reference (Identity Module)
+# Nuzulna — Identity API Reference
 
 ## Base URL
 
@@ -103,6 +103,71 @@ flowchart TD
     LOCKED -->|Wait for expiry| LOGIN
     LOCKED -->|Admin clears| ADMIN_UNLOCK["DELETE /admin/users/:id/lockout<br/>Reset failed_attempts"]
     ADMIN_UNLOCK --> LOGIN
+```
+
+---
+
+## Identity Flow Diagrams
+
+The endpoint groups below must be executed in order — each state is produced by the previous endpoint. The authentication lifecycle (register → verify → login → refresh → logout) is diagrammed above; these cover the remaining ordered flows.
+
+### Student onboarding & verification
+
+A user cannot reach the moderation queue without completing every step in order.
+
+```mermaid
+flowchart TD
+    Start([User with role_type = standard]) --> PROMOTE["POST /users/:userId/student<br/>creates students row<br/>status = unverified"]
+    PROMOTE --> UPDATE["PATCH /users/:userId/student<br/>optional — university_id, study_year"]
+    UPDATE -->|"university_id changed<br/>status resets to unverified"| UNVERIFIED([unverified])
+    UNVERIFIED --> ISSUE
+    PROMOTE --> ISSUE["POST /users/:userId/student/verify-university-email<br/>OTP sent to university_email"]
+    ISSUE --> CONFIRM["POST /users/:userId/student/confirm-university-email<br/>consumes token<br/>status = pending → enters moderator queue"]
+    CONFIRM --> QUEUE["GET /moderation/students/pending<br/>oldest first (idx_students_pending_queue)"]
+    QUEUE --> DECIDE{Moderator decision<br/>can_verify_students}
+    DECIDE -->|Approve| VERIFY["POST /moderation/students/:studentId/verify<br/>status = verified<br/>verified_by + verified_at stamped"]
+    DECIDE -->|Reject| REJECT["POST /moderation/students/:studentId/reject<br/>status = rejected"]
+    REJECT -->|"user fixes university_email,<br/>requests new OTP"| ISSUE
+    VERIFY --> DONE([Student verified — student perks unlocked])
+```
+
+> `GET /users/:userId/student` is a read-only checkpoint available at any point in this flow.
+
+### Staff & moderator provisioning
+
+Only admins can provision operational roles. Staff and moderator creation are end-to-end: a `users` row and the subtype row are created in one call.
+
+```mermaid
+flowchart TD
+    Admin([Admin]) --> KIND{Who is being provisioned?}
+    KIND -->|Staff member| STAFF["POST /staff<br/>creates users + staff row<br/>email, job_title, salary, hire_date, working_hours"]
+    KIND -->|Moderator| MOD["POST /moderators<br/>creates users + moderators row<br/>email, scope, can_* flags"]
+    KIND -->|Admin| PERMS["PATCH /admin/users/:userId/permissions<br/>updates admins.permissions[]"]
+    STAFF --> S_LIST["GET /staff · GET /staff/:staffId<br/>salary visible to admin/moderator only"]
+    S_LIST --> S_MANAGE["PATCH /staff/:staffId<br/>job_title, salary, working_hours, status"]
+    S_MANAGE -->|"status = inactive"| OFF_S([Staff deactivated])
+    S_MANAGE --> S_MANAGE
+    MOD --> M_LIST["GET /moderators · GET /moderators/:moderatorId"]
+    M_LIST --> M_MANAGE["PATCH /moderators/:moderatorId<br/>scope, any can_* flag"]
+    M_MANAGE --> M_MANAGE
+    M_MANAGE -->|"DELETE /moderators/:moderatorId"| OFF_M([Moderator removed])
+    STAFF -.->|"wrong role? PATCH /admin/users/:userId/role<br/>drops old subtype row first"| PROMO([role_type changed])
+    MOD -.-> PROMO
+```
+
+### Account deletion & recovery
+
+Deletion in this module is a **soft** deactivation: the row survives with `account_status = deactivated`, all sessions are revoked, and the Account Status Guard rejects every subsequent request. Email/username remain occupied (409 on re-registration) until an admin intervenes.
+
+```mermaid
+flowchart TD
+    USER([Authenticated user]) --> SELF["DELETE /me<br/>self-deactivation<br/>account_status = deactivated"]
+    USER -->|"admin acting<br/>on another user"| OTHER["DELETE /users/:userId<br/>soft delete<br/>account_status = deactivated"]
+    SELF --> CLEANUP["All user_sessions revoked<br/>refresh + access tokens rejected"]
+    OTHER --> CLEANUP
+    CLEANUP --> GUARD([deactivated<br/>Account Status Guard blocks all operations])
+    GUARD -->|"admin only<br/>PATCH /admin/users/:userId/status"| RESTORED([Reactivated → active])
+    GUARD -.->|"email/username still held<br/>POST /auth/register → 409"| GUARD
 ```
 
 ---
@@ -308,14 +373,28 @@ A user holds exactly one subtype, enforced by the composite FK on `(user_id, rol
 
 > **Owns:** `universities`, `campuses` + student verification flow
 
-## 5.1 Student University Email Verification
+## 5.1 University Directory
+
+Universities are reference data provisioned by admins (or seeds). Students must reference one by `university_id` — no free-text university (U-UNI).
+
+| Method | Path | Auth | Description | Tables |
+| --- | --- | --- | --- | --- |
+| `GET` | `/universities` | Public | List / search universities by `name` or `short_name`. Used by the student promotion form | `universities` |
+| `GET` | `/universities/:universityId` | Public | Single university record (`name`, `short_name`, `location`) | `universities` |
+| `POST` | `/admin/universities` | Bearer (admin) | Create university. Body: `{name, short_name?, location?}`. 409 on duplicate name | `universities` |
+| `PATCH` | `/admin/universities/:universityId` | Bearer (admin) | Update `name`, `short_name`, `location` | `universities` |
+| `DELETE` | `/admin/universities/:universityId` | Bearer (admin) | Remove university. Blocked while `students` rows still reference it (FK) — reassign or deactivate first | `universities`, `students` (check) |
+
+> Campus modeling is deferred (`U-CAMP`) — no campus endpoints until the Properties/Discovery round settles it.
+
+## 5.2 Student University Email Verification
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
 | `POST` | `/users/:userId/student/verify-university-email` | Bearer (owner) | Issue `verification_tokens` (`purpose=student_university_email`). OTP to `university_email` | `verification_tokens` |
 | `POST` | `/users/:userId/student/confirm-university-email` | Bearer (owner) | Consume token → `status = pending`. Enters moderator queue | `verification_tokens`, `students` |
 
-## 5.2 Moderation Queue (Moderator access)
+## 5.3 Moderation Queue (Moderator access)
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
@@ -419,9 +498,9 @@ GET /users?after_created_at=2024-01-01T00:00:00Z&after_user_id=4200&limit=25
 | 2 | `accounts` | `/me`, `/users/*`, `/admin/users/*` | 10 | Mixed (1 public) |
 | 3 | `profiles` | `/me/profile/*`, `/users/:id/profile/*`, `/users/housemates` | 12 | All authed |
 | 4 | `roles` | `/users/:id/student`, `/users/:id/landlord`, `/staff/*`, `/moderators/*`, `/admin/users/:id/permissions` | 14 | All authed |
-| 5 | `academics` | `/users/:id/student/verify-*`, `/moderation/students/*` | 5 | All authed |
+| 5 | `academics` | `/universities/*`, `/admin/universities/*`, `/users/:id/student/verify-*`, `/moderation/students/*` | 10 | Mixed (2 public) |
 | 6 | `authorization` | *(none — infrastructure)* | 0 | — |
-| | **Total** | | **60** | |
+| | **Total** | | **65** | |
 
 ---
 
