@@ -94,9 +94,10 @@ flowchart TD
     %% ── Admin actions ──
     ACTIVE -->|Admin suspends| SUSPEND["PATCH /admin/users/:id/status<br/>status → suspended"]
     SUSPEND -->|Admin reactivates| ACTIVE
-    SUSPEND -->|Deactivated| DEACTIVATED([Deactivated])
-    USING -->|Self delete| SELF_DEL["DELETE /me<br/>status → deactivated"]
-    SELF_DEL --> DEACTIVATED
+    SUSPEND -->|Admin deletes| HARD_DEL["DELETE /users/:id<br/>Physical delete — row removed"]
+    USING -->|Self delete| SELF_DEL["DELETE /me<br/>Physical delete — row removed"]
+    HARD_DEL --> GONE([User row deleted])
+    SELF_DEL --> GONE
 
     %% ── Account lockout ──
     LOGIN -->|5 failed attempts| LOCKED["Account locked<br/>locked_until set"]
@@ -145,7 +146,7 @@ flowchart TD
     KIND -->|Admin| PERMS["PATCH /admin/users/:userId/permissions<br/>updates admins.permissions[]"]
     STAFF --> S_LIST["GET /staff · GET /staff/:staffId<br/>salary visible to admin/moderator only"]
     S_LIST --> S_MANAGE["PATCH /staff/:staffId<br/>job_title, salary, working_hours, status"]
-    S_MANAGE -->|"status = inactive"| OFF_S([Staff deactivated])
+    S_MANAGE -->|"status = inactive"| OFF_S([Staff inactive])
     S_MANAGE --> S_MANAGE
     MOD --> M_LIST["GET /moderators · GET /moderators/:moderatorId"]
     M_LIST --> M_MANAGE["PATCH /moderators/:moderatorId<br/>scope, any can_* flag"]
@@ -157,18 +158,20 @@ flowchart TD
 
 ### Account deletion & recovery
 
-Deletion in this module is a **soft** deactivation: the row survives with `account_status = deactivated`, all sessions are revoked, and the Account Status Guard rejects every subsequent request. Email/username remain occupied (409 on re-registration) until an admin intervenes.
+Deletion in this module is a **hard physical delete** (`U-LIFE`): the `users` row is removed, owned rows cascade with it (`profiles`, `students`, credentials, sessions, tokens), and there is **no `deactivated` account status** — the only statuses are `active` and `suspended`. Because the row is gone, the email and username are freed for re-registration immediately.
 
 ```mermaid
 flowchart TD
-    USER([Authenticated user]) --> SELF["DELETE /me<br/>self-deactivation<br/>account_status = deactivated"]
-    USER -->|"admin acting<br/>on another user"| OTHER["DELETE /users/:userId<br/>soft delete<br/>account_status = deactivated"]
-    SELF --> CLEANUP["All user_sessions revoked<br/>refresh + access tokens rejected"]
-    OTHER --> CLEANUP
-    CLEANUP --> GUARD([deactivated<br/>Account Status Guard blocks all operations])
-    GUARD -->|"admin only<br/>PATCH /admin/users/:userId/status"| RESTORED([Reactivated → active])
-    GUARD -.->|"email/username still held<br/>POST /auth/register → 409"| GUARD
+    USER([Authenticated user]) --> SELF["DELETE /me<br/>self-delete — physical<br/>users row removed"]
+    USER -->|"admin acting<br/>on another user"| OTHER["DELETE /users/:userId<br/>physical delete<br/>users row removed"]
+    SELF --> CASCADE["Ownership cascade:<br/>profiles, students die with the user<br/>credentials, sessions, tokens removed"]
+    OTHER --> CASCADE
+    CASCADE --> FREED(["Account gone — no trace<br/>email + username available again"])
+    FREED -.->|"re-register"| REG["POST /auth/register<br/>same email / username succeeds"]
+    USER -.->|"temporary block instead<br/>of deletion"| SUSPEND["PATCH /admin/users/:userId/status<br/>status = suspended — reversible"]
 ```
+
+> Surveys about a deleted user (reviews) are a Reviews-module concern (`B2`/`B3`): reviews **by** the user cascade; reviews **about** the user survive with the target FK `SET NULL`.
 
 ---
 
@@ -248,7 +251,7 @@ flowchart TD
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
 | `GET` | `/me` | Bearer | Own user record (no credentials/hashes) | `users` |
-| `DELETE` | `/me` | Bearer | Self-deactivation: `account_status = deactivated` | `users` |
+| `DELETE` | `/me` | Bearer | Self-delete: **physical delete** — removes the `users` row; owned rows cascade (`profiles`, `students`) per `U-LIFE` | `users` + owned rows |
 
 ## 2.2 User CRUD (Admin / Staff)
 
@@ -257,7 +260,7 @@ flowchart TD
 | `GET` | `/users` | Bearer (staff/admin) | Paginated list. Filter: `role_type`, `account_status`, `created_at` range. Keyset on `(created_at, user_id)` — no OFFSET | `users` |
 | `GET` | `/users/:userId` | Bearer (owner/admin) | Full record. `national_id` gated to owner + admin | `users` |
 | `PATCH` | `/users/:userId` | Bearer (owner/admin) | Update `email`, `phone_number`, `user_name`. **Never `national_id` here** | `users` |
-| `DELETE` | `/users/:userId` | Bearer (admin) | Soft delete: `account_status = deactivated` | `users` |
+| `DELETE` | `/users/:userId` | Bearer (admin) | **Hard delete**: physical delete — walks the ownership chain, cascading `profiles`, `students`, credentials, sessions, tokens (`U-LIFE`) | `users` + owned rows |
 
 ## 2.3 National ID (dedicated flow)
 
@@ -359,7 +362,7 @@ A user holds exactly one subtype, enforced by the composite FK on `(user_id, rol
 | `GET` | `/moderators` | Bearer (admin) | List moderators | `moderators` |
 | `GET` | `/moderators/:moderatorId` | Bearer (admin) | Detail + all `can_*` flags | `moderators` |
 | `PATCH` | `/moderators/:moderatorId` | Bearer (admin) | Update `scope`, any `can_*` permission flag | `moderators` |
-| `DELETE` | `/moderators/:moderatorId` | Bearer (admin) | Hard or soft delete depending on audit requirements | `moderators` |
+| `DELETE` | `/moderators/:moderatorId` | Bearer (admin) | Hard delete: removes the `moderators` subtype row; the base `users` row reverts to `standard` | `moderators`, `users` |
 
 ## 4.5 Admin Permissions
 
@@ -425,7 +428,7 @@ No HTTP endpoints. Provides:
 - **Role Guard** — `@Roles('admin', 'moderator')` decorator enforcement
 - **Ownership Guard** — ensures `:userId` param matches caller or caller is admin
 - **Permission Guard** — checks `moderators.can_*` flags or `admins.permissions[]`
-- **Account Status Guard** — blocks suspended/deactivated accounts from all operations
+- **Account Status Guard** — blocks suspended accounts from all operations (deletion is physical, so no deactivated state exists)
 
 ---
 
@@ -443,10 +446,10 @@ pending_verification
         │  PATCH /admin/users/:userId/status            │ reactivate
         ▼                                               │
     suspended ──────────────────────────────────────────┘
-        │
-        │  PATCH /admin/.../status  (or DELETE /me)
-        ▼
-   deactivated  (terminal unless admin intervenes)
+
+  Deletion is NOT a status: DELETE /me and
+  DELETE /users/:userId physically remove the row
+  (owned rows cascade) — no deactivated state exists.
 ```
 
 ---
