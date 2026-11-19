@@ -1,518 +1,393 @@
 # Apartment Rental Platform — Project Concept and Scope
 
-**Version:** 0.1 — Working draft  
-**Updated:** 14 October 2026  
-**Initial market:** Egypt  
-**Project name:** To be decided
+**Platform Name:** Nuzulna  
+**Version:** 1.0 — Approved Scope Alignment  
+**Updated:** November 2026 (Phase 1 ERD Report Alignment)  
+**Initial Market:** Egypt  
+**Course:** Introduction to Database Systems (SEM) — Team Number: 9  
+
+---
+
+## 1. Purpose of this Document
+
+This document defines the product concept, user roles, operational workflows, entity modeling, and core business rules for the **Nuzulna Apartment Rental Platform**. It is fully aligned with the approved **ER Diagram Report (Team 9, November 2026)** and the final conceptual entity-relationship architecture.
+
+### Confirmed Scope Directives
+1. **Strictly Two Rental Formats (Entire Apartment & Private Room):** The system exclusively supports whole-apartment leases and private single-occupant bedrooms in shared apartments. *Shared rooms (renting individual beds/places within a multi-occupant bedroom) have been completely removed from the project scope.*
+2. **Unified Specialization Hierarchy with Operational Split:** Platform participants are modeled via a disjoint partial specialization of `USER` into `STUDENT`, `LANDLORD`, `STAFF`, `MODERATOR`, and `ADMIN`. Frontline field operations (`STAFF`) and supervisory dispatch/approval (`MODERATOR`) are distinctly decoupled.
+3. **Strict Staff Mediation:** Customers and landlords never interact directly. All inquiries, proposals, viewings, negotiations, and maintenance tracking pass through assigned staff.
+4. **Resolution of Open Decisions:** All previously open decisions (D01 through D16) are formally resolved via documented architectural assumptions (A1–A10) and business restrictions (B01–B09).
+
+---
+
+## 2. Project Overview
+
+Nuzulna is a managed, staff-mediated apartment rental platform designed to address systemic friction in the Egyptian residential rental market. It primarily serves university students studying away from home and young professionals seeking dependable accommodation and verified housemates.
+
+Rather than functioning as an unmonitored classifieds board, Nuzulna operates an end-to-end managed workflow:
+* **Field Verification:** Frontline staff physically visit properties to verify furnishing, safety, and listing accuracy.
+* **Supervisory Governance:** Operational moderators review inspection reports, approve listing publications, verify student credentials, and audit stay reviews.
+* **Stay-Verified Dual Feedback:** Separate reviews for properties and co-tenants (housemates), strictly requiring recorded overlapping stays under confirmed rental contracts.
+* **Campus-Oriented Proximity:** Students discover accommodation and compatible housemates based on university and campus proximity.
+* **Bidirectional Discovery:** Accommodation seekers can search listings directly or publish Housing-Wanted Posts that landlords answer with tailored proposals relayed through staff.
+* **Conflict-Free Dynamic Calendars:** Calendar entries guarantee mutual exclusion between whole-apartment leases and private-room leases for overlapping dates.
+
+---
+
+## 3. Problem and Product Value
+
+| Structural Market Challenge | Nuzulna Value Proposition | Operational Implementation |
+| :--- | :--- | :--- |
+| **Listing Inaccuracies & False Ads** | High-fidelity verified listings | Mandatory on-site staff verification (`APARTMENT_VERIFICATION`) audited and approved by Moderators. |
+| **Unmediated Landlord Conflicts** | Accountable, recorded agreements | Strict staff mediation for all messaging, offers, viewings, and maintenance coordination. |
+| **Rental Format Ambiguity** | Transparent leasing boundaries | Strict distinction between Entire Apartment leases and Private Bedroom leases in shared flats. |
+| **Incompatible Housemate Living** | Lifestyle-aligned co-tenant discovery | Comprehensive living preference matching and university/faculty-oriented filters. |
+| **Fake Promotional Reviews** | Stay-verified authentic feedback | Dual review system (`PROPERTY_REVIEW` and `PERSON_REVIEW`) anchored to verified contract occupancy. |
+| **Double-Booking & Availability Clashes** | Guaranteed conflict-free booking | Dynamic calendar system enforcing mutual exclusion between whole-unit and private-room bookings. |
+
+---
+
+## 4. Users and Responsibilities
+
+Platform participants inherit identity, credentials, contact channels, and living habit preferences from the strong superclass `USER`. Subclasses form a **disjoint partial specialization**: any given user belongs to at most one subclass. A user who specializes in none is an ordinary **Customer**.
+
+```
+                         +-----------------------+
+                         |         USER          |
+                         |  (Ordinary Customer)  |
+                         +-----------+-----------+
+                                     |
+               +---------------------+---------------------+
+               |                     |                     |
+     (d, partial specialization)     |                     |
+               |                     |                     |
+     +---------+---------+ +---------+---------+ +---------+---------+
+     |      STUDENT      | |     LANDLORD      | |       STAFF       |
+     +-------------------+ +-------------------+ +-------------------+
+               |                                           |
+     +---------+---------+                       +---------+---------+
+     |     MODERATOR     |                       |       ADMIN       |
+     +-------------------+                       +-------------------+
+```
+
+### 4.1 Role Definitions
+* **Customer (Base USER):** Registered accommodation seeker or tenant. Searches listings, publishes housing-wanted posts, requests viewings, submits rental applications, manages active stays, requests extensions, reports maintenance issues, and writes stay-verified reviews.
+* **Student (`STUDENT` Subclass):** Specialized customer affiliated with an accredited university. Enjoys all customer capabilities plus campus-proximity discovery, student-to-student housemate matching, and verified student badges.
+* **Landlord (`LANDLORD` Subclass):** Legal property owner. Submits apartment listings, coordinates physical verification with staff, answers housing-wanted posts with proposals via staff, and monitors property occupancy dashboards.
+* **Staff (`STAFF` Subclass):** Frontline field operations agent. Conducts on-site property inspections, accompanies customers on viewings, mediates landlord-customer messages, and inspects reported maintenance issues.
+* **Moderator (`MODERATOR` Subclass):** Desk-based operational supervisor. Dispatches tasks to field staff, audits verification reports to approve listings for publication, verifies student enrollment credentials, and moderates stay reviews.
+* **Admin (`ADMIN` Subclass):** Technical platform administrator. Manages user account lifecycles, configures system-wide settings, audits platform activity logs, and reviews platform analytics.
+
+### 4.2 Role & Privileges Matrix
+| Functional Capability | Customer | Student | Landlord | Staff | Moderator | Admin |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Profile & Living Preferences** | Full | Full | Full | Full | Full | Full |
+| **Accommodation & Housemate Search** | Full | Full (Campus) | View Only | Operational | Full | Full |
+| **Publish Housing-Wanted Posts** | Full | Full | No | Mediate | Review | Manage |
+| **Submit Apartment Listings** | No | No | Full | Assist | Review | Manage |
+| **Physical Property Verification** | No | No | Cooperate | Perform | Review Report | Oversee |
+| **Request Property Viewings** | Full | Full | Coordinate | Accompany | Dispatch | Oversee |
+| **Verify Student Enrollment Status** | No | Self-Submit | No | No | Full (Approve) | Full |
+| **Submit Rental Application** | Full | Full | Review/Decide | Coordinate | Monitor | Override |
+| **Confirm Contract & Reserve Capacity** | Acknowledge | Acknowledge | Accept/Decline | Draft/Manage | Supervise | Manage |
+| **Request Rental Extension** | Full | Full | Approve/Reject | Coordinate | Supervise | Override |
+| **Report Maintenance Issue** | Full | Full | View Owned | Forward/Track | Authorize | Manage |
+| **Submit Stay-Verified Reviews** | Eligible Stays | Eligible Stays | No | Report | Moderate/Hide | Manage |
+| **Dispatch Staff Assignments** | No | No | No | Self/Accept | Full (Assign) | Full |
+| **Platform Dashboards & Analytics** | No | No | Apartment Dash | Staff Dash | Moderator Dash | Full Dash |
+
+---
+
+## 5. Accommodation and Rental Formats
+
+### 5.1 Supported Formats
+The platform strictly supports two rental models:
+1. **Entire Apartment:** Exclusive lease of the complete residential unit. An active whole-apartment lease blocks the entire apartment and all contained rooms.
+2. **Private Room in a Shared Apartment:** Exclusive lease of a private bedroom (`ROOM`, capacity = 1) with shared access to common areas (kitchen, bathrooms, living spaces).
 
-## 1. Purpose of this document
+*(Shared-room rentals and multi-occupancy per bedroom have been completely removed from scope).*
 
-This document defines the product idea, its users, major features, operating model, and important business rules. It is intended to support project submission, team discussion, and later requirements analysis.
+### 5.2 Property & Room Information
+* **Apartment Attributes:** Title, description, composite address (governorate, city, area, street, building_no, floor, unit_no), latitude, longitude, area_m2, bathroom_count, derived bedroom_count, furnished status, offered_formats (`{Entire apartment, Private room}`), whole_apartment_rent, deposit_amount, included utilities, min/max stay months, composite house rules (rule_type, rule_value), composite photos (url, caption), listing_status, and created_at.
+* **Room Attributes:** A weak entity of `APARTMENT` identified by `room_number`. Attributes include room_type (`Private`), capacity (strictly 1), rent, size_m2, has_private_bathroom, furnished status, and optional description.
 
-The focus is the application as a whole. Database tables, relationships, attributes, APIs, and technology choices will be designed separately.
+### 5.3 Availability & Mutual Exclusion (Rule B01)
+* An exclusive whole-apartment booking prevents any room bookings for overlapping dates.
+* An active or confirmed private-room booking prevents an exclusive whole-apartment lease for overlapping dates.
+* A room cannot be double-booked.
+* Viewings and proposals never reserve capacity.
 
-Three labels distinguish the status of the ideas:
+---
 
-- **Confirmed direction:** Part of the current project vision.
-- **Proposed detail:** A suggested way to make a confirmed feature work; open to revision.
-- **Open decision:** A rule that the team still needs to settle.
+## 6. Listing Publication and Property Verification
 
-This version adopts the latest scope: **whole-apartment rentals, private rooms, and shared rooms are supported in the product vision.** It replaces the earlier restriction to private bedrooms only. Inclusion in the vision does not mean every feature must be implemented in the first release.
+### 6.1 Listing Lifecycle Workflow
+```
+[Draft] ---> [Submitted] ---> [Under Verification] ---> [Published]
+                                     |                     ^
+                                     v                     |
+                           [Changes Required] -------------+
+```
 
-## 2. Project overview
+1. **Submission:** The landlord drafts and submits property specifications, pricing, amenities, and photos.
+2. **Task Dispatch:** A Moderator creates a `STAFF_ASSIGNMENT` delegating the verification to a field Staff member.
+3. **Physical Inspection:** Staff visits the property, checks features against the listing, and records an `APARTMENT_VERIFICATION` record (inspection date, checked items, findings, result: `Passed`, `Changes required`, `Failed`).
+4. **Moderator Review & Publication:** The field staff cannot publish the listing directly. Only an operational Moderator (or Admin) evaluates the inspection report and approves the status transition to `Published` (Rule B06).
 
-The project is an apartment rental platform that connects accommodation seekers with landlords through a managed, staff-mediated process. Users can search for an entire apartment, a private room in a shared apartment, or a place in a shared room. They can also publish housing requirements and receive suitable proposals through the platform.
+---
 
-The platform serves both students and non-students. Its strongest focus is university students studying away from home in Egypt, who need accommodation near their campus and may prefer to live with people from the same university or with compatible lifestyles.
+## 7. Search, Discovery, and Student Features
 
-Staff provide an operational link between landlords and customers. They verify that apartments match their descriptions, coordinate physical viewings, and participate in rental-related requests. Customers do not contact landlords directly through the intended service flow.
+### 7.1 Search Capabilities
+Users search available accommodation using multi-dimensional filters:
+* Rental format (Entire apartment vs. Private room)
+* Location, budget range, and desired stay dates
+* Furnishing, private bathroom, and facility amenities
+* Household rules and compatibility preferences
 
-The central feature is **separate reviews of accommodation and the people a tenant actually lived with**. Review eligibility follows a completed contract or recorded living period. The aim is to help future tenants assess both the property and the shared living experience.
+### 7.2 University & Campus-Focused Discovery
+* `UNIVERSITY` represents accredited educational institutions.
+* `CAMPUS` is modeled as a weak entity of `UNIVERSITY` (partial key: `campus_name`), storing geographic coordinates (`latitude`, `longitude`) and physical address.
+* Proximity between apartments and student campuses is modeled via the M:N relationship `near`, explicitly quantifying `distance_km` and `travel_time_minutes` (Rule A4).
+* Students discover housing filtered by proximity to their specific campus and identify housemates enrolled at the same university or faculty.
+* Student credentials (`faculty`, `program`, `study_year`, `student_number`, term dates) are self-submitted and audited/approved by Moderators (Relationship R37).
 
-The business intends to earn revenue from advertisements and commissions on rentals.
+---
 
-## 3. Problem and product value
+## 8. Housemate Discovery and Matching
 
-The application is designed around questions that a listing alone may not answer:
+Accommodation seekers searching for private rooms in shared apartments can discover compatible housemates before or during application:
+* **Living Habits Compatibility:** Evaluates alignment across smoking policy, quiet hours, daily schedule, cleanliness standards, visitor policies, and pets.
+* **Academic & Professional Context:** Connects students attending the same university or faculty, or young professionals with aligned work contexts.
+* **Household Transparency:** Prospective tenants can review existing occupants of an apartment (where permitted) and read past stay-verified housemate reviews.
 
-- Does the accommodation match its description?
-- Is it available for the entire period I need?
-- What exactly am I renting: an apartment, a private bedroom, or a place in a shared bedroom?
-- Who will I live with, and do our expectations align?
-- What do previous occupants say about the apartment and their housemates?
-- Is the location suitable for my university or workplace?
-- Who coordinates viewings, rental arrangements, extensions, and problems during my stay?
+---
 
-| Product element | Intended value |
-| --- | --- |
-| Staff verification and mediation | A coordinated rental process with recorded checks and a responsible point of contact |
-| Reviews based on recorded stays | Feedback from people eligible through an actual rental experience |
-| Separate property and people reviews | Distinguishes accommodation conditions from housemate behavior |
-| University-oriented discovery | Helps students search around campuses and find relevant housemates |
-| Multiple rental formats | Supports different budgets, privacy preferences, and household arrangements |
-| Housing-wanted posts | Allows accommodation seekers to advertise their needs as well as browse supply |
-| Calendar-based availability | Connects rental decisions to the dates and capacity actually available |
+## 9. Bidirectional Discovery: Housing-Wanted Posts & Proposals
 
-These are the intended product strengths, not a claim that no competing platform offers similar features.
+To maximize market liquidity, Nuzulna supports bidirectional discovery:
+1. **Housing-Wanted Post:** A customer publishes a `HOUSING_WANTED_POST` detailing desired location, format (`Entire apartment` or `Private room`), budget range, desired dates, duration, housemate preferences, and preferred university.
+2. **Landlord Proposal:** Landlords review open posts and submit an `ACCOMMODATION_PROPOSAL` offering an apartment or a specific private room with proposed rent and a note.
+3. **Staff Relay:** The proposal is reviewed and relayed to the customer by assigned staff. Direct customer-landlord contact remains strictly prohibited.
+4. **Application:** An interested customer proceeds to submit a standard `RENTAL_APPLICATION`.
 
-## 4. Users and responsibilities
+---
 
-**Confirmed direction:** A standard User can be extended to Student, Landlord, Staff, or Admin. This is the current conceptual modeling direction; its database implementation will be discussed later.
+## 10. Staff-Mediated Communication & Notifications
 
-| User category | Purpose and main capabilities |
-| --- | --- |
-| Standard user | Maintains a profile, searches for housing or housemates, posts housing needs, requests viewings, applies to rent, and manages their stay |
-| Student | Has the standard user capabilities plus university and study information and university-oriented discovery options |
-| Landlord | Owns the apartments posted on the platform, supplies listing information, responds to opportunities through the platform, and participates in rental decisions |
-| Staff | Mediates between landlords and customers, checks apartments against their descriptions, accompanies or coordinates viewings, and handles assigned operational requests |
-| Admin | Has additional platform permissions for managing users, listings, staff operations, and platform configuration |
+### 10.1 Communication Flow
+* Customers and landlords never communicate directly (Rule B03).
+* All messaging occurs within `CONVERSATION` threads mediated by assigned `STAFF`:
+  - `Customer-Staff` conversations
+  - `Landlord-Staff` conversations
+* Each `MESSAGE` is a weak entity of `CONVERSATION` (partial key: `message_no`), recording sender, body, timestamp, read status, and optional attachments.
+* Conversations may link to an apartment or an active work request.
 
-**Terminology:** A customer is a person seeking or using the rental service. A tenant is someone renting accommodation. A housemate or flatmate shares an apartment; a roommate shares a bedroom. “Tenant” describes a user's participation in a rental and does not yet imply a separate account type.
+### 10.2 System Notifications
+Automated alerts are tracked via `NOTIFICATION` entities sent to users for viewing updates, appointments, contract status, extension decisions, maintenance progress, and review eligibility. Descriptive pointers (`related_type`, `related_id`) decouple notifications from individual entity foreign keys (Rule A9).
 
-**Open decisions:** Whether one person may hold multiple categories; how staff permissions differ from admin permissions; and who gives final approval for each rental or extension.
+---
 
-## 5. Accommodation and rental formats
+## 11. Property Viewings
 
-### 5.1 Supported formats
+* **Viewing Request:** A customer submits a `VIEWING_REQUEST` for an apartment (optionally a private room), specifying preferred visit times. A viewing request is accompanied by or linked to a rental application (Relationship R16).
+* **Viewing Appointment:** The agreed visit slot is modeled as `VIEWING_APPOINTMENT` (weak entity of `VIEWING_REQUEST`, partial key: `appointment_no`).
+* **Field Accompaniment:** Staff accompany the customer on the visit.
+* **Capacity Rule:** Viewings schedule property access but **never reserve rental capacity or lock calendar dates** (Rule B01, A7).
 
-| Format | What the customer rents | What may be shared |
-| --- | --- | --- |
-| Entire apartment | Exclusive use of the apartment for the agreed rental arrangement | Sharing among members of the renting group, if allowed |
-| Private room | Exclusive use of a bedroom within a shared apartment | Kitchen, bathrooms, living areas, and other common spaces |
-| Shared room | A place within a bedroom occupied by more than one person | The bedroom and the apartment's common spaces |
+---
 
-“Full room” means a privately rented bedroom. “Shared room” means that bedroom occupancy is shared. A whole-apartment listing may still describe its rooms even when they are not separately offered for rent.
+## 12. Rental Applications, Offers, and Contracts
 
-### 5.2 Listing information
+```
+[RENTAL_APPLICATION]  ===(R21: results in 1:1)===>  [RENTAL_CONTRACT]
+```
 
-**Proposed detail:** Listings should describe:
+### 12.1 Rental Application
+A customer formally petitions to lease an apartment or private room via `RENTAL_APPLICATION`. It specifies requested dates, rental format, and special requirements. Each application names exactly one primary applicant (Rule A3).
 
-- Location, area, nearby universities or campuses, and relevant transport access.
-- Rental format, room arrangement, occupancy limits, and shared facilities.
-- Rent, deposit, included utilities, extra charges, and minimum or maximum stay.
-- Furniture, appliances, amenities, photos, and availability.
-- Household expectations such as smoking, visitors, pets, noise, and cleaning.
-- Verification status, the date of the last check, and what was checked.
-- Eligible reviews and appropriate information about existing residents.
+### 12.2 Offer Lifecycle Modeling (Rule A6)
+To avoid a redundant `OFFER` entity, a formal rental offer is represented directly as a `RENTAL_CONTRACT` in `Draft` or `Awaiting confirmation` status.
 
-Property rules and individual preferences should be distinguishable. An apartment's no-smoking rule is different from one resident's personal preference.
-
-### 5.3 Availability across rental formats
-
-**Required consistency:** The same space cannot be allocated incompatibly for overlapping dates.
-
-- An exclusive whole-apartment booking prevents separate bookings of its rooms or shared-room places for that period.
-- An existing room booking prevents an incompatible whole-apartment booking.
-- Shared-room rentals must remain within the room's available capacity.
-- Listing changes must not silently alter an existing rental agreement.
-
-**Open decisions:** Whether an apartment may switch between whole and shared rental modes; whether both options may be advertised simultaneously; and whether shared-room bookings reserve a named bed or simply one available place.
-
-## 6. Listing publication and staff verification
-
-**Confirmed direction:** Landlords add apartments, and staff verify that the apartment is as described.
-
-**Proposed workflow:**
-
-1. The landlord submits apartment details, rental options, prices, and photos.
-2. The platform assigns staff to review the submission and arrange a visit.
-3. Staff compare the actual accommodation with the listing and record findings.
-4. The landlord corrects missing or inaccurate information where needed.
-5. The listing is approved for publication according to the platform's rules.
-6. Significant later changes may trigger another verification.
-
-Suggested listing states are **Draft, Submitted, Under verification, Changes required, Published, Paused, and Archived**. These describe listing publication, not rental occupancy.
-
-A verification label should state its scope and date. Checking an apartment's condition does not automatically establish ownership, guarantee future condition, or verify every statement made by a landlord.
-
-**Open decisions:** Whether publication always requires a completed physical check; what evidence is collected; who approves publication; and when re-verification is necessary.
-
-## 7. Search, discovery, and student features
-
-### 7.1 Accommodation search
-
-**Confirmed direction:** Users can search for apartments and rooms using specifications suited to their needs.
-
-**Proposed filters:**
-
-- Entire apartment, private room, or shared room.
-- Location, requested dates, rental duration, and budget.
-- Furnishing, amenities, room capacity, and household rules.
-- Proximity to a university, a specific campus, or a workplace.
-- Relevant resident preferences, university affiliation, and accommodation reviews.
-
-Results should distinguish known rent from estimated additional costs. An apartment may be close to a university without having residents who attend it; these are separate search criteria.
-
-### 7.2 University-focused experience
-
-**Confirmed direction:** Students receive additional functionality without excluding other users.
-
-- Add university and study information to their profiles.
-- Search near the university or campus they attend.
-- Find housemates from the same university.
-- Search for accommodation covering their intended study period.
-
-**Proposed refinements:** Faculty, study year, academic-term dates, and optional student-status verification. University affiliation and verified student status should be displayed separately if verification is introduced.
-
-**Open decision:** Whether proximity initially means a chosen neighborhood, measured geographic distance, or estimated travel time. Travel time requires an additional routing or transport-data service.
-
-## 8. Housemate discovery and matching
-
-**Confirmed direction:** Users may search for people as well as accommodation. Preferences can include attending the same university, sharing a workplace or work context, and compatible living habits.
-
-Matching should help users understand potential fit before committing to a shared home.
-
-**Proposed preference areas:** Smoking, quiet hours, usual schedule, cleaning expectations, visitors, pets, budget, location, and intended stay dates.
-
-Two situations should be supported in the product design:
-
-1. **Joining an existing household:** Understand who is expected to share the apartment during the proposed stay.
-2. **Finding a person first:** Identify another accommodation seeker, then look for suitable housing together.
-
-Shared bedrooms add another distinction: someone sharing a bedroom may need closer alignment than someone sharing only the apartment.
-
-**Proposed approach:** Start with explicit filters and visible agreements or differences. Missing information remains unknown. Future AI may interpret free-text preferences and explain matches, but should not present compatibility as a guaranteed outcome.
-
-**Open decisions:** Whether matches can message one another directly, which profile fields are visible, and whether applying together is part of the first release. The restriction on customer–landlord contact does not itself settle customer–customer communication.
-
-## 9. Housing-wanted posts and landlord proposals
-
-**Confirmed direction:** Discovery works in both directions. Users browse available accommodation, and users can publish what they need so landlords can propose suitable options.
-
-A housing-wanted post may describe the desired location, rental format, budget, dates, university or workplace proximity, and housemate preferences.
-
-Example:
-
-> A student needs a private room near their campus for one semester and would prefer an apartment with other students from the same university.
-
-**Proposed workflow:**
-
-1. The customer publishes their requirements.
-2. A landlord identifies a relevant post and submits an accommodation proposal.
-3. The platform or assigned staff checks and relays the proposal to the customer.
-4. The customer expresses interest or declines.
-5. An interested customer proceeds through the normal viewing and application process.
-
-Suggested post states are **Open, Paused, Fulfilled, Expired, and Withdrawn**.
-
-Landlords responding to these posts do not receive an unrestricted direct contact channel. A proposal is an invitation to consider accommodation; it does not reserve it or create a contract.
-
-## 10. Communication and notifications
-
-### 10.1 Staff-mediated communication
-
-**Confirmed direction:** Chatting is part of the application, but customers do not directly contact landlords. Staff mediate communication to support the service and keep rental activity within the business.
-
-**Proposed communication structure:**
-
-- Customers communicate with their assigned staff through the platform.
-- Landlords communicate with staff about listings, proposals, and rental requests.
-- Staff relay relevant questions, responses, offers, and decisions.
-- Operational conversations are associated with the relevant listing or request.
-
-The interface should not expose landlord contact details to customers through profiles or listing text. The scope of staff accompaniment and how real-life contact is managed remain operational decisions; the app alone cannot prevent all off-platform communication.
-
-### 10.2 Notifications
-
-Notify the relevant people about request updates, viewing schedules, staff assignments, proposals, contract confirmation, move-in and end dates, extensions, maintenance progress, and review eligibility.
-
-**Proposed starting point:** In-app notifications. Email, SMS, and push notifications are possible integrations, not confirmed requirements.
-
-## 11. Viewing requests
-
-**Confirmed direction:** Users request apartment viewings, requests have states, and staff must participate in the visit process.
-
-**Proposed workflow:** The customer requests a suitable time; staff coordinate availability with the landlord, confirm the appointment, accompany the viewing, and record its outcome.
-
-Suggested states are **Requested, Being arranged, Scheduled, Completed, Cancelled, and No-show**. Rescheduling changes the appointment while retaining its history; an unavailable request may be declined.
-
-A scheduled viewing must fit the staff member's availability and the property's access arrangements. **A viewing does not reserve accommodation.**
-
-## 12. Rental applications, offers, and contracts
-
-### 12.1 Rental applications
-
-**Confirmed direction:** Applications record a customer's request to rent for a particular period. They have a lifecycle and are connected to availability.
-
-An application identifies the requested accommodation, dates, and relevant requirements. Staff coordinate the landlord's response and any changes to the proposed terms.
-
-Suggested states are **Submitted, Under review, Awaiting information, Offer issued, Accepted, Rejected, Withdrawn, and Expired**. Exact transitions and approval responsibilities remain open.
-
-### 12.2 Rental offers
-
-**Proposed detail:** A formal offer makes the agreed accommodation, dates, rent, deposit, utilities, charges, and response deadline visible outside chat. The customer can accept or decline it.
-
-Receiving an offer is different from having a confirmed contract. If temporary holds are introduced, their duration and effect on availability must be explicit.
-
-### 12.3 Rental contracts and actual stays
-
-**Confirmed direction:** Contracts record rental arrangements, have states, and determine occupancy and later review eligibility.
-
-Suggested contract states are **Draft, Awaiting confirmation, Confirmed, Active, Completed, Cancelled, and Ended early**.
-
-- Confirmation commits accommodation for the agreed period.
-- Activation records the beginning of the stay according to the chosen move-in rule.
-- Completion records an ended stay under the platform's completion policy.
-- Cancellation before occupancy is different from a tenant moving out early.
-
-Agreed terms should remain available even if the landlord later changes the advertised price or description. Planned contract dates and actual occupancy dates may differ and should remain distinguishable.
-
-**Open decisions:** Required confirmations or signatures; whether payment is needed before confirmation; who records move-in and move-out; and how early departures affect the agreement and review eligibility. Digital signing and online payment processing are not yet committed features.
-
-## 13. Apartment calendars and availability
-
-**Confirmed direction:** Every apartment has a calendar linked to rental activity.
-
-The apartment calendar should provide an overview of the whole property and, when relevant, the availability of each room or shared-room place. A single occupied/free label is insufficient for an apartment that is only partly occupied.
-
-| Calendar information | Proposed effect |
-| --- | --- |
-| Confirmed rental dates | Reserve the agreed accommodation and capacity |
-| Active stay | Shows current occupancy |
-| Approved extension | Extends the existing reservation after checking conflicts |
-| Pending application | Appears as pending activity; does not automatically consume capacity |
-| Temporary hold, if introduced | Reserves capacity until an explicit expiry time |
-| Viewing appointment | Schedules access without reserving rental capacity |
-| Maintenance or owner unavailability | Blocks affected accommodation only when it cannot be rented |
-
-Availability must remain consistent when two customers request the same accommodation or when an extension overlaps a future booking. Calendar updates should follow confirmed business actions rather than merely visual changes.
-
-**Open decisions:** Date boundaries, move-in/out times, turnaround gaps, hold policy, and which calendar details each user category may see.
-
-## 14. Rental extensions
-
-**Confirmed direction:** Tenants can request extensions. Requests have states, require staff involvement, and affect the calendar when approved.
-
-**Proposed workflow:**
-
-1. The tenant requests a new end date before the current rental ends.
-2. Staff check availability and coordinate proposed terms with the landlord.
-3. The customer reviews any changed terms.
-4. Required parties approve the extension.
-5. The agreement and calendar are updated together, preserving previous terms.
-
-Suggested states are **Submitted, Under review, Awaiting agreement, Approved, Rejected, Withdrawn, and Expired**.
-
-A pending extension does not automatically override a later booking. An extension should not make an uninterrupted stay appear completed solely because the original end date has passed.
-
-**Open decision:** Whether an approved extension amends the existing agreement or creates a linked new agreement, and when staff must be physically present rather than coordinating remotely.
-
-## 15. Reviews of apartments and people
-
-### 15.1 Core review experience
-
-**Confirmed direction:** After finishing a contract or living period, eligible tenants can review the apartment and the roommates or housemates they actually lived with.
-
-These are separate review subjects:
-
-| Subject | Suggested feedback areas |
-| --- | --- |
-| Apartment | Condition, listing accuracy, facilities, cleanliness on arrival, and noise |
-| Housemate | Communication, respect for shared spaces, cleanliness, and agreed household expectations |
-| Roommate | The housemate areas, with context that the people also shared a bedroom |
-
-Apartment conditions and individual behavior should not be combined into one unexplained score.
-
-### 15.2 Eligibility
-
-**Proposed rules:**
-
-- Apartment reviews require a recorded stay in that apartment.
-- Reviews of people require an overlapping actual stay in the same apartment; shared-bedroom context requires overlap in the same room.
-- A cancelled application, viewing, or contract with no occupancy does not establish a completed living experience.
-- Users cannot review themselves.
-- Review context should identify the relevant stay without publicly revealing exact private occupancy dates.
-- Recorded eligibility establishes the relationship to the stay; it does not prove every statement in the review.
-
-Example: Ahmed lives in an apartment from September to December, Omar from November to February, and Ali arrives in January. Ahmed shared the apartment with Omar, but not Ali. Ahmed must not become eligible to review Ali merely because both rented the same apartment at different times.
-
-### 15.3 Review lifecycle
-
-**Proposed detail:** Notify eligible reviewers after the stay, collect structured ratings and optional comments, and permit a response from the reviewed party. Preserve the distinction between the original feedback and a later reply or correction.
-
-Reports and blocks are deferred, including their detailed review-dispute workflows. The review design should leave room for moderation and appeals later.
-
-**Open decisions:**
-
-- Whether only the reviewer's stay must end or both people's stays must end.
-- Whether a minimum overlap period is required.
-- How early move-outs become eligible.
-- Whether a review is allowed once per stay and subject, and how repeat stays are handled.
-- The submission window, editing policy, and immediate versus delayed publication.
-- Whether reviews apply to the apartment generally or also carry room-specific context.
-
-## 16. Maintenance requests and service integration
-
-**Confirmed direction:** Tenants can submit maintenance requests, which are forwarded to an external service provider through an integration.
-
-**Proposed workflow:**
-
-1. The tenant identifies the apartment, room, or shared facility involved.
-2. They describe the issue and optionally attach photos.
-3. Staff review the request and coordinate any required authorization.
-4. The request is forwarded to the provider.
-5. Service progress is reflected in the platform.
-6. Completion is recorded, with a way to reopen an unresolved issue.
-
-Suggested states are **Submitted, Under review, Awaiting authorization, Forwarded, Scheduled, In progress, Completed, and Cancelled**.
-
-Creating a local request is not proof that the provider received it. The product should show forwarding failures or missing confirmation. A maintenance request only affects rental availability if the affected accommodation is explicitly taken out of service.
-
-**Open decisions:** Provider choice, integration capabilities, service areas, responsibility for costs, who authorizes work, and how completion is confirmed. A simulated provider is a suitable proposed course-demo option if a real integration is unavailable.
-
-## 17. Profiles and honors
-
-**Confirmed direction:** Users have profiles and honors.
-
-Profiles can present identity information appropriate to the audience, a short introduction, living preferences, and relevant experience. Student profiles add university and study information; other users may optionally share workplace-related information.
-
-**Proposed interpretation of honors:** Badges recognizing clearly defined achievements, such as a completed stay or consistent positive feedback across eligible reviews. Their names, thresholds, expiry, and removal rules remain undecided.
-
-Keep these signals distinct:
-
-- **Verification:** A specific fact or property check was completed.
-- **Review feedback:** Other eligible users reported their experience.
-- **Honor:** The user met a published platform criterion.
-
-An honor should not imply guaranteed trustworthiness, and commercial promotion should not buy a review score or verification status.
-
-## 18. Apartment activity dashboards
-
-**Confirmed direction:** Apartments have an activity dashboard.
-
-**Proposed dashboard content:**
-
-- Current and upcoming occupancy by apartment, room, or shared capacity.
-- Pending applications, proposals, and extension requests.
-- Scheduled viewings, move-ins, and move-outs.
-- Verification work and maintenance status.
-- Reviews and feedback trends.
-- Listing interest and conversion to confirmed rentals, if these events are tracked.
-
-The landlord sees activity relevant to their apartments; staff see assigned operational work; admins see platform-level oversight. Tenants may receive a smaller stay view with their agreement, requests, and relevant household information.
-
-Metrics must have defined meanings. For example, occupancy can be measured by apartment, room, or shared-room place; these measures should not be mixed.
-
-## 19. Business and operating model
-
-### 19.1 Revenue
-
-**Confirmed direction:** Advertisements and commissions on rentals.
-
-| Revenue source | Proposed implementation | Decisions still required |
-| --- | --- | --- |
-| Rental commission | Record a platform charge associated with a qualifying confirmed rental | Who pays, amount or rate, calculation basis, collection point, cancellations, and extensions |
-| Advertisements | Clearly labeled promotional placements relevant to users | Advertiser eligibility, placement, pricing, and whether promoted listings are supported |
-
-Tracking a commission does not require the first version to process online payments. Payment collection and settlement arrangements remain open.
-
-### 19.2 Staff as part of the service
-
-Verification, accompanying viewings, mediation, and extension handling require staff time. The platform should therefore support assignments, schedules, work status, and handover between staff.
-
-**Proposed operating approach:** Begin in a manageable geographic area, then expand when staffing capacity supports it. Evaluate commission income against the cost of visits and coordination. These are business design suggestions, not settled launch commitments.
-
-## 20. Representative user journeys
-
-### A. Student searching for a private room
-
-The student adds their campus and preferences, searches available rooms for the required dates, checks the household and eligible reviews, and requests a staff-accompanied viewing. Staff coordinate an application and offer. Once the agreement is confirmed, availability is reserved. After the recorded stay ends, the student can submit eligible accommodation and housemate reviews.
-
-### B. Non-student renting an entire apartment
-
-The customer searches for a whole apartment near work, reviews costs and verification information, and proceeds through staff-mediated viewing and rental steps. The confirmed booking prevents incompatible room bookings during the same period.
-
-### C. Landlord responding to a housing-wanted post
-
-A landlord sees a suitable request and submits a proposal through the platform. Staff relay it to the customer. If interested, the customer follows the same application and contract process as someone who found the listing through search.
-
-### D. Tenant extending a stay and requesting maintenance
-
-A tenant requests an extension while also reporting an appliance issue. Staff coordinate each request independently. The extension changes availability only after approval; the maintenance request is forwarded to a provider and tracked to resolution.
-
-## 21. Proposed delivery sequence
-
-This sequence organizes implementation without removing anything from the long-term vision.
-
-| Stage | Focus |
-| --- | --- |
-| 1 — Complete rental journey | Profiles and roles, listings, staff verification, basic search, viewings, mediated communication, applications, contracts, calendar, notifications, and eligible reviews |
-| 2 — Discovery and operational depth | University and housemate filters, housing-wanted posts, landlord proposals, extensions, activity dashboards, and maintenance integration |
-| 3 — Refinement and expansion | Honors, richer analytics, advertising management, commission collection integrations, and selected AI capabilities |
-
-Define the availability rules for all three rental formats early. The team may implement and demonstrate one format first, but expanding to shared-room capacity should be planned rather than treated as a cosmetic listing change.
-
-Reports and blocks remain recognized future work, with detailed requirements deliberately deferred for now.
-
-## 22. Future AI and additional features
-
-These are **optional extensions**, not current delivery commitments.
-
-| Extension | How it builds on the product |
-| --- | --- |
-| Conversational housing search | Converts an Arabic or English request into budget, dates, location, university, and housing preferences |
-| Compatibility explanations | Explains agreements and differences between voluntarily supplied living preferences |
-| Apartment review summaries | Summarizes recurring feedback with links to supporting reviews and their dates |
-| Listing assistant | Helps landlords write descriptions and identify missing information before staff verification |
-| Maintenance intake assistant | Organizes descriptions and photos into a clearer service request |
-| Saved searches and vacancy alerts | Notifies users when accommodation matching their requirements becomes available |
-| Shared shortlist and group applications | Helps people find accommodation together, subject to defined booking rules |
-| Move-in and move-out records | Records room condition and furniture to support the stay history |
-| Shared expenses and household tasks | Adds tools for daily shared living after move-in |
-
-AI-generated descriptions and explanations must use available information, acknowledge missing facts, and leave approval of rental terms and calendar changes to the normal workflow. AI does not replace staff property verification or determine whether a user is a trustworthy person.
-
-## 23. Database-project relevance and demo data
-
-The application provides meaningful database work through changing availability, shared capacity, temporal overlap, rental histories, permissions, request states, and searchable housing preferences. Conceptual subjects already include users, apartments, rooms, universities, applications, contracts, viewings, extensions, reviews, maintenance, housing-wanted posts, proposals, messages, notifications, and staff assignments.
-
-This supports the course requirement of at least ten meaningful entities without fixing the final schema here. The team should confirm how the instructor counts entities and develop the model from approved requirements.
-
-**Proposed demo-data strategy:** Generate coherent activity rather than unrelated rows. Create apartments and capacities, simulate applications and viewings, confirm non-conflicting contracts, record stays and extensions, and generate reviews only where eligibility exists.
-
-Useful demonstration cases include:
-
-- Two applicants competing for the last available place.
-- An extension conflicting with a future reservation.
-- A whole-apartment request overlapping an existing room rental.
-- Two tenants who lived in the same apartment at different times and therefore cannot review one another.
-- A shared room reaching its occupancy limit.
-- A cancelled contract with no actual stay.
-- A maintenance request that cannot be delivered to the external provider.
-
-Real operational data would later come from landlords' listings, users' preferences and requests, staff checks, recorded rentals, and completed-stay reviews. Generated data demonstrates functionality and performance; it does not establish real-world matching accuracy or market demand.
-
-## 24. Open decisions register
-
-| ID | Decision | Why it matters |
-| --- | --- | --- |
-| D01 | Can one user be a student, landlord, staff member, or admin in combination? | Determines permissions and profile behavior |
-| D02 | Can a property switch or advertise between whole and shared modes? | Determines listing and calendar conflicts |
-| D03 | Does shared-room rental allocate a named bed or capacity place? | Determines what is reserved |
-| D04 | Can one application include multiple occupants? | Determines group rentals and who receives review eligibility |
-| D05 | Who approves publication, rental confirmation, and extensions? | Defines staff, landlord, and customer responsibilities |
-| D06 | Which event reserves accommodation, and are temporary holds allowed? | Prevents inconsistent availability |
-| D07 | What records actual move-in, move-out, completion, and early departure? | Determines occupancy history and reviews |
-| D08 | Which person's stay must end before a housemate review is allowed? | Defines the core review rule |
-| D09 | What are review limits, visibility, publication, and editing rules? | Determines the review lifecycle |
-| D10 | How are resident information and customer-to-customer communication controlled? | Defines housemate discovery and privacy |
-| D11 | How does staff involvement differ between viewings and extensions? | Defines workload and physical attendance |
-| D12 | What does apartment verification cover, and when is it repeated? | Makes verification meaningful and clear |
-| D13 | How is campus proximity measured? | Determines search behavior and integration needs |
-| D14 | Which maintenance provider is used, and who authorizes and pays for work? | Determines integration and service workflow |
-| D15 | How are commissions and advertisements priced and collected? | Defines the revenue process |
-| D16 | What earns an honor, and when does it expire or get removed? | Prevents ambiguous reputation signals |
-
-## 25. Document revision guide
-
-When updating this brief:
-
-1. Record decisions by ID and update the affected feature sections.
-2. Move an idea from proposed to confirmed only after the team adopts it.
-3. Keep optional features separate from release commitments.
-4. Check changes against availability, staff responsibilities, and review eligibility.
-5. Develop the ERD and detailed requirements after the main business rules are sufficiently stable.
-
-| Version | Date | Change |
-| --- | --- | --- |
-| 0.1 | 14 October 2026 | Initial consolidated concept, including whole apartments, private and shared rooms, staff mediation, student features, and stay-based reviews |
+### 12.3 Rental Contract & Agreed Terms Snapshot (Rule B02, A4)
+* An accepted application results in a binding `RENTAL_CONTRACT`.
+* To prevent redundant database cycles, `RENTAL_CONTRACT` reaches the tenant, apartment, and room exclusively through its linked `RENTAL_APPLICATION` (Rule A4).
+* Agreed rental terms (rent, deposit, included utilities, extra charges) are snapshot directly onto `RENTAL_CONTRACT`. Subsequent updates to the listing or room never alter an existing contract (Rule B02).
+* Planned contract dates (`planned_start`, `planned_end`) are maintained separately from actual occupancy dates (`actual_move_in`, `actual_move_out`).
+
+---
+
+## 13. Dynamic Availability Calendar
+
+Every apartment possesses an availability calendar composed of `CALENDAR_ENTRY` records (weak entity of `APARTMENT`, partial key: `entry_no`):
+* **Entry Types:**
+  - `Reserved`: Committed by an approved/active `RENTAL_CONTRACT` (Relationship R10, Rule B08).
+  - `Blocked`: Temporarily unavailable due to landlord owner-use or maintenance repairs.
+* **Room-Level Allocation:** If an entry specifies a `ROOM`, the reservation applies to that private bedroom. If no room is specified, it reserves or blocks the entire apartment.
+* **No Unconfirmed Locks:** Pending applications, proposals, and viewing appointments never create calendar locks (Rule A7).
+
+---
+
+## 14. Rental Extensions
+
+* An active tenant may petition to extend their stay by submitting an `EXTENSION_REQUEST` linked to their active `RENTAL_CONTRACT`.
+* Staff evaluate availability against future calendar entries.
+* The landlord reviews and decides the request via staff mediation.
+* Upon formal approval by the landlord and supervisor, the contract end date and corresponding `CALENDAR_ENTRY` are updated to preserve continuous tenancy (Rule B07).
+
+---
+
+## 15. Stay-Verified Dual Reviews
+
+Nuzulna enforces a strict, stay-verified feedback architecture modeled via the `REVIEW` superclass and two disjoint subclasses:
+
+```
+                         +-----------------------+
+                         |        REVIEW         |
+                         +-----------+-----------+
+                                     |
+                         (d, total specialization)
+                                     |
+               +---------------------+---------------------+
+               |                                           |
+     +---------+---------+                       +---------+---------+
+     |  PROPERTY_REVIEW  |                       |   PERSON_REVIEW   |
+     +-------------------+                       +-------------------+
+```
+
+### 15.1 Review Types & Eligibility (Rule B04, A8)
+1. **PROPERTY_REVIEW:** Evaluates the physical apartment or room (condition, listing accuracy, facilities, noise). Requires the reviewer to hold a confirmed contract for that apartment with a recorded `actual_move_in`.
+2. **PERSON_REVIEW:** Evaluates a co-tenant (housemate) who shared the apartment. Requires both the reviewer and the reviewed co-tenant to have recorded overlapping actual stay intervals (`actual_move_in` to `actual_move_out`) in the same apartment.
+3. **Cardinality & Anti-Abuse:**
+   - Exactly one property review and one housemate review per co-tenant is permitted per eligible stay (Rule A8).
+   - Self-reviews are strictly forbidden.
+   - Contracts with no actual occupancy (`actual_move_in` is null) yield zero review eligibility.
+
+---
+
+## 16. Maintenance Requests
+
+* An active tenant reports an appliance failure or property damage through a `MAINTENANCE_REQUEST` raised under their active `RENTAL_CONTRACT`.
+* Attributes include issue category, description, affected area (`Room`, `Kitchen`, `Bathroom`, `Living area`, `Other`), photos, whether the issue takes the accommodation out of service, and reopen count.
+* Staff inspect the issue on-site if required, coordinate landlord authorization, and track resolution through the platform under Moderator oversight.
+
+---
+
+## 17. Operational Staff Assignments & Dispatch
+
+* Every unit of frontline operational work is modeled as a `STAFF_ASSIGNMENT` (task_type: `Verification`, `Viewing`, `Proposal check`, `Application`, `Extension`, `Maintenance`).
+* **Supervisory Dispatch:** An operational Moderator assigns tasks to field Staff (Relationship R35), or Staff claim tasks from the operational queue (Relationship R34).
+* **Polymorphic Work Item Link:** An assignment concerns exactly one target work item (Relationship R36) via an exclusive polymorphic reference.
+
+---
+
+## 18. Activity Dashboards
+
+* **Landlord Dashboard:** Displays owned property occupancy, pending rental applications, active contracts, and scheduled viewings.
+* **Staff Dashboard:** Displays assigned verification visits, scheduled accompanied viewings, active mediated conversation threads, and pending maintenance inspections.
+* **Moderator Dashboard:** Provides platform-wide operational oversight: staff task assignment queues, pending property verification reports awaiting publication approval, student enrollment verification submissions, and review moderation queues.
+* **Admin Dashboard:** Platform governance dashboard for user account administration, system parameters, audit trails, and aggregate analytics.
+
+---
+
+## 19. Complete Entity Register (28 Entities)
+
+| Entity Name | Class / Identifier | Tier | Domain Purpose |
+| :--- | :--- | :---: | :--- |
+| **USER** | Strong Superclass (Key: `user_id`) | Core | Base registered individual holding primary identity, credentials, and living preferences. |
+| **STUDENT** | Subclass of USER (Key: `user_id`) | Core | University student capturing faculty, program, study year, student number, and term dates. |
+| **LANDLORD** | Subclass of USER (Key: `user_id`) | Core | Legal property owner listing residential units and coordinating leases. |
+| **STAFF** | Subclass of USER (Key: `user_id`) | Core | Frontline field operational agent conducting inspections, accompanying viewings, and mediating chat. |
+| **MODERATOR** | Subclass of USER (Key: `user_id`) | Core | Desk supervisor dispatching staff, approving listing publications, verifying students, and auditing reviews. |
+| **ADMIN** | Subclass of USER (Key: `user_id`) | Core | Platform governance administrator managing users, global parameters, and system audits. |
+| **UNIVERSITY** | Strong (Key: `university_id`) | Core | Accredited higher education institution referenced in student profiles and discovery. |
+| **CAMPUS** | Weak of UNIVERSITY (Partial: `campus_name`) | Core | Physical university branch storing geographic coordinates for apartment proximity. |
+| **APARTMENT** | Strong (Key: `apartment_id`) | Core | Residential property offered as an entire apartment lease or private rooms. |
+| **ROOM** | Weak of APARTMENT (Partial: `room_number`) | Core | Private bedroom within a shared apartment leased exclusively to one tenant. |
+| **AMENITY** | Strong (Key: `amenity_id`) | Core | Standardized physical facility or appliance provided by an apartment. |
+| **APARTMENT_VERIFICATION** | Strong (Key: `verification_id`) | Core | On-site physical property inspection performed by field staff prior to listing publication. |
+| **VIEWING_REQUEST** | Strong (Key: `viewing_id`) | Core | Customer formal request to visit and inspect a prospective property. |
+| **VIEWING_APPOINTMENT** | Weak of VIEWING_REQUEST (Partial: `appointment_no`) | Core | Scheduled calendar visit slot agreed upon by customer, landlord, and staff. |
+| **RENTAL_APPLICATION** | Strong (Key: `application_id`) | Core | Applicant's formal submission requesting to lease an entire apartment or private room. |
+| **RENTAL_CONTRACT** | Strong (Key: `contract_id`) | Core | Binding rental agreement between landlord and tenant capturing agreed terms and stay occupancy. |
+| **CALENDAR_ENTRY** | Weak of APARTMENT (Partial: `entry_no`) | Core | Discrete time allocation on an apartment or room calendar (`Reserved` or `Blocked`). |
+| **REVIEW** | Strong Superclass (Key: `review_id`) | Core | Evaluative feedback submitted following a completed, verified rental stay. |
+| **PROPERTY_REVIEW** | Subclass of REVIEW (Key: `review_id`) | Core | Tenant feedback regarding physical condition, noise, accuracy, and amenities of property. |
+| **PERSON_REVIEW** | Subclass of REVIEW (Key: `review_id`) | Core | Interpersonal feedback evaluating a co-tenant (housemate) sharing an overlapping stay. |
+| **CONVERSATION** | Strong (Key: `conversation_id`) | Core | Mediated communication channel linking customer/landlord with assigned staff. |
+| **MESSAGE** | Weak of CONVERSATION (Partial: `message_no`) | Core | Text message or attachment exchanged within a staff-mediated conversation. |
+| **NOTIFICATION** | Strong (Key: `notification_id`) | Core | Automated system alert informing users of requests, appointments, or reviews. |
+| **STAFF_ASSIGNMENT** | Strong (Key: `assignment_id`) | Core | Operational work unit delegated by Moderator to Staff concerning a work item. |
+| **HOUSING_WANTED_POST** | Strong (Key: `post_id`) | Stage 2 | Seeker's accommodation-wanted listing detailing location, dates, budget, and preferences. |
+| **ACCOMMODATION_PROPOSAL** | Strong (Key: `proposal_id`) | Stage 2 | Landlord offer responding to a housing-wanted post, proposing an apartment or room. |
+| **EXTENSION_REQUEST** | Strong (Key: `extension_id`) | Stage 2 | Tenant formal petition to prolong an ongoing rental stay beyond contract end date. |
+| **MAINTENANCE_REQUEST** | Strong (Key: `request_id`) | Stage 2 | Tenant formal report of equipment failure or repair issue during an active stay. |
+
+---
+
+## 20. Relationships Register (R01 – R37)
+
+| ID | Action / Verb | Entities | Ratio | Participation (min,max) | Operational Meaning |
+| :---: | :--- | :--- | :---: | :--- | :--- |
+| **R01** | attends | STUDENT, UNIVERSITY | N:1 | STUDENT (1,1); UNIVERSITY (0,N) | Associates a verified student with their primary educational institution. |
+| **R02** | has campus* | UNIVERSITY, CAMPUS | 1:N | UNIVERSITY (1,N); CAMPUS (1,1) | Identifies distinct physical campuses belonging to a university. |
+| **R03** | owns | LANDLORD, APARTMENT | 1:N | LANDLORD (0,N); APARTMENT (1,1) | Tracks legal ownership of an apartment by exactly one registered landlord. |
+| **R04** | has room* | APARTMENT, ROOM | 1:N | APARTMENT (1,N); ROOM (1,1) | Identifies private bedrooms composing an apartment (identifying relationship). |
+| **R05** | provides | APARTMENT, FACILITY | M:N | APARTMENT (0,N); FACILITY (0,N) | Specifies amenities and appliances available within an apartment. |
+| **R06** | near | APARTMENT, CAMPUS | M:N | APARTMENT (0,N); CAMPUS (0,N) | Quantifies proximity (`distance_km`, `travel_time_minutes`) between apartment and campus. |
+| **R07** | is verified by | APARTMENT, APARTMENT_VERIFICATION | 1:N | APARTMENT (0,N); VERIFICATION (1,1) | Logs physical inspections performed on an apartment over time. |
+| **R08** | scheduled on | APARTMENT, CALENDAR_ENTRY | 1:N | APARTMENT (0,N); ENTRY (1,1) | Connects time allocations to an apartment's availability calendar. |
+| **R09** | scheduled on / covers | CALENDAR_ENTRY, ROOM | N:1 | ENTRY (0,1); ROOM (0,N) | Restricts calendar allocation to a specific private bedroom when not for whole unit. |
+| **R10** | reserves | RENTAL_CONTRACT, CALENDAR_ENTRY | 1:N | CONTRACT (0,N); ENTRY (0,1) | Links a confirmed contract to its reserved calendar periods. |
+| **R11** | publishes | USER (Customer), HOUSING_WANTED_POST | 1:N | USER (0,N); POST (1,1) | Links a seeker to their active housing requirement posts. |
+| **R12** | submits | LANDLORD, ACCOMMODATION_PROPOSAL | 1:N | LANDLORD (0,N); PROPOSAL (1,1) | Tracks landlord offers responding to housing-wanted posts. |
+| **R13** | answers | HOUSING_WANTED_POST, ACCOMMODATION_PROPOSAL | 1:N | POST (0,N); PROPOSAL (1,1) | Associates proposals directly with the housing-wanted post they target. |
+| **R14** | offers a listing | ACCOMMODATION_PROPOSAL, LISTING / APARTMENT | 1:1 | PROPOSAL (1,1); LISTING (0,N) | Identifies the specific property offered in a landlord's proposal. |
+| **R15** | requests viewing | USER (Customer), VIEWING_REQUEST | 1:N | USER (0,N); VIEWING (1,1) | Tracks which customer filed a property viewing request. |
+| **R16** | is accompanied with | VIEWING_REQUEST, RENTAL_APPLICATION | N:1 | VIEWING (1,1); APPLICATION (0,N) | Identifies target property/application for an on-site viewing. |
+| **R17** | scheduled as* | VIEWING_REQUEST, VIEWING_APPOINTMENT | 1:N | VIEWING (0,N); APPOINTMENT (1,1) | Links viewing requests to scheduled appointment slots. |
+| **R18** | submits | USER (Customer), RENTAL_APPLICATION | 1:N | USER (0,N); APPLICATION (1,1) | Connects an applicant to their submitted rental applications. |
+| **R19** | applies for apartment | RENTAL_APPLICATION, APARTMENT | N:1 | APPLICATION (1,1); APARTMENT (0,N) | Identifies property targeted in a rental application. |
+| **R20** | applies for room | RENTAL_APPLICATION, ROOM | N:1 | APPLICATION (0,1); ROOM (0,N) | Identifies specific private room requested in a rental application. |
+| **R21** | results in | RENTAL_APPLICATION, RENTAL_CONTRACT | 1:1 | APPLICATION (0,1); CONTRACT (1,1) | Connects an approved application to its resulting rental contract. |
+| **R22** | extended by | RENTAL_CONTRACT, EXTENSION_REQUEST | 1:N | CONTRACT (0,N); EXTENSION (1,1) | Logs extension requests submitted against an ongoing rental contract. |
+| **R23** | writes | USER, REVIEW | 1:N | USER (0,N); REVIEW (1,1) | Identifies tenant authoring a verified stay review. |
+| **R24** | based on | REVIEW, RENTAL_CONTRACT | N:1 | REVIEW (1,1); CONTRACT (0,N) | Binds a review to reviewer's contract establishing stay eligibility. |
+| **R25** | is about property | PROPERTY_REVIEW, APARTMENT | N:1 | REVIEW (1,1); APARTMENT (0,N) | Identifies apartment evaluated in a property review. |
+| **R26** | is about person | PERSON_REVIEW, USER | N:1 | REVIEW (1,1); USER (0,N) | Identifies specific housemate evaluated in a person review. |
+| **R27** | is about stay | PERSON_REVIEW, RENTAL_CONTRACT | N:1 | REVIEW (1,1); CONTRACT (0,N) | Identifies target housemate's contract confirming overlapping stay. |
+| **R28** | raises | RENTAL_CONTRACT, MAINTENANCE_REQUEST | 1:N | CONTRACT (0,N); REQUEST (1,1) | Tracks maintenance issues filed under an active rental contract. |
+| **R29** | takes part in | USER, CONVERSATION | 1:N | USER (0,N); CONVERSATION (1,1) | Connects customer or landlord to a staff-mediated dialogue thread. |
+| **R30** | handled by | STAFF, CONVERSATION | 1:N | STAFF (0,N); CONVERSATION (1,1) | Assigns staff member to moderate and handle conversation thread. |
+| **R31** | contains* | CONVERSATION, MESSAGE | 1:N | CONVERSATION (1,N); MESSAGE (1,1) | Composes messages within a conversation (identifying relationship). |
+| **R32** | sends | USER, MESSAGE | 1:N | USER (0,N); MESSAGE (1,1) | Identifies exact user authoring an individual message. |
+| **R33** | receives | USER, NOTIFICATION | 1:N | USER (0,N); NOTIFICATION (1,1) | Delivers automated system alerts to designated user. |
+| **R34** | performs | STAFF, STAFF_ASSIGNMENT | 1:N | STAFF (0,N); ASSIGNMENT (1,1) | Assigns operational task to a responsible field staff member. |
+| **R35** | assigns | MODERATOR, STAFF_ASSIGNMENT | 1:N | MODERATOR (0,N); ASSIGNMENT (0,1) | Tracks supervisory dispatch of staff assignments by a Moderator. |
+| **R36** | concerns | STAFF_ASSIGNMENT, WORK_ITEM (Polymorphic) | N:1 | ASSIGNMENT (1,1); ITEM (0,N) | Binds assignment to target work task (verification, viewing, etc.). |
+| **R37** | verifies student | MODERATOR, STUDENT | 1:N | MODERATOR (0,N); STUDENT (0,1) | Tracks which moderator reviewed and approved student enrollment status. |
+
+---
+
+## 21. Open Decisions Resolution Register
+
+Every previously recorded open decision (D01–D16) is formally closed as follows:
+
+| Decision ID | Topic | Final Resolution Status | Formal Rule / Assumption |
+| :---: | :--- | :--- | :--- |
+| **D01** | Combining roles | **Resolved:** Disjoint partial specialization. A user is at most one subclass (`STUDENT`, `LANDLORD`, `STAFF`, `MODERATOR`, `ADMIN`). Ordinary customer is base `USER`. | Assumption A1 |
+| **D02** | Switching whole vs. shared modes | **Resolved:** Handled dynamically via `CALENDAR_ENTRY`. Exclusive whole-unit booking blocks all rooms; a room booking blocks whole-unit bookings. | Rule B01 |
+| **D03** | Shared-room bed allocation | **Resolved:** Shared rooms are completely removed. Only Private Rooms (capacity = 1) and Entire Apartments are supported. | Rule B01, Pillars |
+| **D04** | Group applications | **Resolved:** Exactly one primary applicant/tenant per application and contract. Group rentals require separate individual agreements. | Assumption A3 |
+| **D05** | Approval authority & Ownership | **Resolved:** Field staff inspect; only Moderators (or Admins) approve publication. Each apartment is owned by exactly one landlord. | Rule B06, Assumption A2 |
+| **D06** | Capacity reservation & Holds | **Resolved:** Only confirmed contracts create `Reserved` calendar entries. Temporary holds, viewings, and applications never reserve capacity. | Rule B01, Assumption A7 |
+| **D07** | Move-in/move-out & Stay history | **Resolved:** Contract maintains separate planned dates and actual dates (`actual_move_in`, `actual_move_out`). Review eligibility requires `actual_move_in`. | Rule B04 |
+| **D08** | Housemate review timing | **Resolved:** Requires both participants to have overlapping actual stay intervals in the same apartment. | Rule B04 |
+| **D09** | Review limits & Multiplicity | **Resolved:** Exactly one property review and one housemate review per co-tenant per eligible stay. Self-reviews strictly forbidden. | Assumption A8, Rule B04 |
+| **D10** | Housemate communication & Privacy | **Resolved:** No unmediated off-platform contact exposed. Discovery displays compatible lifestyle preferences; direct contact passes through staff. | Rule B03 |
+| **D11** | Staff workload & Supervision | **Resolved:** Decoupled into frontline field operations (`STAFF`) and supervisory dispatch/governance (`MODERATOR`) via `STAFF_ASSIGNMENT`. | Assumption A10, R34, R35 |
+| **D12** | Verification scope & Expiry | **Resolved:** Physical check recorded in `APARTMENT_VERIFICATION` covering condition, photos, facilities, and rules with `next_check_due`. | Section 6, R07 |
+| **D13** | Campus proximity measurement | **Resolved:** Modeled via `near` relationship between `APARTMENT` and `CAMPUS` recording `distance_km` and `travel_time_minutes`. | Relationship R06, Section 7 |
+| **D14** | Maintenance workflow & Dispatch | **Resolved:** Tenant raises `MAINTENANCE_REQUEST` under active contract; staff inspects and tracks; moderator authorizes. | Relationship R28, Rule B06 |
+| **D15** | Revenue & Optional Entities | **Resolved:** Pruned from agreed ER scope. Honor, Commission, and Advertisement entities are excluded from core database deliverables. | Section 19 |
+| **D16** | Badges & Honors Criteria | **Resolved:** Deferred to future expansion; excluded from the approved ER schema. | Section 19 |
