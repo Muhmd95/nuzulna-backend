@@ -1,7 +1,7 @@
 
 -- Reviews family: a review superclass with property and person subtypes.
--- Depends on 0001-identity.sql (users) and 0006-rentals.sql (contracts).
--- Must apply after 0006.
+-- Depends on 0001-identity.sql (users) and 0004-rentals.sql (contracts).
+-- Must apply after 0004.
 -- Subtype disjointness is application-enforced: review_id is server-generated and a
 -- review + exactly one subtype row are written in one transaction.
 -- contract_id is the REVIEWER's contract. contracts has no user_id, so the ownership
@@ -30,10 +30,8 @@ CREATE TABLE reviews (
   CONSTRAINT chk_reviews_rating
     CHECK (rating BETWEEN 1.0 AND 5.0)
 );
--- user table must be seeded with this
--- INSERT INTO users (user_id, user_name, email, role_type, account_status)
--- OVERRIDING SYSTEM VALUE
--- VALUES (-1, 'deleted_user', 'deleted@nuzulna.invalid', 'standard', 'deactivated');
+-- The sentinel row users(user_id = -1) is inserted by 0001-identity.sql.
+-- Re-running the seed script (database/seeds/seed.mjs) also restores it.
 
 CREATE INDEX idx_reviews_reviewer
   ON reviews (reviewer_id);

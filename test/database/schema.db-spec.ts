@@ -1,0 +1,134 @@
+import { inRollbackTransaction } from './support/db.js';
+
+const EXPECTED_MIGRATIONS = [
+  '20261123000001_identity',
+  '20261123000002_properties',
+  '20261123000003_operations',
+  '20261123000004_rentals',
+  '20261123000005_reviews',
+  '20261123000006_viewings',
+];
+
+const EXPECTED_TABLES = [
+  'admins',
+  'amenities',
+  'apartment_amenities',
+  'apartment_photos',
+  'apartment_verifications',
+  'apartments',
+  'assignment_events',
+  'campuses',
+  'contract_events',
+  'contracts',
+  'extension_requests',
+  'landlords',
+  'listings',
+  'moderators',
+  'oauth_accounts',
+  'person_reviews',
+  'profiles',
+  'property_reviews',
+  'rental_applications',
+  'reviews',
+  'rooms',
+  'staff',
+  'staff_assignments',
+  'students',
+  'universities',
+  'user_credentials',
+  'user_sessions',
+  'users',
+  'verification_tokens',
+  'viewing_appointments',
+  'viewing_requests',
+];
+
+const EXPECTED_ENUMS = [
+  'account_status',
+  'admin_permission',
+  'appointment_outcome',
+  'assignment_event_type',
+  'assignment_priority',
+  'assignment_work_status',
+  'auth_provider',
+  'concern_type',
+  'contract_event_type',
+  'contract_status',
+  'extension_request_status',
+  'gender_type',
+  'landlord_owner_type',
+  'languages',
+  'listing_status',
+  'moderation_scope_type',
+  'payment_frequency',
+  'rental_application_status',
+  'rental_mode',
+  'staff_status',
+  'student_verification_status',
+  'user_role_type',
+  'verification_purpose',
+  'verification_result',
+  'viewing_request_status',
+];
+
+describe('database schema', () => {
+  it('applies every migration in the intended order', async () => {
+    const rows = await inRollbackTransaction(async (db) => {
+      const result = await db.query<{
+        migration_name: string;
+        finished_at: Date | null;
+        rolled_back_at: Date | null;
+      }>(
+        `SELECT migration_name, finished_at, rolled_back_at
+         FROM _prisma_migrations
+         ORDER BY migration_name`,
+      );
+      return result.rows;
+    });
+
+    expect(rows.map((row) => row.migration_name)).toEqual(EXPECTED_MIGRATIONS);
+    for (const row of rows) {
+      expect(row.finished_at).not.toBeNull();
+      expect(row.rolled_back_at).toBeNull();
+    }
+  });
+
+  it('creates every expected table', async () => {
+    const names = await inRollbackTransaction(async (db) => {
+      const result = await db.query<{ table_name: string }>(
+        `SELECT table_name
+         FROM information_schema.tables
+         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+         ORDER BY table_name`,
+      );
+      return result.rows
+        .map((row) => row.table_name)
+        .filter((name) => name !== '_prisma_migrations');
+    });
+
+    expect(names).toEqual(EXPECTED_TABLES);
+  });
+
+  it('creates every expected enum type', async () => {
+    const names = await inRollbackTransaction(async (db) => {
+      const result = await db.query<{ typname: string }>(
+        `SELECT typname FROM pg_type WHERE typtype = 'e' ORDER BY typname`,
+      );
+      return result.rows.map((row) => row.typname);
+    });
+
+    expect(names).toEqual(EXPECTED_ENUMS);
+  });
+
+  it('enables only the citext extension', async () => {
+    const names = await inRollbackTransaction(async (db) => {
+      const result = await db.query<{ extname: string }>(
+        `SELECT extname FROM pg_extension ORDER BY extname`,
+      );
+      return result.rows.map((row) => row.extname);
+    });
+
+    expect(names).toContain('citext');
+    expect(names).not.toContain('postgis');
+  });
+});

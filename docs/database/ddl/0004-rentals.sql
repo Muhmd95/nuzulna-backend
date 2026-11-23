@@ -1,6 +1,7 @@
 -- Rentals family: applications, contracts, contract events, extension requests.
--- Depends on 0002 (listings) and 0003 (staff_assignments). Defines contracts(id),
--- which reviews (0004) and viewings (0005) reference, so both must apply after this file.
+-- Depends on 0002 (listings) and 0003 (staff_assignments). Defines contracts(id)
+-- and rental_applications(id), which reviews (0005) and viewings (0006) reference,
+-- so both must apply after this file.
 
 -- =========================================================
 -- 1. ENUM TYPES

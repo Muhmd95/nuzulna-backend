@@ -1,6 +1,6 @@
 -- Viewings family: a viewing request tied to a rental application, and its appointment.
--- Depends on 0003 (staff_assignments) and on the Rentals rental_applications table,
--- which is not defined here. Apply after 0003.
+-- Depends on 0003 (staff_assignments) and on 0004-rentals.sql
+-- (rental_applications). Apply after 0004.
 
 -- =========================================================
 -- 1. ENUM TYPES
