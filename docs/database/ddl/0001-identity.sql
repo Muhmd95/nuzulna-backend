@@ -2,10 +2,9 @@
 -- and the disjoint role subtypes. Base file: apply first.
 
 -- =========================================================
--- 1. EXTENSIONS
+-- 1. EXTENSION
 -- =========================================================
 CREATE EXTENSION IF NOT EXISTS citext;   -- Case-insensitive text: compares strings case-insensitively without lower()
-CREATE EXTENSION IF NOT EXISTS postgis;  -- Spatial engine: provides geography types & spherical distance functions
 
 -- =========================================================
 -- 2. ENUM TYPES
@@ -70,6 +69,19 @@ CREATE TABLE users (
 CREATE TRIGGER trg_users_updated_at
   BEFORE UPDATE ON users
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- =========================================================
+-- 4b. SYSTEM ROW: DELETED-USER SENTINEL
+-- =========================================================
+-- Reserved user that receives reviews whose author was hard-deleted.
+-- reviews.reviewer_id uses ON DELETE SET DEFAULT with DEFAULT -1 (0005-reviews.sql),
+-- so this row must exist before any user can be deleted. OVERRIDING SYSTEM VALUE
+-- is required because user_id is GENERATED ALWAYS. The identity sequence is not
+-- advanced by this insert, so normal users still start at 1.
+INSERT INTO users (user_id, user_name, email, role_type, account_status)
+OVERRIDING SYSTEM VALUE
+VALUES (-1, 'deleted_user', 'deleted@nuzulna.invalid', 'standard', 'deactivated')
+ON CONFLICT (user_id) DO NOTHING;
 
 -- =========================================================
 -- 5. PROFILES
@@ -201,17 +213,12 @@ CREATE TABLE campuses (
   university_id  UUID NOT NULL,
   campus_name    VARCHAR(100) NOT NULL,
   street_address VARCHAR(255) NOT NULL,
-  location       GEOGRAPHY(Point, 4326) NOT NULL,                      -- PostGIS spherical coordinates (longitude, latitude) on WGS84
 
   CONSTRAINT pk_campuses
     PRIMARY KEY (university_id, campus_name),                          -- Composite PK for weak entity
   CONSTRAINT fk_campuses_university
     FOREIGN KEY (university_id) REFERENCES universities (university_id) ON DELETE CASCADE
 );
-
--- Spatial GiST index: R-tree index enabling high-performance radius / distance queries (ST_DWithin)
-CREATE INDEX idx_campuses_location
-  ON campuses USING gist (location);
 
 -- =========================================================
 -- 8. DISJOINT ROLE SUBTYPES

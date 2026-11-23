@@ -11,14 +11,15 @@ Business operations, authentication, and persistence are not implemented.
 Empty controllers expose no business endpoints.
 
 **Selected:** TypeScript, NestJS, PostgreSQL, modular monolith.
-**Pending:** ORM/driver, migrations tooling, authentication strategy, frontend stack.
+**Database access:** raw SQL through `pg`; Prisma is used only as the SQL migration runner.
+**Pending:** authentication strategy, frontend stack.
 Communication and notifications are deferred from the initial scope.
 
 ## Requirements and setup
 
 - Node.js 24.x, version 24.15 or newer. Initially verified with 24.18.0.
 - npm 11.x.
-- PostgreSQL becomes necessary when database integration is implemented.
+- PostgreSQL (or a Neon Postgres branch) is required for migrations and database tests.
 
 From this repository in PowerShell:
 
@@ -58,10 +59,30 @@ Unimplemented business endpoints return HTTP 404.
 | npm test | Run unit and architecture tests with Vitest |
 | npm run test:architecture | Check module boundaries and dependency directions |
 | npm run test:e2e | Boot all modules and exercise the HTTP boundary |
+| npm run test:db | Apply SQL migrations, then run PostgreSQL integration tests |
+| npm run db:deploy | Apply pending SQL migrations to `DATABASE_URL` |
+| npm run db:status | Show applied and pending migrations |
+| npm run db:seed | Re-insert the deleted-user sentinel |
 | npm run check | Run the complete local verification sequence |
 
 Vitest and Oxlint came with the official Nest starter used for this repository.
-No deployment provider or ORM has been added.
+No deployment provider or ORM layer has been added: repositories use raw SQL.
+
+## Database
+
+Migrations are hand-written PostgreSQL in
+[`prisma/migrations`](prisma/migrations/README.md). The Prisma schema defines no
+models; `prisma migrate deploy` only executes the SQL files in dependency order.
+
+```powershell
+npm run db:deploy
+npm run db:seed
+npm run test:db
+```
+
+`DATABASE_URL` in `.env` must be the direct (non-pooled) Neon connection string
+for migrations. Integration tests run every case inside a transaction that is
+rolled back, so they do not persist rows in a shared development database.
 
 ## Business modules
 
@@ -99,7 +120,7 @@ Database queries belong directly in each repository; there is no separate persis
    [contribution instructions](CONTRIBUTING.md), including
    [Git commit conventions](COMMIT_CONVENTIONS.md).
 3. Agree the remaining policies in the business-rule documents.
-4. Choose PostgreSQL access and migration tools.
+4. Apply the SQL migrations and run the database integration tests.
 5. Implement one database-backed feature, with validation and permissions, through
    controller, service, and repository.
 
