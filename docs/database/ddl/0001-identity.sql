@@ -1,3 +1,6 @@
+-- Identity family: users, profiles, credentials/sessions, universities/campuses,
+-- and the disjoint role subtypes. Base file: apply first.
+
 -- =========================================================
 -- 1. EXTENSIONS
 -- =========================================================
@@ -63,10 +66,6 @@ CREATE TABLE users (
   CONSTRAINT chk_users_national_id  CHECK (national_id ~ '^[23][0-9]{13}$') -- POSIX regex: 14 digits starting with 2 (1900s) or 3 (2000s)
 );
 
--- Partial index: only indexes uncompleted accounts to keep index tiny and speed up cleanup jobs
-CREATE INDEX idx_users_onboarding_stale
-  ON users (created_at)
-  WHERE account_status IN ('pending_verification', 'incomplete_profile');
 
 CREATE TRIGGER trg_users_updated_at
   BEFORE UPDATE ON users
@@ -99,10 +98,6 @@ CREATE TABLE profiles (
     CHECK (rating_value BETWEEN 0 AND 5)
 );
 
--- Partial index: indexes only profiles eligible for student housemate discovery results
-CREATE INDEX idx_profiles_housemate_discovery 
-  ON profiles (user_id) 
-  WHERE is_public = true AND open_to_housemates = true;
 
 CREATE TRIGGER trg_profiles_updated_at
   BEFORE UPDATE ON profiles
@@ -160,8 +155,6 @@ CREATE TABLE user_sessions (
     FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
   CONSTRAINT uq_sessions_token_hash
     UNIQUE (refresh_token_hash),
-  CONSTRAINT chk_sessions_hash_len
-    CHECK (octet_length(refresh_token_hash) = 32),                      -- Enforces exact 32-byte binary SHA-256 digest length
   CONSTRAINT chk_sessions_expiry
     CHECK (expires_at > created_at)
 );
@@ -183,8 +176,6 @@ CREATE TABLE verification_tokens (
 
   CONSTRAINT fk_tokens_users
     FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
-  CONSTRAINT chk_tokens_hash_len
-    CHECK (octet_length(code_hash) = 32),
   CONSTRAINT chk_tokens_expiry
     CHECK (expires_at > created_at)
 );
@@ -226,7 +217,7 @@ CREATE INDEX idx_campuses_location
 -- 8. DISJOINT ROLE SUBTYPES
 -- Subtype tables reference (user_id, role_type) to guarantee disjointness
 -- =========================================================
-
+-- student will not be used for now i will leabve it later just leave the table
 -- students
 CREATE TABLE students (
   user_id          BIGINT PRIMARY KEY,
@@ -262,15 +253,6 @@ CREATE TABLE students (
     CHECK (status <> 'verified' OR verified_by IS NOT NULL OR status = 'verified')
 );
 
--- Partial index: queues pending verifications for moderator dashboard
-CREATE INDEX idx_students_pending_queue
-  ON students (created_at)
-  WHERE status = 'pending';
-
--- Partial index: filters verified students for roommate matching searches
-CREATE INDEX idx_students_verified_matching
-  ON students (university_id, study_year)
-  WHERE status = 'verified';
 
 -- landlords
 CREATE TABLE landlords (
@@ -313,7 +295,7 @@ CREATE TABLE staff (
   CONSTRAINT chk_staff_role
     CHECK (role_type = 'staff'),
   CONSTRAINT chk_staff_salary
-    CHECK (salary >= 0)
+    CHECK (salary >= 0),
   CONSTRAINT chk_staff_working_hours
     CHECK (working_hours BETWEEN 1 AND 168)
 );

@@ -1,32 +1,11 @@
--- Operations family — staff dispatch, assignments, assignment audit
--- Depends on 0001-user-entity.sql: staff_assignments references staff.staff_id and
--- moderators.moderator_id from that file, which are NOT redefined here.
--- Conventions match 0001: BIGINT identity PKs; unquoted snake_case identifiers; native ENUMs
--- for fixed vocabularies; named constraints; timestamptz everywhere; value-set validation lives
--- in the ENUM, not in CHECKs.
---
--- The seven concern tables (apartment_verifications, viewing_requests, rental_applications,
--- extension_requests, maintenance_requests, conversations, proposals) are owned by Properties /
--- Viewings / Rentals / Maintenance / Communication / Discovery and are NOT defined here.
--- Each of them must add these four things so the Operations link stays intact:
---   assignment_id  BIGINT NULL UNIQUE,                                -- NULL = unassigned queue
---   concern_code   concern_type NOT NULL DEFAULT '<its concern>',
---   CONSTRAINT chk_<table>_concern CHECK (concern_code = '<its concern>'),
---   CONSTRAINT fk_<table>_assignment
---     FOREIGN KEY (assignment_id, concern_code)
---     REFERENCES staff_assignments (assignment_id, concern_code);
--- The composite FK is what prevents a work item from pointing at an assignment of the wrong
--- concern; the UNIQUE is what keeps one work item per assignment.
---
--- Apply after 0001-user-entity.sql.
+-- Operations family: staff assignments and their audit events.
+-- Depends on 0001-identity.sql (staff, moderators) and on 0002 for the ALTER at the
+-- end (apartment_verifications). Apply after 0002.
 
 -- =========================================================
 -- 1. ENUM TYPES
 -- =========================================================
 
--- Declaration order IS the sort order. staff_assignments.priority is read with
--- ORDER BY priority DESC, which returns urgent -> low because PostgreSQL compares enums by
--- declaration order. Never cast to text before sorting.
 CREATE TYPE assignment_priority AS ENUM ('low', 'normal', 'high', 'urgent');
 
 -- Lifecycle of one work order. 'assigned' is the entry state.
@@ -55,8 +34,8 @@ CREATE TYPE assignment_event_type AS ENUM (
   'note_added'
 );
 
--- The seven concern categories. Declaration order is the staff-UI group order
--- (verification first, proposal_check last). Adding a value is possible with
+-- The six concern categories. Declaration order is the staff-UI group order
+-- (verification first). Adding a value is possible with
 -- ALTER TYPE ... ADD VALUE ... BEFORE/AFTER; reordering existing values is not —
 -- treat this list as fixed vocabulary.
 CREATE TYPE concern_type AS ENUM (
@@ -65,8 +44,7 @@ CREATE TYPE concern_type AS ENUM (
   'application',
   'extension',
   'maintenance',
-  'conversation',
-  'proposal_check'
+  'conversation'
 );
 
 -- =========================================================
@@ -95,8 +73,6 @@ CREATE TABLE staff_assignments (
   updated_at          timestamptz NOT NULL DEFAULT now(),
   row_version         int NOT NULL DEFAULT 1,           -- optimistic locking, application-managed
 
-  -- Composite target for every concern table's (assignment_id, concern_code) FK.
-  -- Required by PostgreSQL even though assignment_id alone is already the PK.
   CONSTRAINT uq_staff_assignments_id_concern
     UNIQUE (assignment_id, concern_code),
 
@@ -114,18 +90,6 @@ CREATE TABLE staff_assignments (
   CONSTRAINT chk_staff_assignments_row_version
     CHECK (row_version > 0)
 );
-
--- My queue: one staff member's assignments grouped by concern, filtered by status.
-CREATE INDEX idx_assignments_staff_queue
-  ON staff_assignments (staff_id, concern_code, work_status, scheduled_start);
-
--- Dispatch queue: open work per concern, highest priority first.
-CREATE INDEX idx_assignments_concern_queue
-  ON staff_assignments (concern_code, work_status, priority, assigned_at);
-
--- Overlap / double-booking lookups by scheduled window.
-CREATE INDEX idx_assignments_window
-  ON staff_assignments (scheduled_start, scheduled_end);
 
 CREATE TRIGGER trg_staff_assignments_updated_at
   BEFORE UPDATE ON staff_assignments
@@ -151,7 +115,7 @@ CREATE TABLE assignment_events (
   -- Foreign Keys
   CONSTRAINT fk_assignment_events_assignment
     FOREIGN KEY (assignment_id, concern_code)
-    REFERENCES staff_assignments (assignment_id, concern_code) ON DELETE RESTRICT,
+    REFERENCES staff_assignments (assignment_id, concern_code) ON DELETE CASCADE,
   CONSTRAINT fk_assignment_events_actor
     FOREIGN KEY (actor_mod_id) REFERENCES moderators (moderator_id) ON DELETE SET NULL,
 
@@ -162,14 +126,11 @@ CREATE TABLE assignment_events (
     CHECK (event_type <> 'note_added' OR note IS NOT NULL)
 );
 
--- Append-only. Insert in the same transaction as the assignment change it describes.
-CREATE INDEX idx_assignment_events_assignment
-  ON assignment_events (assignment_id, occurred_at);
-
--- Activity per concern over time.
-CREATE INDEX idx_assignment_events_concern
-  ON assignment_events (concern_code, occurred_at);
-
--- What one moderator did, newest first.
-CREATE INDEX idx_assignment_events_actor
-  ON assignment_events (actor_mod_id, occurred_at);
+-- =========================================================
+-- 4. PROPERTIES LINK
+-- =========================================================
+-- 0002 creates the column; this file owns the target table, so the FK lives here.
+ALTER TABLE apartment_verifications
+  ADD CONSTRAINT fk_apartment_verifications_assignment
+  FOREIGN KEY (assignment_id)
+  REFERENCES staff_assignments (assignment_id) ON DELETE SET NULL;
