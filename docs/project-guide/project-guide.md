@@ -855,8 +855,8 @@ Responsible for tenant maintenance requests filed under active rental contracts.
 | `docs/business-rules/review-eligibility.md` | Business rules defining when a tenant or roommate is eligible to submit a review based on confirmed stays. |
 | `docs/database/data-dictionary.md` | Comprehensive database table and column dictionary detailing types, nullability, constraints, and relationships. |
 | `docs/database/erd.md` | Entity-Relationship Diagram (ERD) and relational mapping documentation. |
-| `docs/database/ddl/0001-user-entity.sql` | PostgreSQL DDL script creating `users`, `profiles`, `students`, and `universities` tables. |
-| `docs/database/ddl/0002-department-entity.sql` | PostgreSQL DDL script adding department entities and relationships. |
+| `docs/database/ddl/0001-identity.sql` | PostgreSQL DDL script creating the Identity family: `users`, profiles, credentials, sessions, universities/campuses and the role subtypes (`students`, `landlords`, `staff`, `moderators`, `admins`). |
+| `docs/database/ddl/0002-properties-entity.sql` | PostgreSQL DDL script creating the Properties family: `apartments`, `rooms`, `amenities`, verifications, and `listings`. |
 | `docs/idea/apartment_rental_project.md` | Project proposal and business problem description for student accommodation rental. |
 | `docs/idea/nuzulna_apartment_rental_platform_proposal.md` | Detailed proposal outline, target audience, core features, and platform workflow. |
 
