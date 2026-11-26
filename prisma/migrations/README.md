@@ -26,6 +26,11 @@ dependency order:
 | 4 | `20261123000004_rentals` | properties, operations | rental applications, contracts, contract events, extension requests |
 | 5 | `20261123000005_reviews` | identity, rentals | reviews, property reviews, person reviews |
 | 6 | `20261123000006_viewings` | operations, rentals | viewing requests, viewing appointments |
+| 7 | `20261126000007_identity_edits` | identity | `created_at`/`updated_at` + triggers on landlords, staff, moderators, admins |
+| 8 | `20261126000008_verification_split` | properties, operations, viewings | `verification_requests`; reshapes `apartment_verifications` (PK = `request_id`); `viewing_appointments` PK = `request_id` |
+| 9 | `20261126000009_flat_reviews` | identity, rentals | flattens reviews into standalone `property_reviews` and `person_reviews`; drops the `reviews` superclass |
+
+> Migration 9 supersedes the review superclass created by migration 5.
 
 ## Rules for new migrations
 
