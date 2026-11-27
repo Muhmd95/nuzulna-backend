@@ -16,7 +16,7 @@ Communication -> Identity, Operations
 Maintenance   -> Rentals, Operations, Identity
 ```
 
-Detailed explanations, contract interfaces, and entity ownership mappings are documented in [module-dependencies.md](file:///C:/Users/moham/.gemini/antigravity/worktrees/nuzulna-backend/refine_module_architecture/docs/architecture/module-dependencies.md).
+Detailed explanations, contract interfaces, and entity ownership mappings are documented in [module-dependencies.md](module-dependencies.md).
 
 These are permissions, not required injections. Initial facades have no business methods or cross-module dependencies until implemented.
 
@@ -34,12 +34,13 @@ Nest exports determine injection visibility; TypeScript imports determine source
 
 In accordance with strict layering:
 - `platform/` and `shared/` code cannot depend on business modules.
-- `Platform/notifications` owns the storage and read/query endpoints for in-app `NOTIFICATION` records.
+- `Platform/notifications` owns in-app `NOTIFICATION` behavior (planned in the ERD; no database table migrated yet).
 - Business modules emit domain events via the event emitter/bus; technical code listens to these events without static dependencies on domain modules.
 
 ## Data ownership
 
 Only the owning business module writes its records. Repositories are internal. Cross-module foreign keys and reporting reads may be introduced after deliberate ERD review. Sharing PostgreSQL does not make all tables a public API.
+Currently, six business modules (`Identity`, `Operations`, `Properties`, `Rentals`, `Viewings`, `Reviews`) own the 31 tables in PostgreSQL (`0001`–`0010`); `Discovery` and `Platform/notifications` have ERD entities planned for future migrations; `Communication` and `Maintenance` remain empty scaffolds with no tables in the current ERD or database.
 
 ## Automated checks and limits
 

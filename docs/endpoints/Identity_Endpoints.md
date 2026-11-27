@@ -112,27 +112,11 @@ flowchart TD
 
 The endpoint groups below must be executed in order — each state is produced by the previous endpoint. The authentication lifecycle (register → verify → login → refresh → logout) is diagrammed above; these cover the remaining ordered flows.
 
-### Student onboarding & verification
-
-A user cannot reach the moderation queue without completing every step in order.
-
-```mermaid
-flowchart TD
-    Start([User with role_type = standard]) --> PROMOTE["POST /users/:userId/student<br/>creates students row<br/>status = unverified"]
-    PROMOTE --> UPDATE["PATCH /users/:userId/student<br/>optional — university_id, study_year"]
-    UPDATE -->|"university_id changed<br/>status resets to unverified"| UNVERIFIED([unverified])
-    UNVERIFIED --> ISSUE
-    PROMOTE --> ISSUE["POST /users/:userId/student/verify-university-email<br/>OTP sent to university_email"]
-    ISSUE --> CONFIRM["POST /users/:userId/student/confirm-university-email<br/>consumes token<br/>status = pending → enters moderator queue"]
-    CONFIRM --> QUEUE["GET /moderation/students/pending<br/>oldest first (idx_students_pending_queue)"]
-    QUEUE --> DECIDE{Moderator decision<br/>can_verify_students}
-    DECIDE -->|Approve| VERIFY["POST /moderation/students/:studentId/verify<br/>status = verified<br/>verified_by + verified_at stamped"]
-    DECIDE -->|Reject| REJECT["POST /moderation/students/:studentId/reject<br/>status = rejected"]
-    REJECT -->|"user fixes university_email,<br/>requests new OTP"| ISSUE
-    VERIFY --> DONE([Student verified — student perks unlocked])
-```
-
-> `GET /users/:userId/student` is a read-only checkpoint available at any point in this flow.
+> **Schema alignment (`0007` & `0010`):**
+> - The `students` table was dropped in migration `0010`; `universities` and `campuses` remain as reference directory tables.
+> - `users.account_status` defaults to `'pending_verification'`, and transitioning to `'active'` requires `national_id IS NOT NULL` (`chk_users_active_requires_national_id`).
+> - `admins.permissions` was dropped in migration `0010` (admins act by role).
+> - Role subtype disjointness (`landlords`, `staff`, `moderators`, `admins`) is enforced by `BEFORE INSERT` triggers (`enforce_subtype_disjointness()`).
 
 ### Staff & moderator provisioning
 
@@ -143,7 +127,6 @@ flowchart TD
     Admin([Admin]) --> KIND{Who is being provisioned?}
     KIND -->|Staff member| STAFF["POST /staff<br/>creates users + staff row<br/>email, job_title, salary, hire_date, working_hours"]
     KIND -->|Moderator| MOD["POST /moderators<br/>creates users + moderators row<br/>email, scope, can_* flags"]
-    KIND -->|Admin| PERMS["PATCH /admin/users/:userId/permissions<br/>updates admins.permissions[]"]
     STAFF --> S_LIST["GET /staff · GET /staff/:staffId<br/>salary visible to admin/moderator only"]
     S_LIST --> S_MANAGE["PATCH /staff/:staffId<br/>job_title, salary, working_hours, status"]
     S_MANAGE -->|"status = inactive"| OFF_S([Staff inactive])
@@ -156,22 +139,19 @@ flowchart TD
     MOD -.-> PROMO
 ```
 
-### Account deletion & recovery
+### Account deletion & deactivation
 
-Deletion in this module is a **hard physical delete** (`U-LIFE`): the `users` row is removed, owned rows cascade with it (`profiles`, `students`, credentials, sessions, tokens), and there is **no `deactivated` account status** — the only statuses are `active` and `suspended`. Because the row is gone, the email and username are freed for re-registration immediately.
+Physical hard deletion (`DELETE /me`, `DELETE /users/:userId`) removes the `users` row and cascades owned rows (`profiles`, `profile_languages`, credentials, sessions, tokens, role subtypes). However, `contracts.rental_application_id` uses `ON DELETE RESTRICT`, which blocks hard-deleting any user who has rental contracts (or reviews tied to those contracts). Those accounts transition to `account_status = 'deactivated'` (or `'suspended'`).
 
 ```mermaid
 flowchart TD
-    USER([Authenticated user]) --> SELF["DELETE /me<br/>self-delete — physical<br/>users row removed"]
-    USER -->|"admin acting<br/>on another user"| OTHER["DELETE /users/:userId<br/>physical delete<br/>users row removed"]
-    SELF --> CASCADE["Ownership cascade:<br/>profiles, students die with the user<br/>credentials, sessions, tokens removed"]
-    OTHER --> CASCADE
-    CASCADE --> FREED(["Account gone — no trace<br/>email + username available again"])
-    FREED -.->|"re-register"| REG["POST /auth/register<br/>same email / username succeeds"]
-    USER -.->|"temporary block instead<br/>of deletion"| SUSPEND["PATCH /admin/users/:userId/status<br/>status = suspended — reversible"]
+    USER([Authenticated user]) --> CHECK{Has contracts?}
+    CHECK -->|No| HARD["DELETE /me or DELETE /users/:userId<br/>physical delete — users row removed"]
+    HARD --> CASCADE["Ownership cascade:<br/>profiles, profile_languages, credentials, sessions, tokens removed"]
+    CASCADE --> FREED(["Account gone — email + username available again"])
+    CHECK -->|Yes| DEACT["PATCH /admin/users/:userId/status<br/>status = deactivated (preserves contract/review history)"]
+    USER -.->|"temporary block"| SUSPEND["PATCH /admin/users/:userId/status<br/>status = suspended — reversible"]
 ```
-
-> Surveys about a deleted user (reviews) are a Reviews-module concern (`B2`/`B3`): reviews **by** the user cascade; reviews **about** the user survive with the target FK `SET NULL`.
 
 ---
 
@@ -251,7 +231,7 @@ flowchart TD
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
 | `GET` | `/me` | Bearer | Own user record (no credentials/hashes) | `users` |
-| `DELETE` | `/me` | Bearer | Self-delete: **physical delete** — removes the `users` row; owned rows cascade (`profiles`, `students`) per `U-LIFE` | `users` + owned rows |
+| `DELETE` | `/me` | Bearer | Self-delete: physical delete when no `contracts` exist (owned rows cascade); otherwise set `account_status = 'deactivated'` | `users` + owned rows |
 
 ## 2.2 User CRUD (Admin / Staff)
 
@@ -260,15 +240,15 @@ flowchart TD
 | `GET` | `/users` | Bearer (staff/admin) | Paginated list. Filter: `role_type`, `account_status`, `created_at` range. Keyset on `(created_at, user_id)` — no OFFSET | `users` |
 | `GET` | `/users/:userId` | Bearer (owner/admin) | Full record. `national_id` gated to owner + admin | `users` |
 | `PATCH` | `/users/:userId` | Bearer (owner/admin) | Update `email`, `phone_number`, `user_name`. **Never `national_id` here** | `users` |
-| `DELETE` | `/users/:userId` | Bearer (admin) | **Hard delete**: physical delete — walks the ownership chain, cascading `profiles`, `students`, credentials, sessions, tokens (`U-LIFE`) | `users` + owned rows |
+| `DELETE` | `/users/:userId` | Bearer (admin) | Physical delete if no `contracts` exist (cascading `profiles`, `profile_languages`, credentials, sessions, tokens); blocked by `contracts` (`ON DELETE RESTRICT`) — use `deactivated` instead | `users` + owned rows |
 
 ## 2.3 National ID (dedicated flow)
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
-| `PATCH` | `/users/:userId/national-id` | Bearer (owner/admin) | Body: `{national_id}`. Sets field; DB generated columns derive `gender` and `birth_date`. One-time — cannot be changed once set without admin override | `users` |
+| `PATCH` | `/users/:userId/national-id` | Bearer (owner/admin) | Body: `{national_id}`. Sets `national_id` (and derived `gender`/`birth_date` in service layer). Required before `account_status` can be `'active'` (`chk_users_active_requires_national_id`) | `users` |
 
-> `national_id` must match `^[23][0-9]{13}$`. Digit 13 (odd/even) → `gender`. Digits 1–7 → `birth_date`. All derived by the DB; the API never computes these.
+> `national_id` must match `^[23][0-9]{13}$` (`chk_users_national_id`).
 
 ## 2.4 Availability Check (public)
 
@@ -281,33 +261,33 @@ flowchart TD
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
 | `GET` | `/admin/users` | Bearer (admin) | Full user list, no field restrictions (including `national_id`) | `users` |
-| `PATCH` | `/admin/users/:userId/status` | Bearer (admin) | Force any `account_status` transition (suspend, reactivate, etc.) | `users` |
-| `PATCH` | `/admin/users/:userId/role` | Bearer (admin) | Promote or demote `role_type`. Drops old subtype row first | `users` + subtype table |
+| `PATCH` | `/admin/users/:userId/status` | Bearer (admin) | Force `account_status` transition (`pending_verification`, `incomplete_profile`, `active`, `suspended`, `deactivated`) | `users` |
+| `PATCH` | `/admin/users/:userId/role` | Bearer (admin) | Promote or demote `role_type`. Drops old subtype row first before updating `role_type` / inserting new subtype | `users` + subtype table |
 | `DELETE` | `/admin/users/:userId/lockout` | Bearer (admin) | Clear account lockout: reset `failed_attempts = 0`, clear `locked_until`. Does not reset password | `user_credentials` |
 
 ---
 
 # 3 · `identity/internal/profiles`
 
-> **Owns:** `profiles`
+> **Owns:** `profiles`, `profile_languages` (`0010`)
 
 ## 3.1 Self Profile (`/me/profile`)
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
-| `GET` | `/me/profile` | Bearer | Own profile | `profiles` |
-| `PATCH` | `/me/profile` | Bearer | Partial update (display_name, about, location, workplace, languages_spoken…) | `profiles` |
+| `GET` | `/me/profile` | Bearer | Own profile + spoken languages | `profiles`, `profile_languages` |
+| `PATCH` | `/me/profile` | Bearer | Partial update (`display_name`, `about`, `location`, `workplace`, `profile_languages`…) | `profiles`, `profile_languages` |
 | `PATCH` | `/me/profile/picture` | Bearer | Exchange for presigned upload URL; on confirm stores key in `profile_picture_url` | `profiles` |
-| `PATCH` | `/me/profile/preferences` | Bearer | JSON Merge Patch (`application/merge-patch+json`). Never overwrites the whole JSONB blob | `profiles` |
-| `PATCH` | `/me/profile/housemate` | Bearer | Toggle `open_to_housemates`. Affects `idx_profiles_housemate_discovery` | `profiles` |
+| `PATCH` | `/me/profile/preferences` | Bearer | JSON Merge Patch (`application/merge-patch+json`) on GIN-indexed `preferences` JSONB | `profiles` |
+| `PATCH` | `/me/profile/housemate` | Bearer | Toggle `open_to_housemates` | `profiles` |
 
 ## 3.2 User Profile (Admin / Owner)
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
-| `GET` | `/users/:userId/profile` | Bearer | Respects `is_public`. Non-owners get reduced payload when `is_public = false` | `profiles` |
-| `PUT` | `/users/:userId/profile` | Bearer (owner) | First full profile save. Advances `account_status → active` if currently `incomplete_profile` | `profiles`, `users` |
-| `PATCH` | `/users/:userId/profile` | Bearer (owner/admin) | Partial update | `profiles` |
+| `GET` | `/users/:userId/profile` | Bearer | Respects `is_public`. Non-owners get reduced payload when `is_public = false` | `profiles`, `profile_languages` |
+| `PUT` | `/users/:userId/profile` | Bearer (owner) | First full profile save. Advances `account_status → active` if currently `incomplete_profile` (requires `national_id IS NOT NULL`) | `profiles`, `profile_languages`, `users` |
+| `PATCH` | `/users/:userId/profile` | Bearer (owner/admin) | Partial update | `profiles`, `profile_languages` |
 | `PATCH` | `/users/:userId/profile/picture` | Bearer (owner/admin) | Presigned URL exchange | `profiles` |
 | `PATCH` | `/users/:userId/profile/preferences` | Bearer (owner/admin) | Merge-patch only. Never full replace | `profiles` |
 | `PATCH` | `/users/:userId/profile/housemate` | Bearer (owner) | Toggle `open_to_housemates` | `profiles` |
@@ -316,25 +296,17 @@ flowchart TD
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
-| `GET` | `/users/housemates` | Bearer | Users with `open_to_housemates=true` AND `is_public=true`. Uses `idx_profiles_housemate_discovery`. Filter by `university_id`, `study_year` | `profiles`, `students` |
+| `GET` | `/users/housemates` | Bearer | Users with `open_to_housemates=true` AND `is_public=true`. Filter by `preferences` JSONB (`idx_profiles_preference`) | `profiles`, `profile_languages` |
 
 ---
 
 # 4 · `identity/internal/roles`
 
-> **Owns:** `students`, `landlords`, `staff`, `moderators`, `admins` (subtype records)
+> **Owns:** `landlords`, `staff`, `moderators`, `admins` (disjoint subtype records; `students` dropped in `0010`)
 
-A user holds exactly one subtype, enforced by the composite FK on `(user_id, role_type)`. Validate `role_type = standard` in the service layer before any promotion — the DB `chk_*_role` checks are the last line, not the first.
+A user holds at most one subtype, enforced by `BEFORE INSERT` triggers (`enforce_subtype_disjointness()`) comparing `users.role_type` to the target subtype table (`0010`).
 
-## 4.1 Student — `/users/:userId/student`
-
-| Method | Path | Auth | Description | Tables |
-| --- | --- | --- | --- | --- |
-| `POST` | `/users/:userId/student` | Bearer (owner) | Promote `standard → student`. Body: `{university_id, university_email, study_year}`. Sets `status = unverified` | `students`, `users` |
-| `GET` | `/users/:userId/student` | Bearer (owner/admin) | Student record + `status` | `students` |
-| `PATCH` | `/users/:userId/student` | Bearer (owner) | Update `study_year`, `university_id`. If `university_id` changes, reset `status → unverified` to require re-verification | `students` |
-
-## 4.2 Landlord — `/users/:userId/landlord`
+## 4.1 Landlord — `/users/:userId/landlord`
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
@@ -344,7 +316,7 @@ A user holds exactly one subtype, enforced by the composite FK on `(user_id, rol
 
 > `business_name` is required when `owner_type = agency` (`chk_landlords_agency_name`). Mirror this in the service layer.
 
-## 4.3 Staff — `/staff` (Admin only)
+## 4.2 Staff — `/staff` (Admin only)
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
@@ -354,69 +326,35 @@ A user holds exactly one subtype, enforced by the composite FK on `(user_id, rol
 | `PATCH` | `/staff/:staffId` | Bearer (admin) | Update `job_title`, `salary`, `working_hours`, `status` | `staff` |
 | `DELETE` | `/staff/:staffId` | Bearer (admin) | Set `status = inactive` | `staff` |
 
-## 4.4 Moderator — `/moderators` (Admin only)
+## 4.3 Moderator — `/moderators` (Admin only)
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
-| `POST` | `/moderators` | Bearer (admin) | Create moderator. Body: `{email, scope, can_verify_students, can_verify_apartments, …}` | `users`, `moderators` |
+| `POST` | `/moderators` | Bearer (admin) | Create moderator. Body: `{email, scope, can_assign_staff, can_verify_apartments, …}` | `users`, `moderators` |
 | `GET` | `/moderators` | Bearer (admin) | List moderators | `moderators` |
 | `GET` | `/moderators/:moderatorId` | Bearer (admin) | Detail + all `can_*` flags | `moderators` |
 | `PATCH` | `/moderators/:moderatorId` | Bearer (admin) | Update `scope`, any `can_*` permission flag | `moderators` |
 | `DELETE` | `/moderators/:moderatorId` | Bearer (admin) | Hard delete: removes the `moderators` subtype row; the base `users` row reverts to `standard` | `moderators`, `users` |
 
-## 4.5 Admin Permissions
-
-| Method | Path | Auth | Description | Tables |
-| --- | --- | --- | --- | --- |
-| `PATCH` | `/admin/users/:userId/permissions` | Bearer (admin) | Update `admins.permissions[]` array | `admins` |
+> **Admins (`admins`):** `admins.permissions` was dropped in migration `0010`; admin accounts hold `role_type = 'admin'` and a row in `admins (admin_id, updated_at)`.
 
 ---
 
 # 5 · `identity/internal/academics`
 
-> **Owns:** `universities`, `campuses` + student verification flow
+> **Owns:** `universities`, `campuses` (reference directory; `students` table was dropped in `0010`)
 
-## 5.1 University Directory
+## 5.1 University & Campus Directory
 
-Universities are reference data provisioned by admins (or seeds). Students must reference one by `university_id` — no free-text university (U-UNI).
-
-| Method | Path | Auth | Description | Tables |
-| --- | --- | --- | --- | --- |
-| `GET` | `/universities` | Public | List / search universities by `name` or `short_name`. Used by the student promotion form | `universities` |
-| `GET` | `/universities/:universityId` | Public | Single university record (`name`, `short_name`, `location`) | `universities` |
-| `POST` | `/admin/universities` | Bearer (admin) | Create university. Body: `{name, short_name?, location?}`. 409 on duplicate name | `universities` |
-| `PATCH` | `/admin/universities/:universityId` | Bearer (admin) | Update `name`, `short_name`, `location` | `universities` |
-| `DELETE` | `/admin/universities/:universityId` | Bearer (admin) | Remove university. Blocked while `students` rows still reference it (FK) — reassign or deactivate first | `universities`, `students` (check) |
-
-> Campus modeling is deferred (`U-CAMP`) — no campus endpoints until the Properties/Discovery round settles it.
-
-## 5.2 Student University Email Verification
+Universities and campuses are reference data provisioned by admins (or seeds).
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
-| `POST` | `/users/:userId/student/verify-university-email` | Bearer (owner) | Issue `verification_tokens` (`purpose=student_university_email`). OTP to `university_email` | `verification_tokens` |
-| `POST` | `/users/:userId/student/confirm-university-email` | Bearer (owner) | Consume token → `status = pending`. Enters moderator queue | `verification_tokens`, `students` |
-
-## 5.3 Moderation Queue (Moderator access)
-
-| Method | Path | Auth | Description | Tables |
-| --- | --- | --- | --- | --- |
-| `GET` | `/moderation/students/pending` | Bearer (mod: `can_verify_students`) | Paginated queue by `created_at ASC` (oldest first). Uses `idx_students_pending_queue` | `students` |
-| `POST` | `/moderation/students/:studentId/verify` | Bearer (mod: `can_verify_students`) | Set `status=verified`, stamp `verified_by` + `verified_at` | `students` |
-| `POST` | `/moderation/students/:studentId/reject` | Bearer (mod: `can_verify_students`) | Set `status=rejected`. Body: optional `{reason}` | `students` |
-
-**Student verification machine:**
-
-```
-unverified
-    │  POST confirm-university-email
-    ▼
-  pending  ← sits in moderator queue (idx_students_pending_queue)
-    │             │
-    │ verify      │ reject
-    ▼             ▼
- verified      rejected
-```
+| `GET` | `/universities` | Public | List / search universities by `name` or `city` | `universities` |
+| `GET` | `/universities/:universityId` | Public | Single university record (`name`, `city`, `website`) + its `campuses` | `universities`, `campuses` |
+| `POST` | `/admin/universities` | Bearer (admin) | Create university. Body: `{name, city, website?}`. 409 on duplicate name | `universities` |
+| `PATCH` | `/admin/universities/:universityId` | Bearer (admin) | Update `name`, `city`, `website` | `universities` |
+| `DELETE` | `/admin/universities/:universityId` | Bearer (admin) | Remove university (cascades `campuses`) | `universities`, `campuses` |
 
 ---
 
@@ -427,29 +365,25 @@ No HTTP endpoints. Provides:
 - **JWT Strategy** — validates access tokens, extracts `user_id` + `role_type`
 - **Role Guard** — `@Roles('admin', 'moderator')` decorator enforcement
 - **Ownership Guard** — ensures `:userId` param matches caller or caller is admin
-- **Permission Guard** — checks `moderators.can_*` flags or `admins.permissions[]`
-- **Account Status Guard** — blocks suspended accounts from all operations (deletion is physical, so no deactivated state exists)
+- **Permission Guard** — checks `moderators.can_*` flags (`admins` has full administrative authority via role)
+- **Account Status Guard** — blocks `suspended` and `deactivated` accounts from operations
 
 ---
 
 # Account Status Machine
 
 ```
-pending_verification
+pending_verification (default)
         │  POST /auth/verify-email
         ▼
  incomplete_profile
-        │  PUT /users/:userId/profile
+        │  PUT /users/:userId/profile (requires national_id IS NOT NULL)
         ▼
       active  ◄────────────────────────────────────────┐
         │                                               │
-        │  PATCH /admin/users/:userId/status            │ reactivate
-        ▼                                               │
-    suspended ──────────────────────────────────────────┘
-
-  Deletion is NOT a status: DELETE /me and
-  DELETE /users/:userId physically remove the row
-  (owned rows cascade) — no deactivated state exists.
+        ├── PATCH /admin/users/:userId/status           │ reactivate
+        │   ├── suspended ──────────────────────────────┘
+        │   └── deactivated (used when contracts exist and block physical delete)
 ```
 
 ---
@@ -459,14 +393,14 @@ pending_verification
 | Field | Rule | Enforced by |
 | --- | --- | --- |
 | `user_name` | ≥ 3 chars, case-insensitive unique | `chk_users_username_len` + `citext UNIQUE` |
-| `national_id` | 14 digits, starts with 2 or 3 | `chk_users_national_id` |
-| `study_year` | 1–7 | `chk_students_year` |
+| `national_id` | 14 digits, starts with 2 or 3; required when `account_status = 'active'` | `chk_users_national_id` + `chk_users_active_requires_national_id` |
 | `business_name` | Required when `owner_type = agency` | `chk_landlords_agency_name` |
-| `verified_by` + `verified_at` | Both required when `status = verified` | `chk_students_verified_fields` |
 | `salary` | ≥ 0 | `chk_staff_salary` |
-| `refresh_token_hash` | 32-byte raw SHA-256 (`bytea`) | `chk_sessions_hash_len` |
-| `code_hash` | 32-byte raw SHA-256 (`bytea`) | `chk_tokens_hash_len` |
+| `working_hours` | 1–168 | `chk_staff_working_hours` |
+| `refresh_token_hash` | 64-char SHA-256 hex (`CHAR(64)`), unique | `uq_sessions_token_hash` |
+| `code_hash` | 64-char SHA-256 hex (`CHAR(64)`) | Column type `CHAR(64)` |
 | `rating_value` | 0.00–5.00 | `chk_profiles_rating_range` |
+| Subtype disjointness | Subtype insert requires matching `users.role_type` | `enforce_subtype_disjointness()` triggers |
 
 ---
 
@@ -500,10 +434,10 @@ GET /users?after_created_at=2024-01-01T00:00:00Z&after_user_id=4200&limit=25
 | 1 | `authentication` | `/auth/*`, `/me/sessions`, `/me/oauth`, `/users/:id/sessions`, `/users/:id/oauth` | 19 | Mixed |
 | 2 | `accounts` | `/me`, `/users/*`, `/admin/users/*` | 10 | Mixed (1 public) |
 | 3 | `profiles` | `/me/profile/*`, `/users/:id/profile/*`, `/users/housemates` | 12 | All authed |
-| 4 | `roles` | `/users/:id/student`, `/users/:id/landlord`, `/staff/*`, `/moderators/*`, `/admin/users/:id/permissions` | 14 | All authed |
-| 5 | `academics` | `/universities/*`, `/admin/universities/*`, `/users/:id/student/verify-*`, `/moderation/students/*` | 10 | Mixed (2 public) |
+| 4 | `roles` | `/users/:id/landlord`, `/staff/*`, `/moderators/*` | 10 | All authed |
+| 5 | `academics` | `/universities/*`, `/admin/universities/*` | 5 | Mixed (2 public) |
 | 6 | `authorization` | *(none — infrastructure)* | 0 | — |
-| | **Total** | | **65** | |
+| | **Total** | | **56** | |
 
 ---
 
@@ -511,11 +445,10 @@ GET /users?after_created_at=2024-01-01T00:00:00Z&after_user_id=4200&limit=25
 
 The following are intentionally excluded — they belong to other business domain modules:
 
-- **Properties** — Listings & apartments
+- **Properties** — Listings, apartments, rooms, amenities, verifications
 - **Viewings** — Viewing requests & appointments
 - **Rentals** — Applications, contracts, extensions
-- **Maintenance** — Maintenance requests
-- **Reviews** — note: `profiles.rating_value` is **trigger-maintained** from the reviews module. No direct write endpoint exists on the Identity side
-- **Discovery** — Search, matching, posts, proposals
-- **Communication** — Mediated conversation threads
+- **Reviews** — note: `profiles.rating_value` is a cached column (`0.00`–`5.00`); no direct write endpoint exists on the Identity side
+- **Discovery** — Search, matching, planned posts & proposals
 - **Operations** — Staff assignments & schedules
+- **Communication / Maintenance** — Deferred empty scaffolds

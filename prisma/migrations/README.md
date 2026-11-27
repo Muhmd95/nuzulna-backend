@@ -29,8 +29,9 @@ dependency order:
 | 7 | `20261126000007_identity_edits` | identity | `created_at`/`updated_at` + triggers on landlords, staff, moderators, admins |
 | 8 | `20261126000008_verification_split` | properties, operations, viewings | `verification_requests`; reshapes `apartment_verifications` (PK = `request_id`); `viewing_appointments` PK = `request_id` |
 | 9 | `20261126000009_flat_reviews` | identity, rentals | flattens reviews into standalone `property_reviews` and `person_reviews`; drops the `reviews` superclass |
+| 10 | `20261127000010_normalize_schema` | identity, properties, operations, rentals | extracts `profile_languages`; drops `profiles.languages_spoken`, `admins.permissions`, `students`, `rooms.rent`, `assignment_events.concern_code`, and subtype `role_type` columns; converts `contracts.contract_terms` to `jsonb`; sets `users.account_status` default to `'pending_verification'` and adds national ID check; adds `enforce_subtype_disjointness()` triggers |
 
-> Migration 9 supersedes the review superclass created by migration 5.
+> Migration 9 supersedes the review superclass created by migration 5. Migration 10 drops the `students` table created by migration 1 and replaces composite-FK subtype enforcement with `BEFORE INSERT` triggers.
 
 ## Rules for new migrations
 
