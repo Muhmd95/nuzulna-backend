@@ -44,7 +44,8 @@ CREATE INDEX idx_contracts_terms
 -- 2. IDENTITY: NATIONAL ID EXTRACTION & SUBTYPE DISJOINTNESS
 -- =========================================================
 
-ALTER COLUMN account_status SET DEFAULT 'pending_verification';
+ALTER TABLE users
+  ALTER COLUMN account_status SET DEFAULT 'pending_verification';
 
 ALTER TABLE users
   ADD CONSTRAINT chk_users_active_requires_national_id

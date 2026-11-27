@@ -3,26 +3,29 @@
 - Status: Accepted for the initial scaffold
 - Date: 21 October 2026
 - Updated: 22 October 2026 — removed redundant persistence placeholder folders.
+- Updated: 27 November 2026 — selected `pg` raw SQL with Prisma as SQL migration runner (`0001`–`0010`); `Operations` and `Viewings`/`Reviews`/`Properties`/`Rentals`/`Identity` hold the active PostgreSQL schema, while `Communication` and `Maintenance` scaffolds remain empty/deferred and `calendar_entries`/`stays`/`students` were removed from scope.
 
 ## Context
 
 Nuzulna is a learning project with two backend and two frontend developers. The
-team selected TypeScript, NestJS, and PostgreSQL and deferred its ORM decision.
-Rental correctness requires coordinated contracts, allocations, and actual stays.
+team selected TypeScript, NestJS, and PostgreSQL (`pg`) with Prisma as the SQL
+migration runner. Rental correctness requires coordinated contracts and overlap
+queries across apartments and private rooms.
 
 ## Decision
 
-Build one Nest application with Identity, Properties, Discovery, Viewings, Rentals,
-and Reviews. Organize each into internal features with controller, service,
-repository, and module files. Export a facade where other business modules need an
-entry point. Add abstract API contracts only when their indirection is useful.
-Repositories contain database-access implementations directly; separate persistence
-folders are omitted.
+Build one Nest application with the business modules (`Identity`, `Operations`,
+`Properties`, `Rentals`, `Viewings`, `Discovery`, `Reviews`, and empty deferred
+scaffolds for `Communication` and `Maintenance`). Organize each into internal
+features with controller, service, repository, and module files. Export a facade
+where other business modules need an entry point. Add abstract API contracts
+only when their indirection is useful. Repositories contain database-access
+implementations directly; separate persistence folders are omitted.
 
-Keep applications, contracts, availability, stays, and extensions within Rentals.
-Discovery composes property information and rental availability. Defer
-Communication and notifications from initial scope while retaining their submitted
-proposal requirements in the backlog.
+Keep applications, contracts, availability, stays queries, and extensions within
+Rentals. Discovery composes property information and rental availability. Defer
+Communication, Maintenance, and notifications table persistence from the initial
+database migrations.
 
 ## Consequences
 

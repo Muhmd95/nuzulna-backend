@@ -1,12 +1,18 @@
 # Rental lifecycle — rules to adopt
 
-Applications request accommodation. Contracts preserve agreed terms. Reservations
-allocate confirmed capacity. Actual stays record who lived there and when.
+`rental_applications` request accommodation (1:1 optional `viewing_requests`,
+nullable `assignment_id` FK to `staff_assignments`). `contracts` preserve agreed
+terms (`agreed_rent`, `deposit_amount`, `contract_terms` `jsonb`, `planned_start`,
+`planned_end`, `actual_move_in`, `actual_move_out`), and `contract_events`
+record lifecycle audit events. `contracts.rental_application_id` is `UNIQUE` and
+`ON DELETE RESTRICT` (soft delete uses `status = 'deleted'`).
 
-Decide required acceptances, confirmation authority, cancellations, move-in/out,
-early departure, overdue occupancy, amendments, and allowed transitions. Preserve
-agreement history when advertised terms change.
+`extension_requests` amend `contracts.planned_end` upon approval. Note: linking
+`extension_requests` to `staff_assignments` via `assignment_id` is planned for a
+later migration.
 
-Confirmation must update contracts and allocations atomically. Extensions reuse
-the conflict/locking strategy. Pending applications and viewings do not reserve
+There are no separate `calendar_entries` or `stays` tables; confirmation and
+extension paths must atomically check overlapping `contracts` (joined through
+`rental_applications` and `listings`) using the same PostgreSQL
+transaction/locking strategy. Pending applications and viewings do not reserve
 capacity. No lifecycle operation is implemented yet.

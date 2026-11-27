@@ -4,16 +4,17 @@ NestJS modular monolith for the Nuzulna apartment rental learning project.
 
 ## Current state
 
-The runnable foundation contains six business modules, 20 internal modules,
-environment validation, and an HTTP health endpoint. Each internal module has a
-controller, service, and repository wired through Nest dependency injection.
-Business operations, authentication, and persistence are not implemented.
+The runnable foundation contains nine business modules, internal sub-modules,
+the technical platform (including `platform/notifications`), environment validation,
+and an HTTP health endpoint. Each internal module has a controller, service, and
+repository wired through Nest dependency injection.
+Business operations, authentication, and persistence are not implemented yet.
 Empty controllers expose no business endpoints.
 
-**Selected:** TypeScript, NestJS, PostgreSQL, modular monolith.
-**Database access:** raw SQL through `pg`; Prisma is used only as the SQL migration runner.
-**Pending:** authentication strategy, frontend stack.
-Communication and notifications are deferred from the initial scope.
+**Selected:** TypeScript, NestJS, PostgreSQL (`pg`), modular monolith; Prisma is used only as the SQL migration runner.
+**Active database schema (`0001`–`0010`):** 31 tables across six modules (`Identity`, `Operations`, `Properties`, `Rentals`, `Viewings`, `Reviews`).
+**Planned in ERD (no tables migrated yet):** `Discovery` (`HOUSE_WANTING_POST`, `PROPOSAL`), `Platform/notifications` (`NOTIFICATION`), and `Properties` campus proximity (`NEAR`).
+**Deferred / empty scaffolds (removed from current ERD):** `Communication` and `Maintenance`.
 
 ## Requirements and setup
 
@@ -62,21 +63,21 @@ Unimplemented business endpoints return HTTP 404.
 | npm run test:db | Apply SQL migrations, then run PostgreSQL integration tests |
 | npm run db:deploy | Apply pending SQL migrations to `DATABASE_URL` |
 | npm run db:status | Show applied and pending migrations |
-| npm run db:seed | Re-insert the deleted-user sentinel |
+| npm run db:seed | Re-insert the legacy deleted-user sentinel (`users.user_id = -1`) |
 | npm run check | Run the complete local verification sequence |
 
 Vitest and Oxlint came with the official Nest starter used for this repository.
-No deployment provider or ORM layer has been added: repositories use raw SQL.
+No ORM layer has been added: repositories use raw SQL via `pg`.
 
 ## Database
 
 Migrations are hand-written PostgreSQL in
-[`prisma/migrations`](prisma/migrations/README.md). The Prisma schema defines no
-models; `prisma migrate deploy` only executes the SQL files in dependency order.
+[`prisma/migrations`](prisma/migrations/README.md) (mirrored in [`docs/database/ddl`](docs/database/ddl/)).
+The Prisma schema defines no models; `prisma migrate deploy` only executes the
+SQL files in dependency order.
 
 ```powershell
 npm run db:deploy
-npm run db:seed
 npm run test:db
 ```
 
@@ -86,14 +87,17 @@ rolled back, so they do not persist rows in a shared development database.
 
 ## Business modules
 
-| Module | Internal modules |
-| --- | --- |
-| Identity | accounts, authentication, profiles, authorization, roles |
-| Properties | inventory, listings, verification, applications |
-| Discovery | search, matching |
-| Viewings | requests, scheduling |
-| Rentals | applications, contracts, availability, stays, extensions |
-| Reviews | property-reviews, people-reviews |
+| Module | Internal modules | Current PostgreSQL tables |
+| --- | --- | --- |
+| Identity | accounts, authentication, profiles, authorization, roles, academics | `users`, `profiles`, `profile_languages`, `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`, `universities`, `campuses`, `landlords`, `staff`, `moderators`, `admins` |
+| Operations | assignments, schedules | `staff_assignments`, `assignment_events` |
+| Properties | inventory, listings, verification | `apartments`, `apartment_photos`, `rooms`, `amenities`, `apartment_amenities`, `verification_requests`, `apartment_verifications`, `listings` *(planned in ERD: `NEAR`)* |
+| Rentals | applications, contracts, availability, stays, extensions, landlord-intake | `rental_applications`, `contracts`, `contract_events`, `extension_requests` *(availability & overlaps query `contracts` directly)* |
+| Viewings | requests, scheduling | `viewing_requests`, `viewing_appointments` |
+| Reviews | property-reviews, people-reviews | `property_reviews`, `person_reviews` |
+| Discovery | search, matching, posts, proposals | *None yet* *(planned in ERD: `HOUSE_WANTING_POST`, `PROPOSAL`)* |
+| Communication | conversations, messages | *None (empty scaffold; deferred)* |
+| Maintenance | requests | *None (empty scaffold; deferred)* |
 
 Inside each internal module:
 
@@ -116,14 +120,12 @@ Database queries belong directly in each repository; there is no separate persis
 ## Start here
 
 1. Read [architecture overview](docs/architecture/overview.md).
-2. Read [module boundaries](docs/architecture/module-boundaries.md) and
-   [contribution instructions](CONTRIBUTING.md), including
-   [Git commit conventions](COMMIT_CONVENTIONS.md).
-3. Agree the remaining policies in the business-rule documents.
+2. Read [module boundaries](docs/architecture/module-boundaries.md),
+   [module dependencies](docs/architecture/module-dependencies.md), and
+   [contribution instructions](CONTRIBUTING.md).
+3. Agree the remaining policies in the business-rule documents under `docs/business-rules/`.
 4. Apply the SQL migrations and run the database integration tests.
 5. Implement one database-backed feature, with validation and permissions, through
    controller, service, and repository.
 
-The parent folder's Nuzulna_Learning_and_Implementation_Plan.md is the team delivery
-plan outside this standalone repository. Architecture decisions that must travel
-with source code are recorded under docs/.
+Architecture decisions that must travel with source code are recorded under `docs/`.

@@ -52,24 +52,24 @@ Welcome to the comprehensive reference guide for the **Nuzulna Backend** codebas
 ## 1. Architectural Overview & Foundational Principles
 
 ### Modular Monolith Architecture
-Nuzulna Backend is organized as a **modular monolith**. It compiles and deploys as a single application unit running on Node.js and NestJS, backed by a planned single PostgreSQL database. 
+Nuzulna Backend is organized as a **modular monolith**. It compiles and deploys as a single application unit running on Node.js and NestJS, backed by a single PostgreSQL database (`pg` raw SQL with Prisma as the SQL migration runner). 
 
 Instead of microservices that communicate over volatile HTTP/gRPC networks, domain boundaries are enforced in-process at compile time and verified via automated architecture tests (`npm run test:architecture`).
 
-The codebase is organized into **1 shared technical platform** and **9 business domain modules** (with Maintenance deferred to the final implementation stage). These modules form a strictly acyclic dependency graph (DAG) verified by architecture tests:
+The codebase is organized into **1 shared technical platform** and **9 business domain modules** (6 currently own 31 PostgreSQL tables across migrations `0001`–`0010`; `Discovery` and `Platform/notifications` have planned ERD entities without tables migrated yet; `Communication` and `Maintenance` remain empty deferred scaffolds). These modules form a strictly acyclic dependency graph (DAG) verified by architecture tests:
 
-1. **Platform (Shared Technical Infrastructure)**: Technical foundation (logging, telemetry, database adapter, OpenAPI) and decoupled in-app `NOTIFICATION` event processing (`GET /notifications`, `PATCH /notifications/:id/read`).
-2. **Identity**: Master records for base users (`USER`, `PROFILE`), authentication (JWT, role guards), disjoint subtype roles (`STUDENT`, `LANDLORD`, `STAFF`, `MODERATOR`, `ADMIN`), and academic references (`UNIVERSITY`, `CAMPUS`). Zero outgoing business dependencies.
-3. **Properties**: Landlord inventory (`APARTMENT`, `ROOM`, `AMENITIES`, `<NEAR>` campus distances), physical inspections (`APARTMENT_VERIFICATION`), and published `LISTING`s. (Depends on: `Identity`, `Operations`).
-4. **Operations**: Lean and cycle-free staff dispatch (`STAFF_ASSIGNMENTS` with polymorphic task types: verification, viewing, application, extension, maintenance) and staff scheduling/availability. (Depends on: `Identity`).
-5. **Rentals**: Temporal availability engine (`CALENDAR_ENTRY`), customer formal offers (`RENTAL_APPLICATION`), binding agreements (`RENTAL_CONTRACT`), co-living overlap tracking (`STAY`), lease amendments (`EXTENSION_REQUEST`), and the landlord intake queue. (Depends on: `Properties`, `Identity`, `Operations`).
-6. **Viewings**: Viewing requests (`VIEWING_REQUEST` accompanying rental applications) and staff appointment coordination (`VIEWING_APPOINTMENT`). (Depends on: `Rentals`, `Properties`, `Operations`, `Identity`).
-7. **Discovery**: Multi-criteria search (proximity, dates, amenities), student housemate compatibility matching, housing-wanted board (`POST`), and landlord offers (`PROPOSAL`). (Depends on: `Properties`, `Rentals`, `Identity`).
-8. **Reviews**: Verified feedback engine: property reviews (`PROPERTY_REVIEW` gated on completed lease) and roommate peer reviews (`PERSON_REVIEW` gated on overlapping `STAY`). (Depends on: `Rentals`, `Properties`, `Identity`).
-9. **Communication**: Context-bound mediated messaging (`CONVERSATION`, `MESSAGES`). Enforces the strict rule that **customers and landlords never share a direct thread** (all communication is routed through `customer_staff` or `landlord_staff` channels). (Depends on: `Identity`, `Operations`).
-10. **Maintenance (Deferred)**: Tenant maintenance requests (`MAINTENANCE_REQUEST`) under active contracts, routed to Operations for staff/contractor dispatch. (Depends on: `Rentals`, `Operations`, `Identity`).
+1. **Platform (Shared Technical Infrastructure)**: Technical foundation (`pg` pool, configuration, logging, telemetry, OpenAPI) and event-driven in-app `NOTIFICATION` support (planned in ERD; no DB table yet).
+2. **Identity**: Base users (`users`), `profiles`, `profile_languages`, credentials/OAuth/sessions/tokens (`user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`), disjoint subtype roles (`landlords`, `staff`, `moderators`, `admins` — `students` dropped in `0010`), and academic references (`universities`, `campuses`). Zero outgoing business dependencies.
+3. **Properties**: Landlord inventory (`apartments`, `apartment_photos`, `rooms` with `capacity = 1` and pricing on listings, `amenities`, `apartment_amenities`), split verification workflow (`verification_requests`, `apartment_verifications`), and `listings`. (`NEAR` campus proximity is planned in ERD.) (Depends on: `Identity`, `Operations`).
+4. **Operations**: Lean and cycle-free staff dispatch (`staff_assignments` and append-only `assignment_events`) and staff scheduling/availability. (Depends on: `Identity`).
+5. **Rentals**: Customer offers (`rental_applications`), binding agreements (`contracts` with `jsonb` `contract_terms`, `contract_events`), lease amendments (`extension_requests`), and the landlord intake queue. Availability and co-living overlap checks are computed directly against `contracts` (`calendar_entries` and `stays` were removed from scope). (Depends on: `Properties`, `Identity`, `Operations`).
+6. **Viewings**: Viewing requests (`viewing_requests` accompanying rental applications) and staff appointment scheduling (`viewing_appointments`, PK = `request_id`). (Depends on: `Rentals`, `Properties`, `Operations`, `Identity`).
+7. **Discovery**: Multi-criteria search and preference matching (`profiles.preferences` JSONB); owns `HOUSE_WANTING_POST` and `PROPOSAL` in the ERD (no tables migrated yet). (Depends on: `Properties`, `Rentals`, `Identity`).
+8. **Reviews**: Standalone flattened `property_reviews` and `person_reviews` tables (`reviews` superclass and `reviewer_id` dropped in `0009`). Reviewer & apartment derive via `contracts` -> `rental_applications` -> `listings`, and person-review eligibility checks overlapping `contracts` on the same `apartment_id`. (Depends on: `Rentals`, `Properties`, `Identity`).
+9. **Communication (Empty Scaffold / Deferred)**: Empty NestJS scaffold kept for potential future use (removed from current ERD; 0 DB tables). (Depends on: `Identity`, `Operations`).
+10. **Maintenance (Empty Scaffold / Deferred)**: Empty NestJS scaffold kept for potential future use (removed from current ERD; 0 DB tables). (Depends on: `Rentals`, `Operations`, `Identity`).
 
-*For complete dependency details, facade interfaces, and architectural guarantees, see [docs/architecture/module-dependencies.md](file:///C:/Users/moham/.gemini/antigravity/worktrees/nuzulna-backend/refine_module_architecture/docs/architecture/module-dependencies.md).*
+*For complete dependency details, facade interfaces, and architectural guarantees, see [module-dependencies.md](../architecture/module-dependencies.md).*
 
 ### Layered Pattern: Controller → Service → Repository
 Each internal feature strictly follows the three-layer architectural pattern:
@@ -84,7 +84,7 @@ Controller  (@Controller)       --> Handles HTTP protocol, routing, input DTO va
 Service     (@Injectable)       --> Owns business rules, workflow orchestration, validation policies
     │
     ▼
-Repository  (@Injectable)       --> Owns data access and queries (PostgreSQL / ORM adapter)
+Repository  (@Injectable)       --> Owns data access and queries (PostgreSQL `pg`)
 ```
 
 - **Controllers** never contain business logic, database queries, or SQL.
@@ -110,12 +110,15 @@ Modules enforce strict privacy rules:
 - **Public Types (`public/` directory)**: Data contracts, shared interfaces, and public DTOs meant for cross-module communication live in the module's `public/` folder.
 - **Allowed Dependency Graph**:
   ```text
-  Identity    ──> (no business dependencies)
-  Properties  ──> Identity
-  Rentals     ──> Properties, Identity
-  Discovery   ──> Properties, Rentals, Identity
-  Viewings    ──> Properties, Identity
-  Reviews     ──> Rentals, Identity
+  Identity      ──> (no business dependencies)
+  Operations    ──> Identity
+  Properties    ──> Identity, Operations
+  Rentals       ──> Properties, Identity, Operations
+  Viewings      ──> Rentals, Properties, Operations, Identity
+  Discovery     ──> Properties, Rentals, Identity
+  Reviews       ──> Rentals, Properties, Identity
+  Communication ──> Identity, Operations
+  Maintenance   ──> Rentals, Operations, Identity
   ```
 
 ### Zero Fake Logic / Zero Mock Policy
@@ -538,8 +541,8 @@ export class InventoryController {
 | `src/platform/configuration/configuration.service.spec.ts` | Unit test suite verifying typed getters and environment flags on `ConfigurationService`. |
 | `src/platform/configuration/env.schema.ts` | Zod schema defining environment types, constraints, defaults, and the `validateEnv()` fail-fast function. |
 | `src/platform/configuration/env.schema.spec.ts` | Unit tests for Zod environment validation: coercion, defaults, range boundaries, and invalid variable rejection. |
-| `src/platform/database/database.module.ts` | Placeholder NestJS module for database infrastructure (PostgreSQL connection pool, migration runner, ORM/driver). |
-| `src/platform/database/README.md` | Architectural documentation on the pending database driver/ORM selection and connection strategy. |
+| `src/platform/database/database.module.ts` | Global NestJS module configuring the PostgreSQL `pg` connection pool and `PrismaService` health/lifecycle wrapper. |
+| `src/platform/database/README.md` | Architectural documentation for raw SQL via `pg` and Prisma SQL migrations. |
 | `src/platform/http/configure-http.ts` | Technical utility function setting the global API route prefix to `api/v1`. |
 | `src/platform/http/http.module.ts` | Global NestJS module registering `ZodValidationPipe` globally via `APP_PIPE`. |
 | `src/platform/http/openapi/openapi.setup.ts` | Configures `@nestjs/swagger` with `DocumentBuilder`, integrates `nestjs-zod` DTO schemas, mounts Swagger UI at `/api/docs`, and serializes OpenAPI to YAML. |
@@ -552,9 +555,9 @@ export class InventoryController {
 | `src/platform/telemetry/tracing.service.ts` | Injectable service wrapping `@opentelemetry/api` for custom manual spans (`withSpan`) and active traceId/spanId extraction. |
 | `src/platform/telemetry/tracing.service.spec.ts` | Unit tests for `TracingService` span creation and error handling. |
 | `src/platform/telemetry/telemetry.module.ts` | Global NestJS module providing and exporting `TracingService`. |
-| `src/platform/notifications/notifications.module.ts` | Global NestJS technical infrastructure module for in-app notifications. Exposes read/query endpoints and event listeners for domain events. |
+| `src/platform/notifications/notifications.module.ts` | Global NestJS technical infrastructure module for in-app notifications (0 tables in DB yet; `NOTIFICATION` planned in ERD). |
 | `src/platform/notifications/notifications.controller.ts` | Controller exposing in-app notification endpoints (`GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id/read`). |
-| `src/platform/notifications/notifications.service.ts` | Service persisting `NOTIFICATION` entity records and updating read receipts. Decoupled from domain logic via event handlers. |
+| `src/platform/notifications/notifications.service.ts` | Service for notification delivery and read receipts. Decoupled from domain logic via event handlers. |
 | `src/shared/schemas/common.schemas.ts` | Reusable Zod primitives: `UuidSchema`, `PaginationQuerySchema`, and `PaginatedResponseSchema` helper. |
 | `src/shared/schemas/common.schemas.spec.ts` | Unit tests for shared Zod schemas. |
 | `src/shared/README.md` | Documentation for cross-cutting utility helpers (date math, pagination tokens, currency) that do not depend on business logic. |
@@ -565,34 +568,41 @@ export class InventoryController {
 
 Responsible for base user identity, authentication, profile lifecycle, disjoint role subtypes, and academic directory references.
 
-- **ERD Entities Owned**: `USER`, `STUDENT`, `LANDLORD`, `STAFF`, `MODERATOR`, `ADMIN`, `UNIVERSITY`, `CAMPUS`.
+- **PostgreSQL Tables Owned (13)**: `users`, `profiles`, `profile_languages`, `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`, `universities`, `campuses`, `landlords`, `staff`, `moderators`, `admins`. *(Note: `students` and `admins.permissions` were dropped in migration `0010`.)*
 - **Allowed Dependencies**: *None* (`[]`). Root master data.
 
 | File / Directory | Purpose & Responsibilities |
 |---|---|
 | `src/modules/identity/identity.module.ts` | Top-level Identity module. Aggregates internal sub-modules and exports `IdentityFacade`. |
-| `src/modules/identity/identity.facade.ts` | Public entry point for cross-module identity checks (`verifyUserExists`, `verifyLandlord`, `getStaff`, `verifyModerator`, `getCampus`, `getStudentAcademicProfile`). |
+| `src/modules/identity/identity.facade.ts` | Public entry point for cross-module identity checks (`verifyUserExists`, `verifyLandlord`, `getStaff`, `verifyModerator`, `getCampus`, etc.). |
 | `src/modules/identity/public/identity.types.ts` | Public type definitions safe for consumption by external business modules. |
-| **`internal/accounts/`** | **User Account & Profile Lifecycle** |
+| **`internal/accounts/`** | **User Account Lifecycle** |
 | `accounts.module.ts` | Registers `AccountsController`, `AccountsService`, `AccountsRepository`. |
-| `accounts.controller.ts` | Controller with route prefix `'identity/accounts'` (`GET /me`, `PATCH /me`, deactivation). |
-| `accounts.service.ts` | Base user registration, status transitions (`active`, `suspended`), physical deactivation. Injects `AccountsRepository`. |
-| `accounts.repository.ts` | Persistence layer for `users` and `profiles` database tables. |
-| **`internal/authentication/`** | **Authentication & Guards** |
+| `accounts.controller.ts` | Controller with route prefix `'identity/accounts'`. |
+| `accounts.service.ts` | Base user registration, status transitions (`pending_verification` default, `incomplete_profile`, `active` requiring `national_id`, `suspended`, `deactivated`). |
+| `accounts.repository.ts` | Persistence layer for `users` database table. |
+| **`internal/authentication/`** | **Authentication & Sessions** |
 | `authentication.module.ts` | Registers `AuthenticationController`, `AuthenticationService`, `AuthenticationRepository`. |
 | `authentication.controller.ts` | Controller with route prefix `'identity/authentication'` (login, logout, refresh). |
-| `authentication.service.ts` | Password hashing, JWT issuance/validation, token rotation, and auth guards. Injects `AuthenticationRepository`. |
-| `authentication.repository.ts` | Persistence for credentials, session tokens, and refresh tokens. |
+| `authentication.service.ts` | Password hashing, JWT issuance/validation, token rotation, OAuth, and verification OTPs. |
+| `authentication.repository.ts` | Persistence for `user_credentials`, `oauth_accounts`, `user_sessions`, and `verification_tokens`. |
+| **`internal/profiles/`** | **Profiles & Languages** |
+| `profiles.module.ts` | Registers `ProfilesController`, `ProfilesService`, `ProfilesRepository`. |
+| `profiles.controller.ts` | Controller with route prefix `'identity/profiles'`. |
+| `profiles.service.ts` | Public/private profile fields, JSONB `preferences`, and normalized spoken languages. |
+| `profiles.repository.ts` | Persistence for `profiles` and `profile_languages`. |
 | **`internal/roles/`** | **Disjoint Role Subtypes** |
 | `roles.module.ts` | Registers `RolesController`, `RolesService`, `RolesRepository`. |
 | `roles.controller.ts` | Controller with route prefix `'identity/roles'`. |
-| `roles.service.ts` | Manages disjoint subtype records (`STUDENT`, `LANDLORD`, `STAFF`, `MODERATOR`, `ADMIN`). |
-| `roles.repository.ts` | Persistence for role subtype tables and attributes. |
+| `roles.service.ts` | Manages disjoint subtype records (`landlords`, `staff`, `moderators`, `admins`) enforced by `BEFORE INSERT` triggers. |
+| `roles.repository.ts` | Persistence for `landlords`, `staff`, `moderators`, and `admins`. |
 | **`internal/academics/`** | **University & Campus Directory** |
 | `academics.module.ts` | Registers `AcademicsController`, `AcademicsService`, `AcademicsRepository`. |
 | `academics.controller.ts` | Controller with route prefix `'identity/academics'`. |
-| `academics.service.ts` | Seed/list `UNIVERSITY` and `CAMPUS` records; student email OTP verification (`verified_by`, `verified_at`). |
+| `academics.service.ts` | Seed/list `universities` and `campuses` reference records. |
 | `academics.repository.ts` | Persistence for `universities` and `campuses` tables. |
+| **`internal/authorization/`** | **RBAC & Guards** |
+| `authorization.module.ts` | Access control guards, ownership checks, and moderator permission enforcement. |
 
 ---
 
@@ -600,7 +610,7 @@ Responsible for base user identity, authentication, profile lifecycle, disjoint 
 
 Responsible for staff work management, assignment queues, and staff scheduling. Decoupled and cycle-free.
 
-- **ERD Entities Owned**: `STAFF_ASSIGNMENTS`.
+- **PostgreSQL Tables Owned (2)**: `staff_assignments`, `assignment_events` (`concern_code` dropped from `assignment_events` in `0010`).
 - **Allowed Dependencies**: `Identity`.
 
 | File / Directory | Purpose & Responsibilities |
@@ -610,14 +620,14 @@ Responsible for staff work management, assignment queues, and staff scheduling. 
 | `src/modules/operations/public/operations.types.ts` | Public assignment DTOs and staff scheduling types. |
 | **`internal/assignments/`** | **Staff Assignment Dispatch & Execution** |
 | `assignments.module.ts` | Registers `AssignmentsController`, `AssignmentsService`, `AssignmentsRepository`. |
-| `assignments.controller.ts` | Controller with route prefix `'operations/assignments'` (Moderator dispatch, Staff "My Assigned Queue"). |
-| `assignments.service.ts` | Dispatching and tracking `STAFF_ASSIGNMENTS` with polymorphic `task_type` (`verification`, `viewing`, `application`, `extension`, `maintenance`). |
-| `assignments.repository.ts` | Persistence for `staff_assignments` records. |
+| `assignments.controller.ts` | Controller with route prefix `'operations/assignments'`. |
+| `assignments.service.ts` | Dispatching and tracking `staff_assignments` (`concern_code`: `verification`, `viewing`, `application`, `extension`, `maintenance`, `conversation`) and append-only `assignment_events`. |
+| `assignments.repository.ts` | Persistence for `staff_assignments` and `assignment_events` records. |
 | **`internal/schedules/`** | **Staff Schedules & Working Slots** |
 | `schedules.module.ts` | Registers `SchedulesController`, `SchedulesService`, `SchedulesRepository`. |
 | `schedules.controller.ts` | Controller with route prefix `'operations/schedules'`. |
 | `schedules.service.ts` | Working hours, availability calculation, and conflict checking for staff members. |
-| `schedules.repository.ts` | Persistence for staff availability blocks. |
+| `schedules.repository.ts` | Queries staff working hours (`staff`) and scheduled `staff_assignments`. |
 
 ---
 
@@ -625,75 +635,75 @@ Responsible for staff work management, assignment queues, and staff scheduling. 
 
 Responsible for landlord physical property inventory, verification inspections, and published listings.
 
-- **ERD Entities Owned**: `APARTMENT`, `ROOM`, `AMENITIES` (`PROVIDES`), `<NEAR>` campus distances, `APARTMENT_VERIFICATION`, `LISTING`.
+- **PostgreSQL Tables Owned (8)**: `apartments`, `apartment_photos`, `rooms`, `amenities`, `apartment_amenities`, `verification_requests`, `apartment_verifications`, `listings`. *(Planned in ERD: `NEAR` campus proximity.)*
 - **Allowed Dependencies**: `Identity`, `Operations`.
 - **Acyclic Guarantee**: To prevent circular dependencies (`Properties <--> Rentals`), landlord application intake belongs to **Rentals**.
 
 | File / Directory | Purpose & Responsibilities |
 |---|---|
 | `src/modules/properties/properties.module.ts` | Top-level Properties module. Aggregates internal sub-modules and exports `PropertiesFacade`. |
-| `src/modules/properties/properties.facade.ts` | Public entry point for inventory details (`getListing`, `getApartmentCapacity`, `verifyLandlordOwnsApartment`, `updateApartmentRating`, `getListingViewingDetails`). |
+| `src/modules/properties/properties.facade.ts` | Public entry point for inventory details (`getListing`, `verifyLandlordOwnsApartment`, `updateApartmentRating`, `getListingViewingDetails`). |
 | `src/modules/properties/public/properties.types.ts` | Public property and listing contracts. |
-| **`internal/inventory/`** | **Apartments, Rooms & Amenities** |
+| **`internal/inventory/`** | **Apartments, Photos, Rooms & Amenities** |
 | `inventory.module.ts` | Registers `InventoryController`, `InventoryService`, `InventoryRepository`. |
 | `inventory.controller.ts` | Controller with route prefix `'properties/inventory'`. |
-| `inventory.service.ts` | Landlord CRUD for `APARTMENT`, `ROOM` (with capacity), `AMENITIES` (`PROVIDES`), and campus distances (`<NEAR>`). |
+| `inventory.service.ts` | Landlord CRUD for `apartments`, `apartment_photos`, `rooms` (`capacity = 1`; pricing lives on `listings`), `amenities`, and `apartment_amenities`. |
 | `inventory.repository.ts` | Persistence for physical property structures. |
-| **`internal/verification/`** | **Apartment Verification Inspections** |
+| **`internal/verification/`** | **Verification Requests & Inspection Reports** |
 | `verification.module.ts` | Registers `VerificationController`, `VerificationService`, `VerificationRepository`. |
 | `verification.controller.ts` | Controller with route prefix `'properties/verification'`. |
-| `verification.service.ts` | Landlord inspection requests; staff submits `APARTMENT_VERIFICATION` (findings, checked items, result: `approved` | `changes_required`); dispatches to Operations. |
-| `verification.repository.ts` | Persistence for verification records. |
+| `verification.service.ts` | Split workflow (`0008`): `verification_requests` (dispatched via `OperationsFacade` with `assignment_id`) and `apartment_verifications` (PK = `request_id`, report/result/findings). |
+| `verification.repository.ts` | Persistence for `verification_requests` and `apartment_verifications`. |
 | **`internal/listings/`** | **Published Listings** |
 | `listings.module.ts` | Registers `ListingsController`, `ListingsService`, `ListingsRepository`. |
 | `listings.controller.ts` | Controller with route prefix `'properties/listings'`. |
-| `listings.service.ts` | Creates, pauses, and updates `LISTING` (whole apartment, private room, shared room); publication gated on passing verification. |
+| `listings.service.ts` | Creates, pauses, and updates `listings` (`whole` or `rooms` mode); publication gated on passed verification. |
 | `listings.repository.ts` | Persistence for advertised listings. |
 
 ---
 
 ### Business Module 4: Rentals
 
-Responsible for the tenant rental lifecycle: calendar availability, formal applications, binding contracts, co-living stays, lease extensions, and landlord intake queues.
+Responsible for the tenant rental lifecycle: contract-based availability queries, formal applications, binding contracts, co-living overlap queries, lease extensions, and landlord intake queues.
 
-- **ERD Entities Owned**: `CALENDAR_ENTRY`, `RENTAL_APPLICATION`, `RENTAL_CONTRACT`, `STAY`, `EXTENSION_REQUEST`.
+- **PostgreSQL Tables Owned (4)**: `rental_applications`, `contracts`, `contract_events`, `extension_requests`. *(Note: `calendar_entries` and `stays` were removed from scope; availability & co-living overlaps are queried directly against `contracts`. Planned: `extension_requests.assignment_id` FK to `staff_assignments`.)*
 - **Allowed Dependencies**: `Properties`, `Identity`, `Operations`.
 
 | File / Directory | Purpose & Responsibilities |
 |---|---|
 | `src/modules/rentals/rentals.module.ts` | Top-level Rentals module. Aggregates internal sub-modules and exports `RentalsFacade`. |
-| `src/modules/rentals/rentals.facade.ts` | Public entry point for rental checks (`checkAvailability`, `advanceApplicationFromViewing`, `isEligibleForPropertyReview`, `getOverlappingStays`, `getActiveContract`). |
+| `src/modules/rentals/rentals.facade.ts` | Public entry point for rental checks (`checkAvailability`, `advanceApplicationFromViewing`, `isEligibleForPropertyReview`, `hasOverlappingContract`). |
 | `src/modules/rentals/public/rentals.types.ts` | Public rental contracts and availability types. |
-| **`internal/availability/`** | **Calendar Entry Engine** |
+| **`internal/availability/`** | **Contract-Based Availability Engine** |
 | `availability.module.ts` | Registers `AvailabilityController`, `AvailabilityService`, `AvailabilityRepository`. |
 | `availability.controller.ts` | Controller with route prefix `'rentals/availability'`. |
-| `availability.service.ts` | `CALENDAR_ENTRY` engine: half-open `[start, end)` conflict detection across whole-apartment vs room vs shared-room places reserved; blocks maintenance dates. |
-| `availability.repository.ts` | Persistence for calendar allocations. |
+| `availability.service.ts` | Detects date conflicts across whole-apartment vs. private-room listings by querying `contracts` (`planned_start`, `planned_end`, `status`) joined to `rental_applications` and `listings`. |
+| `availability.repository.ts` | Availability queries against `contracts`. |
 | **`internal/applications/`** | **Formal Rental Applications** |
 | `applications.module.ts` | Registers `ApplicationsController`, `ApplicationsService`, `ApplicationsRepository`. |
 | `applications.controller.ts` | Controller with route prefix `'rentals/applications'`. |
-| `applications.service.ts` | Customer submits `RENTAL_APPLICATION` with optional `wants_viewing` (`pending_viewing` status); staff mediation workflows; emits domain events. |
-| `applications.repository.ts` | Persistence for rental applications. |
-| **`internal/contracts/`** | **Binding Rental Contracts** |
+| `applications.service.ts` | Customer submits `rental_applications` (optional `assignment_id` FK for staff mediation); status transitions (`pending`, `approved`, `refused`). |
+| `applications.repository.ts` | Persistence for `rental_applications`. |
+| **`internal/contracts/`** | **Binding Rental Contracts & Events** |
 | `contracts.module.ts` | Registers `ContractsController`, `ContractsService`, `ContractsRepository`. |
 | `contracts.controller.ts` | Controller with route prefix `'rentals/contracts'`. |
-| `contracts.service.ts` | Converts approved application to `RENTAL_CONTRACT` (`Draft -> Confirmed -> Active -> Completed / Ended_early`); atomically locks `CALENDAR_ENTRY`; records move-in/out. |
-| `contracts.repository.ts` | Persistence for rental contracts. |
-| **`internal/stays/`** | **Co-Living Stays** |
+| `contracts.service.ts` | Converts approved application to `contracts` (1:1 `ON DELETE RESTRICT`, `contract_terms` JSONB), logs `contract_events`, records `actual_move_in`/`actual_move_out`. |
+| `contracts.repository.ts` | Persistence for `contracts` and `contract_events`. |
+| **`internal/stays/`** | **Co-Living Overlap Queries** |
 | `stays.module.ts` | Registers `StaysController`, `StaysService`, `StaysRepository`. |
 | `stays.controller.ts` | Controller with route prefix `'rentals/stays'`. |
-| `stays.service.ts` | Computes and queries co-living `STAY` overlap records (`person_1`, `person_2`, `rental_contract`, `duration`) when tenants share an apartment/room. |
-| `stays.repository.ts` | Persistence for co-living stay overlaps. |
+| `stays.service.ts` | Computes co-living overlaps directly from overlapping `contracts` on the same `apartment_id` (no `stays` table). |
+| `stays.repository.ts` | Overlap queries across `contracts` -> `rental_applications` -> `listings`. |
 | **`internal/extensions/`** | **Lease Extension Requests** |
 | `extensions.module.ts` | Registers `ExtensionsController`, `ExtensionsService`, `ExtensionsRepository`. |
 | `extensions.controller.ts` | Controller with route prefix `'rentals/extensions'`. |
-| `extensions.service.ts` | Tenant submits `EXTENSION_REQUEST`; checks calendar conflicts; staff approves; atomically mutates `RENTAL_CONTRACT.planned_end` and `CALENDAR_ENTRY.end_date`. |
-| `extensions.repository.ts` | Persistence for extension requests. |
+| `extensions.service.ts` | Tenant submits `extension_requests`; checks `contracts` for conflicting reservations; updates `contracts.planned_end` upon approval. |
+| `extensions.repository.ts` | Persistence for `extension_requests`. |
 | **`internal/landlord-intake/`** | **Landlord Application & Extension Queue** |
 | `landlord-intake.module.ts` | Registers `LandlordIntakeController`, `LandlordIntakeService`, `LandlordIntakeRepository`. |
 | `landlord-intake.controller.ts` | Controller with route prefix `'rentals/landlord-intake'`. |
-| `landlord-intake.service.ts` | Landlord dashboard view of incoming applications and extension requests for their verified properties. |
-| `landlord-intake.repository.ts` | Read queries for landlord-scoped rental applications. |
+| `landlord-intake.service.ts` | Landlord dashboard view of incoming applications and extension requests for their properties. |
+| `landlord-intake.repository.ts` | Read queries for landlord-scoped rental applications and extensions. |
 
 ---
 
@@ -701,7 +711,7 @@ Responsible for the tenant rental lifecycle: calendar availability, formal appli
 
 Responsible for property viewing requests and staff appointment scheduling.
 
-- **ERD Entities Owned**: `VIEWING_REQUEST`, `VIEWING_APPOINTMENT`.
+- **PostgreSQL Tables Owned (2)**: `viewing_requests`, `viewing_appointments` (PK = `request_id`).
 - **Allowed Dependencies**: `Rentals`, `Properties`, `Operations`, `Identity`.
 
 | File / Directory | Purpose & Responsibilities |
@@ -712,21 +722,21 @@ Responsible for property viewing requests and staff appointment scheduling.
 | **`internal/requests/`** | **Viewing Requests** |
 | `requests.module.ts` | Registers `RequestsController`, `RequestsService`, `RequestsRepository`. |
 | `requests.controller.ts` | Controller with route prefix `'viewings/requests'`. |
-| `requests.service.ts` | Auto-creates `VIEWING_REQUEST` when a `RENTAL_APPLICATION` requests a viewing (`ACCOMPANIED WITH`); handles cancellations. |
-| `requests.repository.ts` | Persistence for viewing requests. |
+| `requests.service.ts` | Creates `viewing_requests` (1:1 per `rental_application_id`, optional `assignment_id` FK); handles cancellations. |
+| `requests.repository.ts` | Persistence for `viewing_requests`. |
 | **`internal/scheduling/`** | **Appointment Scheduling** |
 | `scheduling.module.ts` | Registers `SchedulingController`, `SchedulingService`, `SchedulingRepository`. |
 | `scheduling.controller.ts` | Controller with route prefix `'viewings/scheduling'`. |
-| `scheduling.service.ts` | Coordinates with staff availability to create `VIEWING_APPOINTMENT`; records outcome (`completed`, `no_show`, `cancelled`); advances application out of `pending_viewing`. |
-| `scheduling.repository.ts` | Persistence for scheduled viewing appointments. |
+| `scheduling.service.ts` | Coordinates with staff availability to create `viewing_appointments` (`request_id` PK); records outcome (`completed`, `no_show`, `cancelled`). |
+| `scheduling.repository.ts` | Persistence for `viewing_appointments`. |
 
 ---
 
 ### Business Module 6: Discovery
 
-Responsible for search, student housemate matching, housing-wanted posts, and landlord proposals.
+Responsible for search, user preference matching, and planned housing-wanted posts and landlord proposals.
 
-- **ERD Entities Owned**: `POST`, `PROPOSAL`.
+- **PostgreSQL Tables Owned**: *None yet* *(planned in ERD: `HOUSE_WANTING_POST`, `PROPOSAL`)*.
 - **Allowed Dependencies**: `Properties`, `Rentals`, `Identity`.
 
 | File / Directory | Purpose & Responsibilities |
@@ -736,31 +746,31 @@ Responsible for search, student housemate matching, housing-wanted posts, and la
 | **`internal/search/`** | **Multi-Criteria Search** |
 | `search.module.ts` | Registers `SearchController`, `SearchService`, `SearchRepository`. |
 | `search.controller.ts` | Controller with route prefix `'discovery/search'`. |
-| `search.service.ts` | Searches published `LISTING`s filtered by campus proximity (`NEAR`), live date availability (`RentalsFacade`), budget, rental mode, amenities, and house rules. |
-| `search.repository.ts` | Search index queries and filters. |
-| **`internal/matching/`** | **Student Housemate Matching** |
+| `search.service.ts` | Searches published `listings` filtered by live date availability (`RentalsFacade`), budget, rental mode, and amenities (`NEAR` proximity planned in ERD). |
+| `search.repository.ts` | Search queries and filters. |
+| **`internal/matching/`** | **Preference-Based Housemate Matching** |
 | `matching.module.ts` | Registers `MatchingController`, `MatchingService`, `MatchingRepository`. |
 | `matching.controller.ts` | Controller with route prefix `'discovery/matching'`. |
-| `matching.service.ts` | Filters compatible housemates by university, study year, and living preferences (`preferences` JSONB). |
-| `matching.repository.ts` | Persistence for compatibility scoring. |
-| **`internal/posts/`** | **Housing-Wanted Posts** |
+| `matching.service.ts` | Filters compatible housemates using `profiles.preferences` JSONB (`students` dropped in `0010`). |
+| `matching.repository.ts` | Persistence/queries for compatibility scoring. |
+| **`internal/posts/`** | **Housing-Wanted Posts (Planned in ERD)** |
 | `posts.module.ts` | Registers `PostsController`, `PostsService`, `PostsRepository`. |
 | `posts.controller.ts` | Controller with route prefix `'discovery/posts'`. |
-| `posts.service.ts` | Customer creates and manages housing-wanted `POST` records. |
-| `posts.repository.ts` | Persistence for user posts. |
-| **`internal/proposals/`** | **Landlord Proposals** |
+| `posts.service.ts` | Customer creates and manages `HOUSE_WANTING_POST` records (table migration pending). |
+| `posts.repository.ts` | Future persistence for user posts. |
+| **`internal/proposals/`** | **Landlord Proposals (Planned in ERD)** |
 | `proposals.module.ts` | Registers `ProposalsController`, `ProposalsService`, `ProposalsRepository`. |
 | `proposals.controller.ts` | Controller with route prefix `'discovery/proposals'`. |
-| `proposals.service.ts` | Landlord submits `PROPOSAL` (`proposed_rent`, `message`) to a `POST`; staff mediates; customer accepts/declines. Emits notification events. |
-| `proposals.repository.ts` | Persistence for proposals. |
+| `proposals.service.ts` | Landlord submits `PROPOSAL` to a `HOUSE_WANTING_POST` (table migration pending). |
+| `proposals.repository.ts` | Future persistence for proposals. |
 
 ---
 
 ### Business Module 7: Reviews
 
-Responsible for property reviews and roommate peer reviews with strict eligibility gating.
+Responsible for property reviews and peer reviews with strict eligibility gating.
 
-- **ERD Entities Owned**: `REVIEW` base, `PROPERTY_REVIEW`, `PERSON_REVIEW`.
+- **PostgreSQL Tables Owned (2)**: `property_reviews`, `person_reviews` *(standalone flattened tables; `reviews` superclass and `reviewer_id` dropped in `0009`)*.
 - **Allowed Dependencies**: `Rentals`, `Properties`, `Identity`.
 
 | File / Directory | Purpose & Responsibilities |
@@ -771,59 +781,45 @@ Responsible for property reviews and roommate peer reviews with strict eligibili
 | **`internal/property-reviews/`** | **Apartment Reviews** |
 | `property-reviews.module.ts` | Registers `PropertyReviewsController`, `PropertyReviewsService`, `PropertyReviewsRepository`. |
 | `property-reviews.controller.ts` | Controller with route prefix `'reviews/properties'`. |
-| `property-reviews.service.ts` | Submit & view `PROPERTY_REVIEW`; eligibility verified via `RentalsFacade.isEligibleForPropertyReview`; updates apartment aggregate rating via `PropertiesFacade`. |
-| `property-reviews.repository.ts` | Persistence for property review records. |
-| **`internal/people-reviews/`** | **Roommate & Peer Reviews** |
+| `property-reviews.service.ts` | Submit & view `property_reviews` (`contract_id` unique); reviewer & apartment resolved via `contracts -> rental_applications -> listings`; updates `apartments.rating`. |
+| `property-reviews.repository.ts` | Persistence for `property_reviews`. |
+| **`internal/people-reviews/`** | **Co-Living & Peer Reviews** |
 | `people-reviews.module.ts` | Registers `PeopleReviewsController`, `PeopleReviewsService`, `PeopleReviewsRepository`. |
 | `people-reviews.controller.ts` | Controller with route prefix `'reviews/people'`. |
-| `people-reviews.service.ts` | Submit & view `PERSON_REVIEW`; eligibility verified via `RentalsFacade.getOverlappingStays`; prevents self-review. |
-| `people-reviews.repository.ts` | Persistence for peer review records. |
+| `people-reviews.service.ts` | Submit & view `person_reviews`; verifies overlapping `contracts` for the same `apartment_id` and enforces anti-self-review in app logic. |
+| `people-reviews.repository.ts` | Persistence for `person_reviews`. |
 
 ---
 
-### Business Module 8: Communication
+### Business Module 8: Communication (Empty Scaffold / Deferred)
 
-Responsible for staff-mediated conversation threads and sequential messaging.
+Empty NestJS module scaffold left in place for potential future use (removed from current ERD; 0 tables in PostgreSQL).
 
-- **ERD Entities Owned**: `CONVERSATION`, `MESSAGES`.
-- **Hard Business Rule**: **Customer and landlord NEVER share a direct thread**. All communication is strictly mediated via `customer_staff` or `landlord_staff` channels.
+- **PostgreSQL Tables Owned**: *None*.
 - **Allowed Dependencies**: `Identity`, `Operations`.
 
 | File / Directory | Purpose & Responsibilities |
 |---|---|
-| `src/modules/communication/communication.module.ts` | Top-level Communication module. Aggregates internal sub-modules and exports `CommunicationFacade`. |
-| `src/modules/communication/communication.facade.ts` | Public entry point for creating context-bound threads. |
-| `src/modules/communication/public/communication.types.ts` | Public conversation and message types. |
-| **`internal/conversations/`** | **Context-Bound Threads** |
-| `conversations.module.ts` | Registers `ConversationsController`, `ConversationsService`, `ConversationsRepository`. |
-| `conversations.controller.ts` | Controller with route prefix `'communication/conversations'`. |
-| `conversations.service.ts` | Creates and fetches context threads (`channel_type: customer_staff | landlord_staff; context_type: listing | viewing | application | contract | proposal | maintenance`). Enforces staff mediation. |
-| `conversations.repository.ts` | Persistence for conversation threads. |
-| **`internal/messages/`** | **Thread Messages** |
-| `messages.module.ts` | Registers `MessagesController`, `MessagesService`, `MessagesRepository`. |
-| `messages.controller.ts` | Controller with route prefix `'communication/messages'`. |
-| `messages.service.ts` | Send and list `MESSAGES` (`message_seq`, `body`, `sent_at`) tagged with sender (`USER` or `STAFF`). |
-| `messages.repository.ts` | Persistence for sequential messages. |
+| `src/modules/communication/communication.module.ts` | Empty module wrapper exporting `CommunicationFacade`. |
+| `src/modules/communication/communication.facade.ts` | Placeholder facade. |
+| `src/modules/communication/public/communication.types.ts` | Public types placeholder. |
+| **`internal/conversations/`**, **`internal/messages/`** | Empty controller/service/repository scaffolds. |
 
 ---
 
-### Business Module 9: Maintenance (Deferred to Final Stage)
+### Business Module 9: Maintenance (Empty Scaffold / Deferred)
 
-Responsible for tenant maintenance requests filed under active rental contracts.
+Empty NestJS module scaffold left in place for potential future use (removed from current ERD; 0 tables in PostgreSQL).
 
-- **ERD Entities Owned**: `MAINTENANCE_REQUEST`.
+- **PostgreSQL Tables Owned**: *None*.
 - **Allowed Dependencies**: `Rentals`, `Operations`, `Identity`.
 
 | File / Directory | Purpose & Responsibilities |
 |---|---|
-| `src/modules/maintenance/maintenance.module.ts` | Top-level Maintenance module. Aggregates internal sub-modules and exports `MaintenanceFacade`. |
-| `src/modules/maintenance/maintenance.facade.ts` | Public entry point for maintenance queries. |
-| `src/modules/maintenance/public/maintenance.types.ts` | Public maintenance contracts. |
-| **`internal/requests/`** | **Tenant Maintenance Requests** |
-| `requests.module.ts` | Registers `RequestsController`, `RequestsService`, `RequestsRepository`. |
-| `requests.controller.ts` | Controller with route prefix `'maintenance/requests'`. |
-| `requests.service.ts` | Tenant files `MAINTENANCE_REQUEST` under an active `RENTAL_CONTRACT` (verified via `RentalsFacade`); staff reviews, dispatches to `Operations`, updates status (`submitted -> forwarded -> completed`). |
-| `requests.repository.ts` | Persistence for maintenance requests. |
+| `src/modules/maintenance/maintenance.module.ts` | Empty module wrapper exporting `MaintenanceFacade`. |
+| `src/modules/maintenance/maintenance.facade.ts` | Placeholder facade. |
+| `src/modules/maintenance/public/maintenance.types.ts` | Public types placeholder. |
+| **`internal/requests/`** | Empty controller/service/repository scaffold. |
 
 ---
 
@@ -834,8 +830,9 @@ Responsible for tenant maintenance requests filed under active rental contracts.
 | `test/app.e2e-spec.ts` | End-to-end integration test booting the full application via Supertest. Verifies that `GET /api/v1/health` responds with HTTP 200, and verifies that unimplemented business endpoints return HTTP 404. |
 | `test/architecture/module-boundaries.spec.ts` | Architecture test parsing TypeScript AST to enforce modular monolith boundary rules: rejects forbidden cross-module internal imports, validates allowed dependency directions, and asserts cycle-free imports. |
 | `test/support/module-boundaries.ts` | Static analysis engine powering the architecture tests. Analyzes imports, exports, and dynamic imports across all project source files. |
+| `test/database/*.db-spec.ts` | Transaction-scoped PostgreSQL database tests (`npm run test:db`). |
 | `test/support/fixtures/README.md` | Documentation for reusable test fixtures, mock datasets, and generators. |
-| `test/integration/README.md` | Documentation outlining the future PostgreSQL test suite once persistence is integrated. |
+| `test/integration/README.md` | Documentation outlining the future PostgreSQL integration test suite once persistence is implemented. |
 
 ---
 
@@ -843,22 +840,21 @@ Responsible for tenant maintenance requests filed under active rental contracts.
 
 | File | Purpose & Responsibilities |
 |---|---|
-| `database/migrations/README.md` | Notes and standards for future schema migration tools (e.g. Prisma, Drizzle, Kysely, or Flyway). |
-| `database/seeds/README.md` | Notes and standards for development database seed scripts and deterministic test data. |
-| `docs/architecture/decisions/0001-modular-monolith.md` | Architecture Decision Record (ADR) documenting the rationale for selecting a modular monolith over microservices. |
+| `prisma/migrations/` | Executable hand-written PostgreSQL migrations (`0001`–`0010`) applied via `prisma migrate deploy` (`npm run db:deploy`). |
+| `database/migrations/README.md` | Pointer to `prisma/migrations` and `docs/database/ddl/`. |
+| `database/seeds/README.md` | Notes on `seed.mjs` and the legacy `users.user_id = -1` deleted-user sentinel. |
+| `docs/architecture/decisions/0001-modular-monolith.md` | Architecture Decision Record (ADR) documenting the modular monolith decision and updates. |
 | `docs/architecture/module-boundaries.md` | Specification of allowed dependency directions, export rules, and privacy invariants between business modules. |
 | `docs/architecture/module-dependencies.md` | Definitive specification of inter-module dependency reasons, data ownership, facade methods, and cycle-free guarantees. |
 | `docs/architecture/overview.md` | High-level system architecture document covering components, boundaries, concurrency, and transactions. |
-| `docs/business-rules/availability.md` | Business rules governing calendar availability, capacity checks, and reservation locks. |
-| `docs/business-rules/permissions.md` | Role-based and attribute-based access control policies across user roles (student, landlord, staff, admin). |
-| `docs/business-rules/rental-lifecycle.md` | State machine specification for rental applications, approvals, contracts, cancellations, and extensions. |
-| `docs/business-rules/review-eligibility.md` | Business rules defining when a tenant or roommate is eligible to submit a review based on confirmed stays. |
-| `docs/database/data-dictionary.md` | Comprehensive database table and column dictionary detailing types, nullability, constraints, and relationships. |
-| `docs/database/erd.md` | Entity-Relationship Diagram (ERD) and relational mapping documentation. |
-| `docs/database/ddl/0001-identity.sql` | PostgreSQL DDL script creating the Identity family: `users`, profiles, credentials, sessions, universities/campuses and the role subtypes (`students`, `landlords`, `staff`, `moderators`, `admins`). |
-| `docs/database/ddl/0002-properties-entity.sql` | PostgreSQL DDL script creating the Properties family: `apartments`, `rooms`, `amenities`, verifications, and `listings`. |
-| `docs/idea/apartment_rental_project.md` | Project proposal and business problem description for student accommodation rental. |
-| `docs/idea/nuzulna_apartment_rental_platform_proposal.md` | Detailed proposal outline, target audience, core features, and platform workflow. |
+| `docs/business-rules/availability.md` | Business rules governing contract-based availability checks and whole-apartment vs. private-room conflict rules. |
+| `docs/business-rules/permissions.md` | Role-based and attribute-based access control policies across user roles (`landlord`, `staff`, `moderator`, `admin`). |
+| `docs/business-rules/rental-lifecycle.md` | Lifecycle specification for rental applications, contracts, cancellations, and extensions. |
+| `docs/business-rules/review-eligibility.md` | Business rules defining property and person review eligibility via `contracts` and overlapping apartment contracts. |
+| `docs/erd/Nuzulna_ERD-ER-with-attributes-organized.drawio.svg` | Visual Entity-Relationship Diagram (ERD). |
+| `docs/database/ddl/0001-identity.sql` .. `0010-normalize-schema.sql` | Readable PostgreSQL DDL scripts mirroring `prisma/migrations` (`0001`–`0010`). |
+| `docs/idea/apartment_rental_project.md` | Original project proposal and business problem description. |
+| `docs/idea/nuzulna_apartment_rental_platform_proposal.md` | Original detailed proposal outline, target audience, core features, and platform workflow. |
 
 ---
 

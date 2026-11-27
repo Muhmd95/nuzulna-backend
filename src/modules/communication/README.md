@@ -1,9 +1,13 @@
-# Communication Module
+# Communication Module (Empty Scaffold / Deferred)
 
-The Communication module manages context-bound conversation threads and sequential messaging.
+The Communication module scaffold (`conversations/`, `messages/`) is kept empty for potential future implementation. Its entities (`CONVERSATION`, `MESSAGES`) were removed from the current ERD and database scope.
 
 ## Boundaries & Principles
 
-- **Hard Rule**: Customer and Landlord **never share a thread**. All threads are staff-mediated (`customer_staff` or `landlord_staff`).
-- **Dependencies**: Depends on `Identity` (participant verification) and `Operations` (staff task association).
-- **Polymorphic Context**: Binds to `listing`, `viewing`, `application`, `contract`, `proposal`, or `maintenance` contexts without requiring compile-time dependencies on those domain models.
+- **Dependencies**: Allowed to depend on `Identity` and `Operations`.
+- **Status**: Empty controller/service/repository scaffolds only.
+
+## Database tables
+
+Currently in PostgreSQL (**0 tables**):
+- *None* (removed from current ERD; deferred).

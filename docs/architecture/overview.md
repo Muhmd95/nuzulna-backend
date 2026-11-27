@@ -2,14 +2,14 @@
 
 ## Shape
 
-One NestJS application and deployment unit, nine core business modules, one shared technical platform, and one PostgreSQL database. Internal calls use Nest providers and facades, not HTTP between modules. Database-access tooling remains undecided.
+One NestJS application and deployment unit, nine core business modules, one shared technical platform, and one PostgreSQL database. Internal calls use Nest providers and facades, not HTTP between modules. Repositories query PostgreSQL via `pg`; Prisma is used only as the SQL migration runner.
 
 ```text
 HTTP client
   -> feature controller
   -> feature service / complex use case
   -> feature repository
-  -> PostgreSQL adapter (not implemented)
+  -> PostgreSQL (`pg`)
 ```
 
 ## Boundaries
@@ -26,26 +26,26 @@ Every internal module registers a controller, service, and repository. Services 
 
 ## Ownership
 
-- **Platform (Notifications)**: Owns in-app `NOTIFICATION` storage and read/query endpoints; consumes decoupled domain events.
-- **Identity**: Owns base user accounts, authentication guards, role subtypes (`STUDENT`, `LANDLORD`, `STAFF`, `MODERATOR`, `ADMIN`), and academic directory (`UNIVERSITY`, `CAMPUS`).
-- **Operations**: Owns `STAFF_ASSIGNMENTS` and staff scheduling. Decoupled and cycle-free via polymorphic task types.
-- **Properties**: Owns inventory (`APARTMENT`, `ROOM`, `AMENITIES`, `NEAR`), verification inspections, and published `LISTING`s.
-- **Rentals**: Owns `CALENDAR_ENTRY` availability engine, `RENTAL_APPLICATION`, `RENTAL_CONTRACT`, `STAY` overlaps, `EXTENSION_REQUEST`, and the landlord intake queue.
-- **Viewings**: Owns `VIEWING_REQUEST` and `VIEWING_APPOINTMENT` scheduling.
-- **Discovery**: Combines Properties, Rentals, and Identity for multi-criteria search, housemate matching, housing-wanted `POST`s, and landlord `PROPOSAL`s.
-- **Reviews**: Owns `PROPERTY_REVIEW` and `PERSON_REVIEW` eligibility verification and publication.
-- **Communication**: Owns mediated `CONVERSATION` threads and `MESSAGES`. Enforces customer-staff and landlord-staff segregation (customer and landlord never share a thread).
-- **Maintenance (Deferred)**: Owns `MAINTENANCE_REQUEST` filed under active contracts and routes tasks to Operations.
+- **Platform (Notifications)**: Owns in-app `NOTIFICATION` behavior (planned in ERD; no table migrated yet) and consumes decoupled domain events.
+- **Identity**: Owns `users`, `profiles`, `profile_languages`, credentials/OAuth/sessions/tokens (`user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`), role subtypes (`landlords`, `staff`, `moderators`, `admins`), and the academic directory (`universities`, `campuses`). `students` was dropped in migration `0010`.
+- **Operations**: Owns `staff_assignments` and `assignment_events`. Decoupled and cycle-free via `concern_code`; referenced via `assignment_id` FKs on domain request tables.
+- **Properties**: Owns inventory (`apartments`, `apartment_photos`, `rooms`, `amenities`, `apartment_amenities`), verification workflow (`verification_requests`, `apartment_verifications`), and `listings`. (`NEAR` campus proximity is in the ERD and planned for a later migration.)
+- **Rentals**: Owns `rental_applications`, `contracts`, `contract_events`, `extension_requests`, and the landlord intake queue. Availability and co-living overlap checks are computed directly from `contracts` (`calendar_entries` and `stays` were removed from scope).
+- **Viewings**: Owns `viewing_requests` and `viewing_appointments` scheduling.
+- **Discovery**: Combines Properties, Rentals, and Identity for multi-criteria search and preference matching; owns `HOUSE_WANTING_POST` and `PROPOSAL` in the ERD (no tables migrated yet).
+- **Reviews**: Owns standalone `property_reviews` and `person_reviews` (the `reviews` superclass and `reviewer_id` were dropped in migration `0009`). Eligibility and author/property resolution join through `contracts` -> `rental_applications` -> `listings`.
+- **Communication**: Empty scaffold left in place for potential future use (removed from current ERD; 0 tables in DB).
+- **Maintenance**: Empty scaffold left in place for potential future use (removed from current ERD; 0 tables in DB).
 
 Properties must not depend on Rentals. Inventory edits affecting active commitments need an explicit orchestration workflow; never silently reduce reserved capacity.
 
 ## Transactions
 
-Confirmation, cancellation, and extension paths must share an explicit PostgreSQL transaction/locking strategy. Implement it with the chosen adapter; no no-op transaction runner is provided.
+Confirmation, cancellation, and extension paths must share an explicit PostgreSQL transaction/locking strategy using `pg` transactions.
 
 ## Verification
 
-Unit tests live alongside behavior. Architecture tests check source dependencies; HTTP tests boot the application. Add real-PostgreSQL tests under `test/integration/` when persistence exists. Current tests do not establish booking correctness.
+Unit tests live alongside behavior. Architecture tests check source dependencies; HTTP tests boot the application. Database schema/constraint tests live in `test/database/` (`npm run test:db`), and future persistence tests belong under `test/integration/`. Current tests do not establish booking correctness.
 
 ## Official references
 
@@ -53,4 +53,4 @@ Unit tests live alongside behavior. Architecture tests check source dependencies
 - [Nest providers](https://docs.nestjs.com/providers)
 - [Custom providers](https://docs.nestjs.com/fundamentals/custom-providers)
 - [Nest testing](https://docs.nestjs.com/fundamentals/testing)
-- [Detailed Module Dependencies](file:///C:/Users/moham/.gemini/antigravity/worktrees/nuzulna-backend/refine_module_architecture/docs/architecture/module-dependencies.md)
+- [Detailed Module Dependencies](module-dependencies.md)

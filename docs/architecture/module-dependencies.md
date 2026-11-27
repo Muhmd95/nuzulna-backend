@@ -1,6 +1,6 @@
 # Module Dependencies and Inter-Module Contracts
 
-This document defines the definitive architectural dependencies, data ownership boundaries, and inter-module contracts for the **Nuzulna Backend Modular Monolith**. It aligns the modular NestJS architecture with the settled **Entity-Relationship Diagram (ERD with Attributes)** (`Nuzulna_entities_with_attributes.drawio` / `Nuzulna_ERD.drawio.xml`).
+This document defines the definitive architectural dependencies, data ownership boundaries, and inter-module contracts for the **Nuzulna Backend Modular Monolith**. It aligns the modular NestJS architecture with the PostgreSQL migrations (`0001`–`0010`) and the updated **Entity-Relationship Diagram (ERD)** (`docs/erd/Nuzulna_ERD-ER-with-attributes-organized.drawio.svg`).
 
 ---
 
@@ -10,26 +10,26 @@ The system forms a **Strictly Directed Acyclic Graph (DAG)**. An arrow `A --> B`
 
 ```mermaid
 graph TD
-  Identity["2. Identity<br/><i>(Base users, roles, academics)</i>"]
-  Operations["4. Operations<br/><i>(Staff assignments & schedules)</i>"] --> Identity
-  Properties["3. Properties<br/><i>(Apartments, rooms, amenities, listings)</i>"] --> Identity
+  Identity["2. Identity<br/><i>(Users, profiles, auth, roles, academics)</i>"]
+  Operations["4. Operations<br/><i>(Staff assignments & audit events)</i>"] --> Identity
+  Properties["3. Properties<br/><i>(Apartments, rooms, amenities, verifications, listings)</i>"] --> Identity
   Properties --> Operations
-  Rentals["5. Rentals<br/><i>(Calendar, applications, contracts, stays)</i>"] --> Properties
+  Rentals["5. Rentals<br/><i>(Applications, contracts, extensions, availability queries)</i>"] --> Properties
   Rentals --> Operations
   Rentals --> Identity
   Viewings["6. Viewings<br/><i>(Viewing requests & appointments)</i>"] --> Rentals
   Viewings --> Properties
   Viewings --> Operations
   Viewings --> Identity
-  Discovery["7. Discovery<br/><i>(Search, matching, posts, proposals)</i>"] --> Properties
+  Discovery["7. Discovery<br/><i>(Search, matching; planned: posts, proposals)</i>"] --> Properties
   Discovery --> Rentals
   Discovery --> Identity
-  Reviews["8. Reviews<br/><i>(Property reviews & housemate reviews)</i>"] --> Rentals
+  Reviews["8. Reviews<br/><i>(Property reviews & person reviews)</i>"] --> Rentals
   Reviews --> Properties
   Reviews --> Identity
-  Communication["9. Communication<br/><i>(Mediated conversation threads & messages)</i>"] --> Identity
+  Communication["9. Communication (Empty Scaffold)<br/><i>(Deferred / removed from current ERD)</i>"] --> Identity
   Communication --> Operations
-  Maintenance["10. Maintenance (Deferred)<br/><i>(Tenant maintenance requests)</i>"] --> Rentals
+  Maintenance["10. Maintenance (Empty Scaffold)<br/><i>(Deferred / removed from current ERD)</i>"] --> Rentals
   Maintenance --> Operations
   Maintenance --> Identity
 
@@ -37,7 +37,7 @@ graph TD
   class Identity,Operations,Properties,Rentals,Viewings,Discovery,Reviews,Communication,Maintenance core;
 ```
 
-> **Platform (1. Shared Technical Infrastructure)**: Global technical foundation (telemetry, logging, configuration, database adapter, and notifications event-listener). In accordance with the boundary rules, **technical platform code never imports or depends on business domain modules**.
+> **Platform (1. Shared Technical Infrastructure)**: Global technical foundation (telemetry, logging, configuration, `pg` database pool, and notifications event-listener). In accordance with the boundary rules, **technical platform code never imports or depends on business domain modules**.
 
 ---
 
@@ -45,16 +45,16 @@ graph TD
 
 | Module | Allowed Outgoing Dependencies | Core Rationale for Dependencies |
 | :--- | :--- | :--- |
-| **1. Platform (Notifications)** | *None (Global Infrastructure)* | Consumes decoupled domain events; provides in-app notification queries & read-receipts. |
-| **2. Identity** | *None* | Root master data. Zero business dependencies. |
-| **4. Operations** | `Identity` | Dispatches tasks to `STAFF` and checks `MODERATOR` permissions. Completely decoupled from domain entities via polymorphic `task_type`. |
-| **3. Properties** | `Identity`, `Operations` | Validates `LANDLORD` ownership; links campus `<NEAR>` distances; dispatches inspection tasks to `Operations`. |
-| **5. Rentals** | `Properties`, `Identity`, `Operations` | Binds applications & calendar reservations to inventory/listings; verifies tenant/landlord identities; creates staff mediation tasks. |
-| **6. Viewings** | `Rentals`, `Properties`, `Operations`, `Identity` | Accompanies rental applications (`ACCOMPANIED WITH`); fetches property access details; checks staff schedules and dispatches viewing tasks. |
-| **7. Discovery** | `Properties`, `Rentals`, `Identity` | Queries published listings & amenities; verifies live date-availability; matches housemates via student profiles & living preferences. |
-| **8. Reviews** | `Rentals`, `Properties`, `Identity` | Validates lease history (`RENTAL_CONTRACT`) and co-living overlap (`STAY`); aggregates property rating; prevents self-review. |
-| **9. Communication** | `Identity`, `Operations` | Enforces staff-mediated messaging (Customer $\leftrightarrow$ Staff and Landlord $\leftrightarrow$ Staff); routes to assigned staff. |
-| **10. Maintenance** | `Rentals`, `Operations`, `Identity` | Verifies reporting user is an active tenant under an active `RENTAL_CONTRACT`; dispatches repair tasks via `Operations`. |
+| **1. Platform (Notifications)** | *None (Global Infrastructure)* | Consumes decoupled domain events; owns `NOTIFICATION` behavior (planned in ERD; no DB table yet). |
+| **2. Identity** | *None* | Root master data (`users`, `profiles`, auth, roles, `universities`, `campuses`). Zero business dependencies. |
+| **4. Operations** | `Identity` | Dispatches tasks to `staff` and checks `moderators` permissions. Completely decoupled via `concern_code` and `assignment_id` FKs on caller tables. |
+| **3. Properties** | `Identity`, `Operations` | Validates `landlords` ownership; dispatches verification inspections to `Operations`. (`NEAR` campus proximity is planned in ERD.) |
+| **5. Rentals** | `Properties`, `Identity`, `Operations` | Binds applications & contracts to `listings`; checks date availability directly via `contracts`; verifies applicant identities; creates staff mediation tasks. |
+| **6. Viewings** | `Rentals`, `Properties`, `Operations`, `Identity` | Accompanies `rental_applications` (1:1 `viewing_requests`); fetches listing/apartment access details; checks staff schedules and dispatches viewing tasks. |
+| **7. Discovery** | `Properties`, `Rentals`, `Identity` | Queries published `listings` & amenities; checks live availability via `Rentals`; matches users via `profiles.preferences` JSONB. (`HOUSE_WANTING_POST` & `PROPOSAL` planned in ERD.) |
+| **8. Reviews** | `Rentals`, `Properties`, `Identity` | Derives reviewer & reviewed apartment via `contracts` -> `rental_applications` -> `listings`; verifies overlapping `contracts` on the same `apartment_id` for `person_reviews`; prevents self-review. |
+| **9. Communication** | `Identity`, `Operations` | Empty scaffold kept for potential future use (removed from current ERD; 0 DB tables). |
+| **10. Maintenance** | `Rentals`, `Operations`, `Identity` | Empty scaffold kept for potential future use (removed from current ERD; 0 DB tables). |
 
 ---
 
@@ -62,122 +62,120 @@ graph TD
 
 ### 1. Platform (Shared Technical Infrastructure)
 - **Sub-modules**: `notifications`, `configuration`, `database`, `http`, `logger`, `telemetry`.
-- **ERD Entity Owned**: `NOTIFICATION` (`notification_id` PK, `user_id` FK, `message`, `is_read`, `created_at`).
+- **PostgreSQL Tables Owned**: *None yet* *(planned in ERD: `NOTIFICATION`)*.
 - **Dependencies**: **None** (cannot depend on business modules).
 - **How it handles cross-module triggers**:
   - Business modules emit domain events (e.g., `rental_application.submitted`, `viewing.scheduled`, `contract.confirmed`, `review.unlocked`, `proposal.created`).
-  - `Platform/notifications` listens to these events via NestJS `EventEmitter2` and writes the in-app `NOTIFICATION` record.
-  - Endpoints exposed: `GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id/read`.
+  - `Platform/notifications` listens to these events via NestJS `EventEmitter2` and will persist in-app `NOTIFICATION` records once its table migration is added.
+  - Planned endpoints: `GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id/read`.
 
 ---
 
 ### 2. Identity
 - **Sub-modules**:
-  - `accounts`: Base `USER` entity, `/me`, profile CRUD, account status (`active`, `suspended`), physical deactivation.
-  - `authentication`: Login, logout, refresh tokens, password hashing, JWT strategy, and role guards.
-  - `roles`: Disjoint subtype records: `STUDENT`, `LANDLORD`, `STAFF`, `MODERATOR`, `ADMIN`.
-  - `academics`: `UNIVERSITY` and `CAMPUS` seed and directory; student university-email verification (`verified_by`, `verified_at`).
-- **ERD Entities Owned**:
-  - `USER`, `STUDENT`, `LANDLORD`, `STAFF`, `MODERATOR`, `ADMIN`, `UNIVERSITY`, `CAMPUS`.
+  - `accounts`: Base `users` entity, `/me`, account status (`pending_verification` default, `incomplete_profile`, `active` requiring `national_id`, `suspended`, `deactivated`).
+  - `authentication`: `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`; login, logout, refresh tokens, password hashing, JWT strategy.
+  - `profiles`: `profiles` (with `preferences` JSONB + GIN index, `rating_value`) and normalized `profile_languages` (`0010`).
+  - `roles`: Disjoint subtype records (`landlords`, `staff`, `moderators`, `admins` — `admins.permissions` and `students` dropped in `0010`), enforced by `BEFORE INSERT` triggers (`enforce_subtype_disjointness()`).
+  - `academics`: `universities` and `campuses` reference directory.
+  - `authorization`: Guards, decorators, and RBAC.
+- **PostgreSQL Tables Owned (13)**:
+  - `users`, `profiles`, `profile_languages`, `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`, `universities`, `campuses`, `landlords`, `staff`, `moderators`, `admins`.
 - **Dependencies**: **None**.
 - **What it provides to other modules via `IdentityFacade`**:
-  - `verifyUserExists(userId: string)`: Asserts base user existence and active status.
-  - `verifyLandlord(userId: string)`: Asserts landlord subtype existence for property registration.
-  - `getStaff(staffId: string)`: Retrieves staff profile and active status for task assignments.
-  - `verifyModerator(userId: string)`: Validates moderator authority for staff dispatch.
-  - `getCampus(campusId: string)`: Validates campus references for `<NEAR>` proximity distances.
-  - `getStudentAcademicProfile(userId: string)`: Returns university, study year, and preferences for housemate matching.
+  - `verifyUserExists(userId)`: Asserts base user existence and active status (`national_id` present when `active`).
+  - `verifyLandlord(userId)`: Asserts landlord subtype existence for property registration.
+  - `getStaff(staffId)`: Retrieves staff profile and active status for task assignments.
+  - `verifyModerator(userId)`: Validates moderator authority and `can_*` flags for staff dispatch.
+  - `getCampus(universityId, campusName)`: Validates campus references for future `NEAR` proximity distances.
+  - `getUserPreferences(userId)`: Returns profile preferences for discovery matching.
 
 ---
 
 ### 4. Operations
 - **Sub-modules**:
-  - `assignments`: `STAFF_ASSIGNMENTS` management (`assignment_id` PK, `assigned_at`, `scheduled_start`, `scheduled_end`, `task_type`, `work_status`, `notes`).
+  - `assignments`: `staff_assignments` (`assignment_id` PK, `concern_code`, `work_status`, `priority`, `scheduled_start`, `scheduled_end`, `row_version`) and append-only `assignment_events` (`concern_code` dropped in `0010`).
   - `schedules`: Staff working hours and scheduled availability slots.
-- **ERD Entities Owned**:
-  - `STAFF_ASSIGNMENTS` (dispatched by `MODERATOR`, performed by `STAFF`).
+- **PostgreSQL Tables Owned (2)**:
+  - `staff_assignments`, `assignment_events`.
 - **Allowed Dependencies**: `Identity`.
 - **Why it depends on Identity**:
-  - Validates that the assignee is an active `STAFF` member.
-  - Validates that the dispatcher has `MODERATOR` or `ADMIN` permissions.
+  - Validates that the assignee is an active `staff` member.
+  - Validates that the dispatcher is a `moderators` or `admins` user.
 - **Why it does NOT depend on domain modules (Cycle-Free Design)**:
-  - Uses a polymorphic reference pattern: `task_type` (`verification | viewing | application | extension | maintenance`) and a target identifier (`reference_id`).
-  - Staff views their assigned work queue without Operations needing static imports to `Apartment`, `Contract`, etc.
+  - Operations owns `staff_assignments` without referencing domain tables. Calling modules store a nullable `UNIQUE` `assignment_id` FK (`verification_requests`, `viewing_requests`, `rental_applications`; planned for `extension_requests` in a future migration).
 - **What it provides to other modules via `OperationsFacade`**:
-  - `createAssignment(dto: CreateStaffAssignmentDto)`: Called by `Properties`, `Rentals`, `Viewings`, and `Maintenance` to queue staff work.
-  - `getStaffAvailability(timeRange: TimeRange)`: Called by `Viewings` to find available staff for scheduling visits.
+  - `createAssignment(dto)`: Called by `Properties`, `Rentals`, and `Viewings` to queue staff work.
+  - `getStaffAvailability(timeRange)`: Called by `Viewings` to find available staff for scheduling visits.
 
 ---
 
 ### 3. Properties
 - **Sub-modules**:
-  - `inventory`: Landlord CRUD for `APARTMENT`, `ROOM` (with `capacity`), `AMENITIES` (`PROVIDES` with `quantity`), and `NEAR` campus distances.
-  - `verification`: `APARTMENT_VERIFICATION` (findings, checked items, inspection result: `approved | changes_required`).
-  - `listings`: `LISTING` (rental modes: `whole_apartment`, `private_room`, `shared_room` via nullable `room_id`); publication gated on approved verification.
-- **ERD Entities Owned**:
-  - `APARTMENT`, `ROOM`, `AMENITIES`, `APARTMENT_VERIFICATION`, `LISTING`.
+  - `inventory`: Landlord CRUD for `apartments`, `apartment_photos`, `rooms` (`capacity = 1` private rooms only; `rent` dropped in `0010`), `amenities`, and `apartment_amenities` (`quantity`). *(Planned in ERD: `NEAR` campus proximity.)*
+  - `verification`: Split workflow (`0008`) — `verification_requests` (landlord request + `assignment_id` FK) and `apartment_verifications` (inspection report, PK = `request_id`).
+  - `listings`: `listings` (`rental_mode`: `'whole' | 'rooms'`, `rent`, `deposit`, `payment_frequency`, `listing_status`); publication gated on passed verification.
+- **PostgreSQL Tables Owned (8)**:
+  - `apartments`, `apartment_photos`, `rooms`, `amenities`, `apartment_amenities`, `verification_requests`, `apartment_verifications`, `listings`. *(Planned in ERD: `NEAR`.)*
 - **Allowed Dependencies**: `Identity`, `Operations`.
 - **Why it depends on Identity**:
-  - **Landlord ownership**: Confirms the creator of an apartment/listing has an active `LANDLORD` subtype.
-  - **Campus proximity**: Validates `campus_id` for `<NEAR>` distance attributes.
+  - **Landlord ownership**: Confirms the creator of an apartment/listing has an active `landlords` subtype.
+  - **Campus proximity (planned)**: Will validate `campuses` for `NEAR` distance records.
 - **Why it depends on Operations**:
-  - When a landlord requests apartment verification, Properties calls `OperationsFacade.createAssignment({ task_type: 'verification', reference_id: apartmentId })`.
+  - When a landlord submits a `verification_requests` row, Properties dispatches an inspection assignment via `OperationsFacade.createAssignment(...)` and links `assignment_id`.
 - **The Landlord-Intake Decision (Acyclic Guarantee)**:
-  - **Note**: Incoming rental applications and lease extensions are part of the **Rentals** module. Placing `landlord-intake` inside Properties would create a circular dependency (`Properties <--> Rentals`). Therefore, `landlord-intake` is located inside **Rentals**, preserving a strictly unidirectional flow (`Rentals -> Properties`).
+  - Incoming rental applications and lease extensions belong to **Rentals** (`landlord-intake`), preserving a strictly unidirectional flow (`Rentals -> Properties`).
 - **What it provides to other modules via `PropertiesFacade`**:
-  - `getListing(listingId: string)`: Returns listing mode, price, deposit, and apartment/room capacity to Rentals and Discovery.
-  - `getApartmentCapacity(apartmentId: string)`: Returns bedroom count, room capacities, and physical inventory constraints.
-  - `verifyLandlordOwnsApartment(landlordId: string, apartmentId: string)`: Authorizes landlord intake views in Rentals.
-  - `updateApartmentRating(apartmentId: string, aggregateRating: number)`: Called by Reviews to update the cached rating on `APARTMENT`.
-  - `getListingViewingDetails(listingId: string)`: Provides location, unit address, and landlord contact info to Viewings.
+  - `getListing(listingId)`: Returns listing mode, price, deposit, and apartment/room details to Rentals and Discovery.
+  - `verifyLandlordOwnsApartment(landlordId, apartmentId)`: Authorizes landlord intake views in Rentals.
+  - `updateApartmentRating(apartmentId, aggregateRating)`: Updates cached `apartments.rating` from Reviews.
+  - `getListingViewingDetails(listingId)`: Provides unit address and landlord contact info to Viewings.
 
 ---
 
 ### 5. Rentals
 - **Sub-modules**:
-  - `availability`: `CALENDAR_ENTRY` engine (`start_date`, `end_date`, `places_reserved`, `status`); half-open `[start, end)` conflict detection across whole-apartment vs private-room vs shared-room; blocks maintenance/owner dates.
-  - `applications`: `RENTAL_APPLICATION` (`submitted_at`, `requested_start`, `requested_end`, `status`); supports optional `wants_viewing` flag.
-  - `contracts`: `RENTAL_CONTRACT` (`planned_start`, `planned_end`, `agreed_rent`, `deposit_amount`, `status: Draft -> Confirmed -> Active -> Completed / Ended_early`). Atomically locks `CALENDAR_ENTRY` on confirmation. Records `actual_move_in` and `actual_move_out`.
-  - `stays`: Auto-computes and queries co-living `STAY` overlap records (`person_1`, `person_2`, `rental_contract`, `duration`).
-  - `extensions`: `EXTENSION_REQUEST`; checks calendar conflicts; atomically mutates `planned_end` and `CALENDAR_ENTRY.end_date`.
-  - `landlord-intake`: Landlord dashboard queue of incoming rental applications and lease extension requests on their properties.
-- **ERD Entities Owned**:
-  - `CALENDAR_ENTRY`, `RENTAL_APPLICATION`, `RENTAL_CONTRACT`, `STAY`, `EXTENSION_REQUEST`.
+  - `availability`: Queries `contracts` (`planned_start`, `planned_end`, `status`) joined to `rental_applications` -> `listings` to detect conflicts across whole-apartment vs. private-room leases (`calendar_entries` was removed from scope).
+  - `applications`: `rental_applications` (`requested_start`, `requested_end`, `status`, nullable `assignment_id`).
+  - `contracts`: `contracts` (`planned_start`, `planned_end`, `actual_move_in`, `actual_move_out`, `agreed_rent`, `deposit_amount`, `contract_terms` JSONB + GIN index, `status: active | cancelled | completed | deleted`) and `contract_events`. Uses `ON DELETE RESTRICT` on `rental_application_id`.
+  - `stays`: Computes/queries co-living overlap directly from overlapping `contracts` on the same `apartment_id` (`stays` table was removed from scope).
+  - `extensions`: `extension_requests` (`requested_end`, `status`); checks `contracts` for conflicts before updating `contracts.planned_end`. *(Planned: `assignment_id` FK to `staff_assignments`.)*
+  - `landlord-intake`: Landlord dashboard queue of incoming applications and extension requests on their properties.
+- **PostgreSQL Tables Owned (4)**:
+  - `rental_applications`, `contracts`, `contract_events`, `extension_requests`.
 - **Allowed Dependencies**: `Properties`, `Identity`, `Operations`.
 - **Why it depends on Properties**:
-  - **Inventory Validation**: Ensures the target `listing_id`, `apartment_id`, or `room_id` exists, is published, and matches requested dates and capacity.
-  - **Landlord Intake Ownership**: Validates that the requesting landlord owns the apartment before displaying applicant queues.
+  - Validates that the target `listing_id` exists, is published, and resolves its `apartment_id` / `room_number` for overlap checks.
+  - Validates landlord apartment ownership for `landlord-intake`.
 - **Why it depends on Identity**:
-  - Verifies applicant user status, national ID registration, and tenant/landlord roles.
+  - Verifies applicant user status (`active` with `national_id`) and landlord identity.
 - **Why it depends on Operations**:
-  - Creates staff mediation assignments (`task_type: 'application' | 'extension'`) for negotiating terms and reviewing extensions.
+  - Creates staff mediation assignments for `rental_applications` (and planned for `extension_requests`).
 - **Why it does NOT depend on Viewings (Acyclic Guarantee)**:
-  - When an application is created with `wants_viewing = true`, Rentals sets `status = pending_viewing` and emits `rental_application.created`. Rentals never imports Viewings.
+  - Rentals never imports Viewings; Viewings references `rental_applications(id)`.
 - **What it provides to other modules via `RentalsFacade`**:
-  - `checkAvailability(listingId: string, range: DateRange)`: Consumed by Discovery search to filter available listings.
-  - `advanceApplicationFromViewing(applicationId: string, outcome: ViewingOutcome)`: Consumed by Viewings to advance application status out of `pending_viewing`.
-  - `isEligibleForPropertyReview(userId: string, apartmentId: string)`: Consumed by Reviews to verify the user completed a contract for that apartment.
-  - `getOverlappingStays(userId: string)`: Consumed by Reviews to provide verified `STAY` pairs for person-to-person reviews.
-  - `getActiveContract(userId: string, apartmentId: string)`: Consumed by Maintenance to verify current occupancy.
+  - `checkAvailability(listingId, range)`: Consumed by Discovery search to filter available listings against active/confirmed `contracts`.
+  - `advanceApplicationFromViewing(applicationId, outcome)`: Consumed by Viewings after appointment completion.
+  - `isEligibleForPropertyReview(userId, apartmentId)` / `getContractReviewContext(contractId)`: Verifies lease eligibility and resolves `reviewer_id` & `apartment_id`.
+  - `hasOverlappingContract(reviewerUserId, reviewedUserId, apartmentId)`: Verifies co-living overlap directly from `contracts` for person reviews.
 
 ---
 
 ### 6. Viewings
 - **Sub-modules**:
-  - `requests`: `VIEWING_REQUEST` (`status`, `requested_at`, `requested_time`, `<ACCOMPANIED WITH>` `RENTAL_APPLICATION`).
-  - `scheduling`: `VIEWING_APPOINTMENT` (`scheduled_start`, `scheduled_end`, `outcome: completed | no_show | cancelled`).
-- **ERD Entities Owned**:
-  - `VIEWING_REQUEST`, `VIEWING_APPOINTMENT`.
+  - `requests`: `viewing_requests` (`status`, `requested_time`, 1:1 with `rental_application_id`, nullable `assignment_id` FK).
+  - `scheduling`: `viewing_appointments` (PK = `request_id`, `scheduled_start`, `scheduled_end`, `outcome: completed | no_show | cancelled`).
+- **PostgreSQL Tables Owned (2)**:
+  - `viewing_requests`, `viewing_appointments`.
 - **Allowed Dependencies**: `Rentals`, `Properties`, `Operations`, `Identity`.
 - **Why it depends on Rentals**:
-  - Links viewing requests to the accompanied `RENTAL_APPLICATION`.
-  - Advances the rental application state out of `pending_viewing` upon appointment completion via `RentalsFacade.advanceApplicationFromViewing(...)`.
+  - Links viewing requests to the accompanied `rental_applications` row and notifies Rentals on completion.
 - **Why it depends on Properties**:
-  - Obtains property unit address, access instructions, and landlord details via `PropertiesFacade.getListingViewingDetails(...)`.
+  - Obtains property address and landlord details via `PropertiesFacade.getListingViewingDetails(...)`.
 - **Why it depends on Operations**:
-  - Queries staff schedules via `OperationsFacade.getStaffAvailability(...)` and assigns the on-site visit (`task_type: 'viewing'`).
+  - Queries staff schedules and attaches `assignment_id` to `viewing_requests`.
 - **Why it depends on Identity**:
-  - Obtains contact phone numbers and names for customer and assigned staff coordination.
+  - Obtains contact info for applicant and assigned staff.
 - **What it provides to other modules via `ViewingsFacade`**:
   - Exposes viewing history and appointment details for customer activity feeds and staff dashboards.
 
@@ -185,20 +183,11 @@ graph TD
 
 ### 7. Discovery
 - **Sub-modules**:
-  - `search`: Search published `LISTING`s filtered by campus proximity (`NEAR`), live date availability, budget, rental mode, amenities, and house rules.
-  - `matching`: Student housemate search & compatibility score based on university, study year, and structured living preferences.
-  - `posts`: Housing-wanted `POST` board created and managed by customers (`post_id`, `description`, `created_at`).
-  - `proposals`: Landlord `PROPOSAL` (`proposal_id`, `proposed_rent`, `message`, `status`) submitted to a `POST`, mediated by staff.
-- **ERD Entities Owned**:
-  - `POST`, `PROPOSAL`.
+  - `search`: Search published `listings` filtered by date availability (`RentalsFacade`), budget, rental mode, and amenities. *(Campus proximity `NEAR` planned in ERD.)*
+  - `matching`: User compatibility matching based on `profiles.preferences` JSONB (`students` was dropped in `0010`).
+  - `posts` & `proposals`: Housing-wanted `HOUSE_WANTING_POST` and landlord `PROPOSAL` (planned in ERD; no DB tables yet).
+- **PostgreSQL Tables Owned**: *None yet* *(planned in ERD: `HOUSE_WANTING_POST`, `PROPOSAL`)*.
 - **Allowed Dependencies**: `Properties`, `Rentals`, `Identity`.
-- **Why it depends on Properties**:
-  - Queries published inventory, room details, amenities, and campus proximity distances (`NEAR`).
-- **Why it depends on Rentals**:
-  - Queries `RentalsFacade.checkAvailability(...)` to exclude units with booked calendar intervals.
-- **Why it depends on Identity**:
-  - Queries student academic attributes (`university_id`, `study_year`) and JSONB living `preferences` for housemate compatibility scoring.
-  - Validates author IDs for posts and proposals.
 - **What it provides to other modules**:
   - Public search and matching queries. No other business module depends on Discovery.
 
@@ -206,50 +195,28 @@ graph TD
 
 ### 8. Reviews
 - **Sub-modules**:
-  - `property-reviews`: Submit & view `PROPERTY_REVIEW` for an `APARTMENT`. Computes aggregate property ratings.
-  - `people-reviews`: Submit & view `PERSON_REVIEW` for a co-living housemate (`USER`).
-- **ERD Entities Owned**:
-  - `REVIEW` base, `PROPERTY_REVIEW`, `PERSON_REVIEW`.
+  - `property-reviews`: Standalone `property_reviews` (`review_id` PK, `contract_id` UNIQUE FK -> `contracts(id) ON DELETE RESTRICT`, `rating`, `comment`, `condition_rating`, `accuracy_rating`, `cleanliness_rating`, `noise_rating`).
+  - `people-reviews`: Standalone `person_reviews` (`review_id` PK, `reviewed_user_id` FK -> `users(user_id)`, `contract_id` FK -> `contracts(id) ON DELETE RESTRICT`, `rating`, `comment`, `communication_rating`, `respect_rating`, `cleanliness_rating`, `rules_adherence_rating`).
+- **PostgreSQL Tables Owned (2)**:
+  - `property_reviews`, `person_reviews` *(the `reviews` superclass and `reviewer_id` were dropped in migration `0009`)*.
 - **Allowed Dependencies**: `Rentals`, `Properties`, `Identity`.
-- **Why it depends on Rentals**:
-  - **Property Review Gate**: Calls `RentalsFacade.isEligibleForPropertyReview(userId, apartmentId)` to ensure the reviewer lived in the apartment under a confirmed/completed contract.
-  - **Person Review Gate**: Calls `RentalsFacade.getOverlappingStays(userId)` to ensure reviewer and target shared an overlapping `STAY` duration.
-- **Why it depends on Properties**:
-  - Calls `PropertiesFacade.updateApartmentRating(apartmentId, newAggregateRating)` after a review is published.
-- **Why it depends on Identity**:
-  - Prevents self-reviews (`reviewer_id != target_id`) and masks reviewer info if an account is deleted.
-- **What it provides to other modules via `ReviewsFacade`**:
-  - Aggregated ratings and review counts for property cards, listing pages, and user profiles.
+- **How Reviewer, Property, and Eligibility Are Derived (Complex Joins)**:
+  - **Reviewer identity**: `contract_id -> contracts.rental_application_id -> rental_applications.user_id`.
+  - **Reviewed property**: `contract_id -> contracts.rental_application_id -> rental_applications.listing_id -> listings.apartment_id`.
+  - **Person review overlap**: `Rentals` verifies that the reviewer (`rental_applications.user_id`) and `reviewed_user_id` hold **overlapping `contracts` for the same `apartment_id`** (replacing `STAY`), while application logic prevents self-review (`reviewer_id != reviewed_user_id`).
+- **Why it depends on Properties & Identity**:
+  - Updates cached `apartments.rating` via `PropertiesFacade` and `profiles.rating_value` / target user checks via `IdentityFacade`.
 
 ---
 
-### 9. Communication
-- **Sub-modules**:
-  - `conversations`: Context-bound `CONVERSATION` threads (`conversation_id` PK, `channel_type: customer_staff | landlord_staff`, `context_type: listing | viewing | application | contract | proposal | maintenance`, `status`, `created_at`).
-  - `messages`: `MESSAGES` (`message_seq`, `body`, `sent_at`, sender: `USER` or `STAFF`).
-- **ERD Entities Owned**:
-  - `CONVERSATION`, `MESSAGES`.
-- **Hard Business Rule**:
-  - **Customer and landlord NEVER share a thread**. All communications are mediated through Staff channels (`customer_staff` or `landlord_staff`).
+### 9. Communication (Empty Scaffold / Deferred)
+- **Sub-modules**: `conversations/`, `messages/` (empty controller/service/repository scaffolds).
+- **PostgreSQL Tables Owned**: *None* (removed from current ERD; kept as an empty scaffold for potential future addition).
 - **Allowed Dependencies**: `Identity`, `Operations`.
-- **Why it depends on Identity**:
-  - Verifies sender identity and enforces role boundaries (`USER` vs `STAFF`).
-- **Why it depends on Operations**:
-  - Resolves assigned staff members for active mediation tasks to route conversation notifications.
-- **Decoupled Context Pattern**:
-  - The conversation context is stored as a polymorphic pair (`context_type`, `context_id`). Communication does not require compile-time imports of all domain modules.
 
 ---
 
-### 10. Maintenance (Deferred to Final Stage)
-- **Sub-modules**:
-  - `requests`: `MAINTENANCE_REQUEST` filed by tenant (`request_id` PK, `description`, `status: submitted | forwarded | completed`, `created_at`, `resolved_at`).
-- **ERD Entities Owned**:
-  - `MAINTENANCE_REQUEST`.
+### 10. Maintenance (Empty Scaffold / Deferred)
+- **Sub-modules**: `requests/` (empty controller/service/repository scaffold).
+- **PostgreSQL Tables Owned**: *None* (removed from current ERD; kept as an empty scaffold for potential future addition).
 - **Allowed Dependencies**: `Rentals`, `Operations`, `Identity`.
-- **Why it depends on Rentals**:
-  - Verifies through `RentalsFacade.getActiveContract(userId, apartmentId)` that the user has an active lease for that unit.
-- **Why it depends on Operations**:
-  - Dispatches maintenance inspection/repair tasks via `OperationsFacade.createAssignment({ task_type: 'maintenance', reference_id: requestId })`.
-- **Why it depends on Identity**:
-  - Identifies the tenant and responsible staff member.
