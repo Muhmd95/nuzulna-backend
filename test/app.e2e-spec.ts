@@ -52,6 +52,32 @@ describe('AppController (e2e)', () => {
       .expect(404);
   });
 
+  it('validates POST /api/v1/auth/register via ZodValidationPipe and GlobalExceptionFilter', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/register')
+      .send({
+        user_name: 'ab',
+        email: 'not-an-email',
+        password: '123',
+      })
+      .expect(400);
+
+    expect(res.headers['x-request-id']).toBeDefined();
+    expect(res.body).toMatchObject({
+      statusCode: 400,
+      errorCode: 'VALIDATION_ERROR',
+      message: 'Validation failed',
+      path: '/api/v1/auth/register',
+    });
+    expect(res.body.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ field: 'user_name' }),
+        expect.objectContaining({ field: 'email' }),
+        expect.objectContaining({ field: 'password' }),
+      ]),
+    );
+  });
+
   afterEach(async () => {
     await app.close();
   });
