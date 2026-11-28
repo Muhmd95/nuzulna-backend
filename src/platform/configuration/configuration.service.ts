@@ -59,6 +59,18 @@ export class ConfigurationService {
     return this.get('VERIFICATION_OTP_TTL_MINUTES');
   }
 
+  get jwtSecret(): EnvConfig['JWT_SECRET'] {
+    return this.get('JWT_SECRET');
+  }
+
+  get jwtAccessTtlMinutes(): EnvConfig['JWT_ACCESS_TTL_MINUTES'] {
+    return this.get('JWT_ACCESS_TTL_MINUTES');
+  }
+
+  get sessionTtlDays(): EnvConfig['SESSION_TTL_DAYS'] {
+    return this.get('SESSION_TTL_DAYS');
+  }
+
   get isProduction(): boolean {
     return this.nodeEnv === 'production';
   }

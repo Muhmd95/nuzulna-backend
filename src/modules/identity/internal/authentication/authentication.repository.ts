@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type {
   account_status,
@@ -5,12 +6,18 @@ import type {
 } from '../../../../generated/prisma/enums.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import { verifyOtp } from './domain/auth-crypto.js';
+import {
+  AccountStatus,
+  UserRoleType,
+  VerificationPurpose,
+} from './domain/identity.enums.js';
 
 export interface CreateRegisteredUserInput {
   readonly userName: string;
   readonly email: string;
   readonly passwordHash: string;
-  readonly verificationTokenId: string;
+  readonly verificationTokenId?: string | undefined;
   readonly verificationCodeHash: string;
   readonly verificationExpiresAt: Date;
 }
@@ -24,6 +31,46 @@ export interface CreatedRegisteredUserRecord {
   readonly created_at: Date;
 }
 
+export interface VerifyUserEmailInput {
+  readonly email: string;
+  readonly otp: string;
+}
+
+export interface VerifiedUserRecord {
+  readonly user_id: bigint;
+  readonly user_name: string;
+  readonly email: string;
+  readonly role_type: user_role_type;
+  readonly account_status: account_status;
+  readonly verified_at: Date;
+}
+
+export interface CreateUserSessionInput {
+  readonly sessionId: string;
+  readonly userId: bigint;
+  readonly refreshTokenHash: string;
+  readonly expiresAt: Date;
+  readonly userAgent?: string | undefined;
+  readonly ipAddress?: string | undefined;
+}
+
+export interface CreatedUserSessionRecord {
+  readonly session_id: string;
+  readonly user_id: bigint;
+  readonly expires_at: Date;
+  readonly created_at: Date;
+}
+
+export interface VerifyUserPasswordByUserIdInput {
+  readonly userId: bigint;
+  readonly password: string;
+}
+
+export interface VerifyUserPasswordByEmailInput {
+  readonly email: string;
+  readonly password: string;
+}
+
 @Injectable()
 export class AuthenticationRepository {
   constructor(
@@ -35,12 +82,13 @@ export class AuthenticationRepository {
     input: CreateRegisteredUserInput,
   ): Promise<CreatedRegisteredUserRecord> {
     try {
+      const tokenId = input.verificationTokenId ?? randomUUID();
       return await this.prisma.users.create({
         data: {
           user_name: input.userName,
           email: input.email,
-          role_type: 'standard',
-          account_status: 'pending_verification',
+          role_type: UserRoleType.STANDARD,
+          account_status: AccountStatus.PENDING_VERIFICATION,
           user_credentials: {
             create: {
               password_hash: input.passwordHash,
@@ -48,9 +96,9 @@ export class AuthenticationRepository {
           },
           verification_tokens: {
             create: {
-              token_id: input.verificationTokenId,
+              token_id: tokenId,
               target_email: input.email,
-              purpose: 'account_email',
+              purpose: VerificationPurpose.ACCOUNT_EMAIL,
               code_hash: input.verificationCodeHash,
               expires_at: input.verificationExpiresAt,
             },
@@ -67,6 +115,132 @@ export class AuthenticationRepository {
       });
     } catch (error: unknown) {
       mapCreateUserPersistenceError(error);
+    }
+  }
+
+  async verifyUserEmail(
+    input: VerifyUserEmailInput,
+  ): Promise<VerifiedUserRecord> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const now = new Date();
+        const tokenRecord = await tx.verification_tokens.findFirst({
+          where: {
+            target_email: input.email,
+            purpose: VerificationPurpose.ACCOUNT_EMAIL,
+            expires_at: { gt: now },
+            consumed_at: null,
+          },
+          orderBy: { created_at: 'desc' },
+          select: {
+            token_id: true,
+            user_id: true,
+            code_hash: true,
+          },
+        });
+
+        if (!tokenRecord || !verifyOtp(input.otp, tokenRecord.code_hash)) {
+          throw DomainError.unauthorized(
+            'INVALID_OR_EXPIRED_OTP',
+            'The provided OTP is invalid or has expired.',
+          );
+        }
+
+        const consumedResult = await tx.verification_tokens.updateMany({
+          where: {
+            token_id: tokenRecord.token_id,
+            consumed_at: null,
+          },
+          data: { consumed_at: now },
+        });
+        if (consumedResult.count !== 1) {
+          throw DomainError.unauthorized(
+            'INVALID_OR_EXPIRED_OTP',
+            'The provided OTP is invalid or has expired.',
+          );
+        }
+
+        const existingUser = await tx.users.findUnique({
+          where: { user_id: tokenRecord.user_id },
+          select: { account_status: true },
+        });
+        if (!existingUser) {
+          throw DomainError.notFound(
+            'USER_NOT_FOUND',
+            'User account not found.',
+          );
+        }
+        if (
+          existingUser.account_status !== AccountStatus.PENDING_VERIFICATION
+        ) {
+          throw DomainError.conflict(
+            'ACCOUNT_ALREADY_VERIFIED',
+            'This account has already been verified.',
+          );
+        }
+
+        const updatedUser = await tx.users.update({
+          where: { user_id: tokenRecord.user_id },
+          data: {
+            account_status: AccountStatus.INCOMPLETE_PROFILE,
+            email_verified_at: now,
+          },
+          select: {
+            user_id: true,
+            user_name: true,
+            email: true,
+            role_type: true,
+            account_status: true,
+          },
+        });
+
+        return {
+          ...updatedUser,
+          verified_at: now,
+        };
+      });
+    } catch (error: unknown) {
+      if (error instanceof DomainError) {
+        throw error;
+      }
+      mapVerifyEmailPersistenceError(error);
+    }
+  }
+
+  async createUserSession(
+    input: CreateUserSessionInput,
+  ): Promise<CreatedUserSessionRecord> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const session = await tx.user_sessions.create({
+          data: {
+            session_id: input.sessionId,
+            user_id: input.userId,
+            refresh_token_hash: input.refreshTokenHash,
+            expires_at: input.expiresAt,
+            user_agent: input.userAgent ?? null,
+            ip_address: input.ipAddress ?? null,
+          },
+          select: {
+            session_id: true,
+            user_id: true,
+            expires_at: true,
+            created_at: true,
+          },
+        });
+
+        await tx.user_credentials.updateMany({
+          where: { user_id: input.userId },
+          data: {
+            last_login_at: new Date(),
+            failed_attempts: 0,
+          },
+        });
+
+        return session;
+      });
+    } catch (error: unknown) {
+      mapSessionPersistenceError(error);
     }
   }
 }
@@ -91,30 +265,40 @@ interface PersistenceErrorShape {
   };
 }
 
-function mapCreateUserPersistenceError(error: unknown): never {
+function extractPersistenceContext(error: unknown): {
+  prismaCode: string | undefined;
+  pgCode: string | undefined;
+  contextText: string;
+} | null {
   if (typeof error !== 'object' || error === null) {
-    throw error;
+    return null;
   }
 
   const err = error as PersistenceErrorShape;
   const driverCause = err.meta?.driverAdapterError?.cause;
   const pgCode =
     driverCause?.originalCode ?? driverCause?.code ?? err.meta?.code;
+  const contextText = [
+    stringifyUnknown(err.meta?.target),
+    driverCause?.constraint ?? '',
+    driverCause?.detail ?? '',
+    driverCause?.originalMessage ?? '',
+    err.message ?? '',
+  ]
+    .join(' ')
+    .toLowerCase();
 
-  if (err.code === 'P2002' || pgCode === '23505') {
-    const contextText = [
-      stringifyUnknown(err.meta?.target),
-      driverCause?.constraint ?? '',
-      driverCause?.detail ?? '',
-      driverCause?.originalMessage ?? '',
-      err.message ?? '',
-    ]
-      .join(' ')
-      .toLowerCase();
+  return { prismaCode: err.code, pgCode, contextText };
+}
 
+function mapCreateUserPersistenceError(error: unknown): never {
+  const ctx = extractPersistenceContext(error);
+  if (!ctx) throw error;
+
+  if (ctx.prismaCode === 'P2002' || ctx.pgCode === '23505') {
     if (
-      contextText.includes('uq_users_email') ||
-      contextText.includes('email')
+      ctx.contextText.includes('uq_users_email') ||
+      ctx.contextText.includes('email')
     ) {
       throw DomainError.conflict(
         'EMAIL_ALREADY_EXISTS',
@@ -124,8 +308,8 @@ function mapCreateUserPersistenceError(error: unknown): never {
     }
 
     if (
-      contextText.includes('uq_users_user_name') ||
-      contextText.includes('user_name')
+      ctx.contextText.includes('uq_users_user_name') ||
+      ctx.contextText.includes('user_name')
     ) {
       throw DomainError.conflict(
         'USERNAME_ALREADY_EXISTS',
@@ -140,10 +324,56 @@ function mapCreateUserPersistenceError(error: unknown): never {
     );
   }
 
-  if (pgCode === '23514') {
+  if (ctx.pgCode === '23514') {
     throw DomainError.validation(
       'USER_CONSTRAINT_VIOLATION',
       'User registration data violates database constraints.',
+    );
+  }
+
+  throw error;
+}
+
+function mapVerifyEmailPersistenceError(error: unknown): never {
+  const ctx = extractPersistenceContext(error);
+  if (!ctx) throw error;
+
+  if (ctx.prismaCode === 'P2025') {
+    throw DomainError.unauthorized(
+      'INVALID_OR_EXPIRED_OTP',
+      'The provided OTP is invalid or has expired.',
+    );
+  }
+
+  if (ctx.pgCode === '23514') {
+    throw DomainError.validation(
+      'VERIFICATION_CONSTRAINT_VIOLATION',
+      'Email verification violates database constraints.',
+    );
+  }
+
+  throw error;
+}
+
+function mapSessionPersistenceError(error: unknown): never {
+  const ctx = extractPersistenceContext(error);
+  if (!ctx) throw error;
+
+  if (ctx.prismaCode === 'P2002' || ctx.pgCode === '23505') {
+    throw DomainError.conflict(
+      'SESSION_CONFLICT',
+      'Session token already exists.',
+    );
+  }
+
+  if (ctx.prismaCode === 'P2003' || ctx.pgCode === '23503') {
+    throw DomainError.notFound('USER_NOT_FOUND', 'User account not found.');
+  }
+
+  if (ctx.pgCode === '23514') {
+    throw DomainError.validation(
+      'SESSION_CONSTRAINT_VIOLATION',
+      'Session data violates database constraints.',
     );
   }
 

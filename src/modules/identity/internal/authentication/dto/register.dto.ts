@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
+import { AccountStatus, UserRoleType } from '../domain/identity.enums.js';
 
 export const RegisterSchema = z.object({
   user_name: z
@@ -29,17 +30,9 @@ export const RegisterResponseSchema = z.object({
   user_id: z.string().describe('Newly created user ID'),
   user_name: z.string().describe('Registered username'),
   email: z.string().email().describe('Registered email address'),
-  role_type: z
-    .enum(['standard', 'student', 'landlord', 'staff', 'moderator', 'admin'])
-    .describe('Assigned user role'),
+  role_type: z.enum(UserRoleType).describe('Assigned user role'),
   account_status: z
-    .enum([
-      'pending_verification',
-      'incomplete_profile',
-      'active',
-      'suspended',
-      'deactivated',
-    ])
+    .enum(AccountStatus)
     .describe('Initial account status awaiting email verification'),
   created_at: z.string().datetime().describe('UTC creation timestamp'),
 });

@@ -15,6 +15,9 @@ describe('ConfigurationService', () => {
     DB_POOL_IDLE_TIMEOUT_MS: 10000,
     DB_POOL_CONNECTION_TIMEOUT_MS: 10000,
     VERIFICATION_OTP_TTL_MINUTES: 15,
+    JWT_SECRET: 'dev-only-insecure-jwt-secret-change-in-production',
+    JWT_ACCESS_TTL_MINUTES: 15,
+    SESSION_TTL_DAYS: 30,
   };
 
   const mockConfigService = {

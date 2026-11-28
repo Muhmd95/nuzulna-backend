@@ -1,5 +1,21 @@
-import { createHash, randomInt } from 'node:crypto';
+import {
+  createHash,
+  randomBytes,
+  randomInt,
+  timingSafeEqual,
+} from 'node:crypto';
 import * as argon2 from 'argon2';
+
+export const REFRESH_TOKEN_COOKIE_NAME = 'refresh_token';
+export const SESSION_ID_COOKIE_NAME = 'session_id';
+
+export interface RefreshTokenCookieOptions {
+  readonly httpOnly: true;
+  readonly secure: boolean;
+  readonly sameSite: 'lax';
+  readonly path: string;
+  readonly expires: Date;
+}
 
 /** Hashes a plaintext password using Argon2id (PHC string fits VARCHAR(128)). */
 export async function hashPassword(password: string): Promise<string> {
@@ -14,6 +30,35 @@ export async function verifyPassword(
   storedHash: string,
 ): Promise<boolean> {
   return argon2.verify(storedHash, password);
+}
+
+/** Verifies a plaintext OTP against a stored SHA-256 hex digest in constant time. */
+export function verifyOtp(otp: string, storedHash: string): boolean {
+  const actual = Buffer.from(hashSha256Hex(otp), 'utf8');
+  const expected = Buffer.from(storedHash, 'utf8');
+  if (actual.length !== expected.length) {
+    return false;
+  }
+  return timingSafeEqual(actual, expected);
+}
+
+/** Generates a 256-bit cryptographically random opaque refresh token. */
+export function generateRefreshToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+/** Builds standard HttpOnly cookie options for storing the refresh token. */
+export function buildRefreshTokenCookieOptions(
+  expiresAt: Date,
+  isProduction: boolean,
+): RefreshTokenCookieOptions {
+  return {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: 'lax',
+    path: '/api/v1/auth',
+    expires: expiresAt,
+  };
 }
 
 /** Generates a cryptographically random numeric OTP of the requested length. */

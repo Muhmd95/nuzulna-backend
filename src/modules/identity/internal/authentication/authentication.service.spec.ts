@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { JwtService } from '@nestjs/jwt';
 import type { Logger } from 'nestjs-pino';
 import type { ConfigurationService } from '../../../../platform/configuration/configuration.service.js';
 import { TracingService } from '../../../../platform/telemetry/tracing.service.js';
@@ -39,12 +40,17 @@ describe('AuthenticationService', () => {
       sendAccountVerificationOtp: sendOtpSpy,
     };
 
+    const jwtService = {
+      signAsync: vi.fn(),
+    } as unknown as JwtService;
+
     const service = new AuthenticationService(
       repository,
       config,
       tracing,
       logger,
       verificationEmail,
+      jwtService,
     );
 
     return {
