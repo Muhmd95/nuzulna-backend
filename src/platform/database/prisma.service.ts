@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { PrismaClient } from '../../generated/prisma/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { ConfigurationService } from '../configuration/configuration.service.js';
@@ -7,24 +7,23 @@ import pg from 'pg';
 const { Pool } = pg;
 
 @Injectable()
-export class PrismaService
-  extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
-{
+export class PrismaService extends PrismaClient implements OnModuleDestroy {
   private readonly pool: pg.Pool;
 
-  constructor(configurationService: ConfigurationService) {
+  constructor(
+    @Inject(ConfigurationService)
+    configurationService: ConfigurationService,
+  ) {
     const pool = new Pool({
       connectionString: configurationService.databaseUrl,
+      max: configurationService.dbPoolMax,
+      idleTimeoutMillis: configurationService.dbPoolIdleTimeoutMs,
+      connectionTimeoutMillis: configurationService.dbPoolConnectionTimeoutMs,
     });
     const adapter = new PrismaPg(pool);
 
     super({ adapter });
     this.pool = pool;
-  }
-
-  async onModuleInit(): Promise<void> {
-    await this.$connect();
   }
 
   async onModuleDestroy(): Promise<void> {

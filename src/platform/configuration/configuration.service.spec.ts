@@ -11,6 +11,13 @@ describe('ConfigurationService', () => {
     LOG_LEVEL: 'info',
     OTEL_SERVICE_NAME: 'nuzulna-backend',
     OTEL_EXPORTER_OTLP_ENDPOINT: undefined,
+    DB_POOL_MAX: 10,
+    DB_POOL_IDLE_TIMEOUT_MS: 10000,
+    DB_POOL_CONNECTION_TIMEOUT_MS: 10000,
+    VERIFICATION_OTP_TTL_MINUTES: 15,
+    JWT_SECRET: 'dev-only-insecure-jwt-secret-change-in-production',
+    JWT_ACCESS_TTL_MINUTES: 15,
+    SESSION_TTL_DAYS: 30,
   };
 
   const mockConfigService = {
@@ -24,9 +31,13 @@ describe('ConfigurationService', () => {
     expect(service.port).toBe(3000);
     expect(service.host).toBe('127.0.0.1');
     expect(service.databaseUrl).toBe(mockEnv.DATABASE_URL);
+    expect(service.dbPoolMax).toBe(10);
+    expect(service.dbPoolIdleTimeoutMs).toBe(10000);
+    expect(service.dbPoolConnectionTimeoutMs).toBe(10000);
     expect(service.logLevel).toBe('info');
     expect(service.otelServiceName).toBe('nuzulna-backend');
     expect(service.otelExporterOtlpEndpoint).toBeUndefined();
+    expect(service.verificationOtpTtlMinutes).toBe(15);
   });
 
   it('exposes environment status booleans', () => {

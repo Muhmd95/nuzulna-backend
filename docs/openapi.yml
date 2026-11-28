@@ -9,6 +9,78 @@ paths:
           description: ""
       tags:
         - App
+  /api/v1/auth/register:
+    post:
+      operationId: AuthenticationController_register
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterDto"
+      responses:
+        "201":
+          description: User registered; email verification pending
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegisterResponseDto"
+        "400":
+          description: Request validation failed
+        "409":
+          description: Email or username already exists
+      summary: Register a new standard user with email and password
+      tags:
+        - Identity - Authentication
+  /api/v1/auth/verify-email:
+    post:
+      operationId: AuthenticationController_verifyEmail
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEmailDto"
+      responses:
+        "200":
+          description: Email verified; user authenticated with HttpOnly session_id and
+            refresh_token cookies
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyEmailResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Invalid or expired OTP
+      summary: Verify a user email with the OTP sent to their email
+      tags:
+        - Identity - Authentication
+  /api/v1/auth/resend-otp:
+    post:
+      operationId: AuthenticationController_resendOtp
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResendOtpDto"
+      responses:
+        "204":
+          description: New verification OTP sent
+        "400":
+          description: Request validation failed
+        "404":
+          description: No account found with this email
+        "409":
+          description: Account is already verified or not awaiting verification
+      summary: Invalidate previous verification OTPs and send a new OTP to the user
+        email
+      tags:
+        - Identity - Authentication
 info:
   title: Nuzulna Backend API
   description: Modular Monolith API Specification
@@ -23,4 +95,155 @@ components:
       bearerFormat: JWT
       type: http
       description: Enter your JWT bearer token
-  schemas: {}
+  schemas:
+    RegisterDto:
+      type: object
+      properties:
+        user_name:
+          type: string
+          minLength: 3
+          maxLength: 50
+          pattern: ^\S+$
+          description: Unique case-insensitive username
+        email:
+          type: string
+          maxLength: 255
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+          description: User email address
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Account password
+      required:
+        - user_name
+        - email
+        - password
+    RegisterResponseDto:
+      type: object
+      properties:
+        user_id:
+          type: string
+          description: Newly created user ID
+        user_name:
+          type: string
+          description: Registered username
+        email:
+          type: string
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+          description: Registered email address
+        role_type:
+          type: string
+          enum:
+            - standard
+            - student
+            - landlord
+            - staff
+            - moderator
+            - admin
+          description: Assigned user role
+        account_status:
+          type: string
+          enum:
+            - pending_verification
+            - incomplete_profile
+            - active
+            - suspended
+            - deactivated
+          description: Initial account status awaiting email verification
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+      required:
+        - user_id
+        - user_name
+        - email
+        - role_type
+        - account_status
+        - created_at
+    VerifyEmailDto:
+      type: object
+      properties:
+        email:
+          type: string
+          maxLength: 255
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+          description: User email address
+        otp:
+          type: string
+          pattern: ^\d{6}$
+          description: 6-digit One-Time Password sent to the user's email
+      required:
+        - email
+        - otp
+    VerifyEmailResponseDto:
+      type: object
+      properties:
+        access_token:
+          type: string
+          description: JWT access token containing user_id and roles
+        user:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: Verified user ID
+            user_name:
+              type: string
+              description: Verified username
+            email:
+              type: string
+              format: email
+              pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+              description: Registered email address
+            role_type:
+              type: string
+              enum:
+                - standard
+                - student
+                - landlord
+                - staff
+                - moderator
+                - admin
+              description: Assigned user role
+            account_status:
+              type: string
+              enum:
+                - pending_verification
+                - incomplete_profile
+                - active
+                - suspended
+                - deactivated
+              description: Account status after email verification
+          required:
+            - user_id
+            - user_name
+            - email
+            - role_type
+            - account_status
+          description: Verified user details
+        verified_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC verification timestamp
+      required:
+        - access_token
+        - user
+        - verified_at
+    ResendOtpDto:
+      type: object
+      properties:
+        email:
+          type: string
+          maxLength: 255
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+          description: Registered email awaiting verification
+      required:
+        - email
