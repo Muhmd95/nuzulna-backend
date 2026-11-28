@@ -121,8 +121,7 @@ export class AuthenticationRepository {
         });
         const landlord = await tx.landlords.create({
           data: {
-            user_id: user.user_id,
-            landlord_id: input.landlordId,
+            landlord_id: user.user_id,
             owner_type: input.ownerType,
             business_name: input.businessName ?? null,
             business_phone: input.businessPhone,

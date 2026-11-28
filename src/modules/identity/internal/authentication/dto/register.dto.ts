@@ -86,7 +86,7 @@ export const RegisterLandlordSchema = RegisterSchema.extend({
 export class RegisterLandlordDto extends createZodDto(RegisterLandlordSchema) {}
 
 export const RegisterLandlordResponseSchema = RegisterResponseSchema.extend({
-  landlord_id: z.string().uuid().describe('Generated landlord public UUID'),
+  landlord_id: z.string().describe('Landlord ID (matches user_id)'),
   owner_type: z.enum(LandlordOwnerType).describe('Landlord ownership type'),
 });
 

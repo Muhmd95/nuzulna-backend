@@ -7,6 +7,11 @@ const EXPECTED_MIGRATIONS = [
   '20261123000004_rentals',
   '20261123000005_reviews',
   '20261123000006_viewings',
+  '20261126000007_identity_edits',
+  '20261126000008_verification_split',
+  '20261126000009_flat_reviews',
+  '20261127000010_normalize_schema',
+  '20261128000011_subtype_pk_user_id',
 ];
 
 const EXPECTED_TABLES = [

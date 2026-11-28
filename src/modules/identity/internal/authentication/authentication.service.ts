@@ -127,15 +127,12 @@ export class AuthenticationService {
           verificationCodeHash,
           verificationExpiresAt,
         } = await this.prepareRegistrationCredentials(dto.password);
-        const landlordId = randomUUID();
-
         const created = await this.repository.createRegisteredLandlord({
           userName: dto.user_name,
           email: dto.email,
           passwordHash,
           verificationCodeHash,
           verificationExpiresAt,
-          landlordId,
           ownerType: dto.owner_type,
           businessName: dto.business_name,
           businessPhone: dto.business_phone,
@@ -144,6 +141,7 @@ export class AuthenticationService {
         });
 
         const userId = created.user_id.toString();
+        const landlordId = created.landlord_id.toString();
 
         await this.verificationEmail.sendAccountVerificationOtp({
           userId,
@@ -156,7 +154,7 @@ export class AuthenticationService {
         this.logger.log(
           {
             userId,
-            landlordId: created.landlord_id,
+            landlordId,
             roleType: created.role_type,
             accountStatus: created.account_status,
           },
@@ -165,7 +163,7 @@ export class AuthenticationService {
 
         return RegisterLandlordResponseDto.create({
           user_id: userId,
-          landlord_id: created.landlord_id,
+          landlord_id: landlordId,
           user_name: created.user_name,
           email: created.email,
           role_type: created.role_type,

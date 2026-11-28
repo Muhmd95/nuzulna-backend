@@ -34,7 +34,6 @@ export interface CreatedRegisteredUserRecord {
 }
 
 export interface CreateRegisteredLandlordInput extends CreateRegisteredUserInput {
-  readonly landlordId: string;
   readonly ownerType: LandlordOwnerType;
   readonly businessName?: string | undefined;
   readonly businessPhone: string;
@@ -43,7 +42,7 @@ export interface CreateRegisteredLandlordInput extends CreateRegisteredUserInput
 }
 
 export interface CreatedRegisteredLandlordRecord extends CreatedRegisteredUserRecord {
-  readonly landlord_id: string;
+  readonly landlord_id: bigint;
   readonly owner_type: landlord_owner_type;
 }
 

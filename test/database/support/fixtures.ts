@@ -32,8 +32,8 @@ export async function createListingGraph(db: DbClient): Promise<ListingGraph> {
 
   const landlord = firstRow(
     await db.query<{ landlord_id: string }>(
-      `INSERT INTO landlords (user_id, landlord_id, owner_type, business_phone)
-       VALUES ($1, gen_random_uuid(), 'individual', '0790000000')
+      `INSERT INTO landlords (landlord_id, owner_type, business_phone)
+       VALUES ($1, 'individual', '0790000000')
        RETURNING landlord_id::text`,
       [landlordUser.user_id],
     ),

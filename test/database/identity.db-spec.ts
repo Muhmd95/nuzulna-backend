@@ -115,12 +115,12 @@ describe('identity tables', () => {
         ),
       );
 
-      // users.role_type is 'standard', so (user_id, 'landlord') does not exist.
+      // users.role_type is 'standard', so trg_landlords_disjoint rejects the insert.
       await expectSqlError(
         db,
-        '23503',
-        `INSERT INTO landlords (user_id, landlord_id, owner_type, business_phone)
-         VALUES ($1, gen_random_uuid(), 'individual', '0790000000')`,
+        'P0001',
+        `INSERT INTO landlords (landlord_id, owner_type, business_phone)
+         VALUES ($1, 'individual', '0790000000')`,
         [user.user_id],
       );
     });
