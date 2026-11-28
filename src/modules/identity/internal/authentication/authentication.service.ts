@@ -4,17 +4,37 @@ import { JwtService } from '@nestjs/jwt';
 import { Logger } from 'nestjs-pino';
 import { ConfigurationService } from '../../../../platform/configuration/configuration.service.js';
 import { TracingService } from '../../../../platform/telemetry/tracing.service.js';
+import { DomainError } from '../../../../shared/errors/index.js';
 import { AuthenticationRepository } from './authentication.repository.js';
+import type {
+  IssuedLoginSession,
+  IssueLoginSessionInput,
+  JwtAccessClaims,
+  LoginCredentialsRecord,
+  LoginResult,
+  RequestSessionContext,
+  VerifyEmailResult,
+} from './authentication.types.js';
 import {
   buildRefreshTokenCookieOptions,
   generateNumericOtp,
   generateRefreshToken,
   hashPassword,
   hashSha256Hex,
-  type RefreshTokenCookieOptions,
+  verifyPassword,
 } from './domain/auth-crypto.js';
-import { UserRoleType } from './domain/identity.enums.js';
-import { type RegisterDto, RegisterResponseDto } from './dto/register.dto.js';
+import { AccountStatus, UserRoleType } from './domain/identity.enums.js';
+import {
+  type ForgotPasswordDto,
+  type ResetPasswordDto,
+} from './dto/creds.dto.js';
+import { type LoginDto, LoginResponseDto } from './dto/login.dto.js';
+import {
+  type RegisterDto,
+  type RegisterLandlordDto,
+  RegisterLandlordResponseDto,
+  RegisterResponseDto,
+} from './dto/register.dto.js';
 import {
   type ResendOtpDto,
   type VerifyEmailDto,
@@ -24,32 +44,6 @@ import {
   VERIFICATION_EMAIL_PORT,
   type VerificationEmailPort,
 } from './ports/verification-email.port.js';
-
-export interface IssueLoginSessionInput {
-  readonly userId: bigint;
-  readonly roleType: UserRoleType;
-  readonly userAgent?: string | undefined;
-  readonly ipAddress?: string | undefined;
-}
-
-export interface IssuedLoginSession {
-  readonly accessToken: string;
-  readonly refreshToken: string;
-  readonly sessionId: string;
-  readonly sessionExpiresAt: Date;
-  readonly cookieOptions: RefreshTokenCookieOptions;
-}
-
-export interface JwtAccessClaims {
-  readonly sub: string;
-  readonly user_id: string;
-  readonly roles: readonly UserRoleType[];
-}
-
-export interface VerifyEmailResult {
-  readonly response: VerifyEmailResponseDto;
-  readonly session: IssuedLoginSession;
-}
 
 @Injectable()
 export class AuthenticationService {
@@ -75,12 +69,8 @@ export class AuthenticationService {
         'user.role': UserRoleType.STANDARD,
       });
 
-      const passwordHash = await hashPassword(dto.password);
-      const otp = generateNumericOtp(6);
-      const verificationCodeHash = hashSha256Hex(otp);
-      const verificationExpiresAt = new Date(
-        Date.now() + this.config.verificationOtpTtlMinutes * 60 * 1000,
-      );
+      const { passwordHash, otp, verificationCodeHash, verificationExpiresAt } =
+        await this.prepareRegistrationCredentials(dto.password);
 
       const created = await this.repository.createRegisteredUser({
         userName: dto.user_name,
@@ -118,6 +108,92 @@ export class AuthenticationService {
         created_at: created.created_at.toISOString(),
       } satisfies RegisterResponseDto);
     });
+  }
+
+  async registerLandlord(
+    dto: RegisterLandlordDto,
+  ): Promise<RegisterLandlordResponseDto> {
+    return this.tracing.withSpan(
+      'AuthenticationService.registerLandlord',
+      async () => {
+        this.tracing.setAttributes({
+          'auth.flow': 'landlord_register',
+          'user.role': UserRoleType.LANDLORD,
+        });
+
+        const {
+          passwordHash,
+          otp,
+          verificationCodeHash,
+          verificationExpiresAt,
+        } = await this.prepareRegistrationCredentials(dto.password);
+        const created = await this.repository.createRegisteredLandlord({
+          userName: dto.user_name,
+          email: dto.email,
+          passwordHash,
+          verificationCodeHash,
+          verificationExpiresAt,
+          ownerType: dto.owner_type,
+          businessName: dto.business_name,
+          businessPhone: dto.business_phone,
+          registrationNo: dto.registration_no,
+          about: dto.about,
+        });
+
+        const userId = created.user_id.toString();
+        const landlordId = created.landlord_id.toString();
+
+        await this.verificationEmail.sendAccountVerificationOtp({
+          userId,
+          email: created.email,
+          userName: created.user_name,
+          otp,
+          expiresAt: verificationExpiresAt,
+        });
+
+        this.logger.log(
+          {
+            userId,
+            landlordId,
+            roleType: created.role_type,
+            accountStatus: created.account_status,
+          },
+          'Landlord registered; email verification pending',
+        );
+
+        return RegisterLandlordResponseDto.create({
+          user_id: userId,
+          landlord_id: landlordId,
+          user_name: created.user_name,
+          email: created.email,
+          role_type: created.role_type,
+          owner_type: created.owner_type,
+          account_status: created.account_status,
+          created_at: created.created_at.toISOString(),
+        } satisfies RegisterLandlordResponseDto);
+      },
+    );
+  }
+
+  private async prepareRegistrationCredentials(password: string): Promise<{
+    readonly passwordHash: string;
+    readonly otp: string;
+    readonly verificationCodeHash: string;
+    readonly verificationExpiresAt: Date;
+  }> {
+    const passwordHash = await hashPassword(password);
+    const otp = generateNumericOtp(6);
+    const verificationCodeHash = hashSha256Hex(otp);
+    const verificationExpiresAt = new Date(
+      Date.now() + this.config.verificationOtpTtlMinutes * 60 * 1000,
+    );
+
+    return {
+      passwordHash,
+      otp,
+      verificationCodeHash,
+      verificationExpiresAt,
+    };
   }
 
   /** Creates a DB session with a hashed 32-byte refresh token and signs a JWT access token. */
@@ -160,7 +236,10 @@ export class AuthenticationService {
     };
   }
 
-  async verifyEmail(dto: VerifyEmailDto): Promise<VerifyEmailResult> {
+  async verifyEmail(
+    dto: VerifyEmailDto,
+    context?: RequestSessionContext,
+  ): Promise<VerifyEmailResult> {
     return this.tracing.withSpan(
       'AuthenticationService.verifyEmail',
       async () => {
@@ -176,6 +255,8 @@ export class AuthenticationService {
         const issuedSession = await this.issueLoginSession({
           userId: verified.user_id,
           roleType: verified.role_type,
+          userAgent: context?.userAgent,
+          ipAddress: context?.ipAddress,
         });
 
         this.logger.log(
@@ -236,6 +317,174 @@ export class AuthenticationService {
         });
 
         this.logger.log({ userId }, 'Verification OTP resent');
+      },
+    );
+  }
+
+  async login(
+    dto: LoginDto,
+    context?: RequestSessionContext,
+  ): Promise<LoginResult> {
+    return this.tracing.withSpan('AuthenticationService.login', async () => {
+      this.tracing.setAttributes({
+        'auth.flow': 'email_password_login',
+      });
+
+      const user = await this.verifyCredentials(dto.email, dto.password);
+
+      const issuedSession = await this.issueLoginSession({
+        userId: user.user_id,
+        roleType: user.role_type,
+        userAgent: context?.userAgent,
+        ipAddress: context?.ipAddress,
+      });
+
+      this.logger.log(
+        {
+          userId: user.user_id.toString(),
+          roleType: user.role_type,
+          accountStatus: user.account_status,
+        },
+        'User logged in',
+      );
+
+      return {
+        response: LoginResponseDto.create({
+          user: {
+            user_id: user.user_id.toString(),
+            user_name: user.user_name,
+            email: user.email,
+            role_type: user.role_type,
+            account_status: user.account_status,
+          },
+          access_token: issuedSession.accessToken,
+          logged_in_at: new Date().toISOString(),
+        } satisfies LoginResponseDto),
+        session: issuedSession,
+      };
+    });
+  }
+
+  private async verifyCredentials(
+    email: string,
+    password: string,
+  ): Promise<LoginCredentialsRecord> {
+    const user = await this.repository.findLoginCredentialsByEmail(email);
+    if (!user || !user.user_credentials) {
+      throw DomainError.unauthorized(
+        'INVALID_CREDENTIALS',
+        'Invalid email or password.',
+      );
+    }
+
+    const now = new Date();
+    if (
+      user.user_credentials.locked_until &&
+      user.user_credentials.locked_until > now
+    ) {
+      throw DomainError.forbidden(
+        'ACCOUNT_LOCKED',
+        'Account is temporarily locked due to too many failed login attempts.',
+      );
+    }
+
+    const isPasswordValid = await verifyPassword(
+      password,
+      user.user_credentials.password_hash,
+    );
+    if (!isPasswordValid) {
+      await this.repository.recordFailedLoginAttempt({
+        userId: user.user_id,
+        maxFailedAttempts: this.config.loginMaxFailedAttempts,
+        lockMinutes: this.config.loginLockMinutes,
+      });
+      throw DomainError.unauthorized(
+        'INVALID_CREDENTIALS',
+        'Invalid email or password.',
+      );
+    }
+
+    if (user.account_status === AccountStatus.PENDING_VERIFICATION) {
+      throw DomainError.forbidden(
+        'EMAIL_NOT_VERIFIED',
+        'Please verify your email before logging in.',
+      );
+    }
+
+    if (
+      user.account_status !== AccountStatus.INCOMPLETE_PROFILE &&
+      user.account_status !== AccountStatus.ACTIVE
+    ) {
+      throw DomainError.forbidden(
+        'ACCOUNT_UNAVAILABLE',
+        'This account is not allowed to sign in.',
+      );
+    }
+
+    return user;
+  }
+
+  async requestPasswordReset(dto: ForgotPasswordDto): Promise<void> {
+    return this.tracing.withSpan(
+      'AuthenticationService.requestPasswordReset',
+      async () => {
+        this.tracing.setAttributes({
+          'auth.flow': 'password_reset_request',
+        });
+
+        const rawToken = generateRefreshToken();
+        const tokenHash = hashSha256Hex(rawToken);
+        const expiresAt = new Date(
+          Date.now() + this.config.verificationOtpTtlMinutes * 60 * 1000,
+        );
+
+        const issued = await this.repository.issuePasswordResetToken({
+          email: dto.email,
+          tokenHash,
+          expiresAt,
+        });
+
+        if (!issued) {
+          return;
+        }
+
+        const userId = issued.user_id.toString();
+        const frontendBase = this.config.frontendUrl.replace(/\/+$/, '');
+        const resetUrl = `${frontendBase}/reset-password?token=${encodeURIComponent(rawToken)}`;
+
+        await this.verificationEmail.sendPasswordResetLink({
+          userId,
+          email: issued.email,
+          userName: issued.user_name,
+          resetUrl,
+          expiresAt,
+        });
+
+        this.logger.log({ userId }, 'Password reset link generated');
+      },
+    );
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    return this.tracing.withSpan(
+      'AuthenticationService.resetPassword',
+      async () => {
+        this.tracing.setAttributes({
+          'auth.flow': 'password_reset_confirm',
+        });
+
+        const tokenHash = hashSha256Hex(dto.token);
+        const newPasswordHash = await hashPassword(dto.new_password);
+
+        const result = await this.repository.resetPasswordWithToken({
+          tokenHash,
+          newPasswordHash,
+        });
+
+        this.logger.log(
+          { userId: result.user_id.toString() },
+          'User password reset; active sessions revoked',
+        );
       },
     );
   }

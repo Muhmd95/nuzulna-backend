@@ -5,16 +5,25 @@ import {
   HttpStatus,
   Inject,
   Post,
+  Req,
   Res,
 } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AuthenticationService } from './authentication.service.js';
+import type { IssuedLoginSession } from './authentication.types.js';
 import {
   REFRESH_TOKEN_COOKIE_NAME,
   SESSION_ID_COOKIE_NAME,
 } from './domain/auth-crypto.js';
-import { RegisterDto, RegisterResponseDto } from './dto/register.dto.js';
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/creds.dto.js';
+import { LoginDto, LoginResponseDto } from './dto/login.dto.js';
+import {
+  RegisterDto,
+  RegisterLandlordDto,
+  RegisterLandlordResponseDto,
+  RegisterResponseDto,
+} from './dto/register.dto.js';
 import {
   ResendOtpDto,
   VerifyEmailDto,
@@ -51,6 +60,31 @@ export class AuthenticationController {
     return this.service.register(dto);
   }
 
+  @Post('register/landlord')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary:
+      'Register a new landlord user with email, password, and landlord profile',
+  })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    type: RegisterLandlordResponseDto,
+    description: 'Landlord registered; email verification pending',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Email, username, or registration number already exists',
+  })
+  async registerLandlord(
+    @Body() dto: RegisterLandlordDto,
+  ): Promise<RegisterLandlordResponseDto> {
+    return this.service.registerLandlord(dto);
+  }
+
   @Post('verify-email')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -72,21 +106,52 @@ export class AuthenticationController {
   })
   async verifyEmail(
     @Body() dto: VerifyEmailDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<VerifyEmailResponseDto> {
-    const result = await this.service.verifyEmail(dto);
+    const result = await this.service.verifyEmail(dto, {
+      userAgent: req.get('user-agent'),
+      ipAddress: req.ip,
+    });
 
-    res.cookie(
-      SESSION_ID_COOKIE_NAME,
-      result.session.sessionId,
-      result.session.cookieOptions,
-    );
-    res.cookie(
-      REFRESH_TOKEN_COOKIE_NAME,
-      result.session.refreshToken,
-      result.session.cookieOptions,
-    );
+    this.attachSessionCookies(res, result.session);
+    return result.response;
+  }
 
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Authenticate a user with email and password',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: LoginResponseDto,
+    description:
+      'User authenticated with JWT access token and HttpOnly session_id and refresh_token cookies',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Invalid email or password',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Email not verified, account locked, or account unavailable',
+  })
+  async login(
+    @Body() dto: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<LoginResponseDto> {
+    const result = await this.service.login(dto, {
+      userAgent: req.get('user-agent'),
+      ipAddress: req.ip,
+    });
+
+    this.attachSessionCookies(res, result.session);
     return result.response;
   }
 
@@ -114,5 +179,63 @@ export class AuthenticationController {
   })
   async resendOtp(@Body() dto: ResendOtpDto): Promise<void> {
     await this.service.resendOtp(dto);
+  }
+
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Send a password reset link if an eligible account exists',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Password reset request processed',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  async forgotPassword(@Body() dto: ForgotPasswordDto): Promise<void> {
+    await this.service.requestPasswordReset(dto);
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Reset user password using the reset token from the email link',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Password reset and active sessions revoked',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Invalid or expired reset token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Password reset is not available for this account',
+  })
+  async resetPassword(@Body() dto: ResetPasswordDto): Promise<void> {
+    await this.service.resetPassword(dto);
+  }
+
+  private attachSessionCookies(
+    res: Response,
+    session: IssuedLoginSession,
+  ): void {
+    res.cookie(
+      SESSION_ID_COOKIE_NAME,
+      session.sessionId,
+      session.cookieOptions,
+    );
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      session.refreshToken,
+      session.cookieOptions,
+    );
   }
 }

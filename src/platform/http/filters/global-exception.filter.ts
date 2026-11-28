@@ -40,16 +40,19 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     private readonly config?: ConfigurationService,
   ) {}
 
-  catch(exception: unknown, host: ArgumentsHost): void { 
-    const ctx = host.switchToHttp(); // this tells typescript that the exception is a http request so it can grab the request and response 
+  catch(exception: unknown, host: ArgumentsHost): void {
+    const ctx = host.switchToHttp(); // this tells typescript that the exception is a http request so it can grab the request and response
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
     const path = request?.url ?? '';
     const traceId = this.resolveTraceId(request, response);
 
-    const { statusCode, errorCode, message, details } =
-      this.normalizeException(exception, path, traceId);
+    const { statusCode, errorCode, message, details } = this.normalizeException(
+      exception,
+      path,
+      traceId,
+    );
 
     const payload: ErrorResponseDto = {
       statusCode,
@@ -156,7 +159,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         ? null
         : {
             error:
-              exception instanceof Error ? exception.message : String(exception),
+              exception instanceof Error
+                ? exception.message
+                : String(exception),
             stack: exception instanceof Error ? exception.stack : undefined,
           },
     };

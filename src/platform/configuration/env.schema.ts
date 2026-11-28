@@ -50,6 +50,14 @@ export const envSchema = z
       .max(1440)
       .default(15),
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+    LOGIN_MAX_FAILED_ATTEMPTS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(20)
+      .default(5),
+    LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+    FRONTEND_URL: z.string().url().default('http://localhost:5173'),
   })
   .superRefine((data, ctx) => {
     if (

@@ -36,8 +36,10 @@ describe('AuthenticationService', () => {
     const logger = { log: logSpy } as unknown as Logger;
 
     const sendOtpSpy = vi.fn().mockResolvedValue(undefined);
+    const sendResetLinkSpy = vi.fn().mockResolvedValue(undefined);
     const verificationEmail: VerificationEmailPort = {
       sendAccountVerificationOtp: sendOtpSpy,
+      sendPasswordResetLink: sendResetLinkSpy,
     };
 
     const jwtService = {

@@ -62,7 +62,7 @@ model apartment_verifications {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model apartments {
   id                    BigInt                  @id @default(autoincrement())
-  landlord_id           String                  @db.Uuid
+  landlord_id           BigInt
   neighborhood          String                  @db.VarChar(100)
   city                  String                  @db.VarChar(100)
   street_address        String                  @db.VarChar(255)
@@ -93,9 +93,9 @@ model assignment_events {
   event_type        assignment_event_type
   from_status       assignment_work_status?
   to_status         assignment_work_status?
-  from_staff_id     String?                 @db.Uuid
-  to_staff_id       String?                 @db.Uuid
-  actor_mod_id      String?                 @db.Uuid
+  from_staff_id     BigInt?
+  to_staff_id       BigInt?
+  actor_mod_id      BigInt?
   occurred_at       DateTime                @default(now()) @db.Timestamptz(6)
   note              String?
   moderators        moderators?             @relation(fields: [actor_mod_id], references: [moderator_id], onUpdate: NoAction, map: "fk_assignment_events_actor")
@@ -158,8 +158,7 @@ model extension_requests {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model landlords {
-  user_id         BigInt              @id
-  landlord_id     String              @unique(map: "uq_landlords_landlord_id") @db.Uuid
+  landlord_id     BigInt              @id
   owner_type      landlord_owner_type
   business_name   String?             @db.VarChar(150)
   business_phone  String              @db.VarChar(20)
@@ -168,7 +167,7 @@ model landlords {
   updated_at      DateTime            @default(now()) @db.Timestamp(6)
   created_at      DateTime            @default(now()) @db.Timestamp(6)
   apartments      apartments[]
-  users           users               @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_landlords_user")
+  users           users               @relation(fields: [landlord_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_landlords_user")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -196,8 +195,7 @@ model listings {
 }
 
 model moderators {
-  user_id               BigInt                @id
-  moderator_id          String                @unique(map: "uq_moderators_moderator_id") @db.Uuid
+  moderator_id          BigInt                @id
   scope                 moderation_scope_type @default(all)
   can_assign_staff      Boolean               @default(true)
   can_verify_students   Boolean               @default(true)
@@ -207,7 +205,7 @@ model moderators {
   can_manage_users      Boolean               @default(true)
   updated_at            DateTime              @default(now()) @db.Timestamp(6)
   assignment_events     assignment_events[]
-  users                 users                 @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_moderators_user")
+  users                 users                 @relation(fields: [moderator_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_moderators_user")
   staff_assignments     staff_assignments[]
 }
 
@@ -326,23 +324,22 @@ model rooms {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model staff {
-  user_id           BigInt              @id
-  staff_id          String              @unique(map: "uq_staff_staff_id") @db.Uuid
+  staff_id          BigInt              @id
   job_title         String              @db.VarChar(100)
   salary            Int
   hire_date         DateTime            @db.Date
   working_hours     Int
   status            staff_status        @default(active)
   updated_at        DateTime            @default(now()) @db.Timestamp(6)
-  users             users               @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_staff_user")
+  users             users               @relation(fields: [staff_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_staff_user")
   staff_assignments staff_assignments[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model staff_assignments {
   assignment_id         BigInt                 @id @default(autoincrement())
-  staff_id              String                 @db.Uuid
-  assigned_by_mod_id    String?                @db.Uuid
+  staff_id              BigInt
+  assigned_by_mod_id    BigInt?
   concern_code          concern_type
   work_status           assignment_work_status @default(assigned)
   priority              assignment_priority    @default(normal)

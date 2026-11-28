@@ -18,6 +18,9 @@ describe('ConfigurationService', () => {
     JWT_SECRET: 'dev-only-insecure-jwt-secret-change-in-production',
     JWT_ACCESS_TTL_MINUTES: 15,
     SESSION_TTL_DAYS: 30,
+    LOGIN_MAX_FAILED_ATTEMPTS: 5,
+    LOGIN_LOCK_MINUTES: 15,
+    FRONTEND_URL: 'http://localhost:5173',
   };
 
   const mockConfigService = {

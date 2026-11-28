@@ -1,15 +1,8 @@
 export type StaffTaskType =
-  | 'verification'
-  | 'viewing'
-  | 'application'
-  | 'extension'
-  | 'maintenance';
+  'verification' | 'viewing' | 'application' | 'extension' | 'maintenance';
 
 export type StaffWorkStatus =
-  | 'pending'
-  | 'in_progress'
-  | 'completed'
-  | 'cancelled';
+  'pending' | 'in_progress' | 'completed' | 'cancelled';
 
 export interface CreateStaffAssignmentInput {
   readonly taskType: StaffTaskType;

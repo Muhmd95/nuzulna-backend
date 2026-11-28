@@ -5,11 +5,7 @@ import { VerificationModule } from './internal/verification/verification.module.
 import { PropertiesFacade } from './properties.facade.js';
 
 @Module({
-  imports: [
-    InventoryModule,
-    ListingsModule,
-    VerificationModule,
-  ],
+  imports: [InventoryModule, ListingsModule, VerificationModule],
   providers: [PropertiesFacade],
   exports: [PropertiesFacade],
 })
