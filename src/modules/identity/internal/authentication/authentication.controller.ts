@@ -15,7 +15,11 @@ import {
   SESSION_ID_COOKIE_NAME,
 } from './domain/auth-crypto.js';
 import { RegisterDto, RegisterResponseDto } from './dto/register.dto.js';
-import { VerifyEmailDto, VerifyEmailResponseDto } from './dto/verify.dto.js';
+import {
+  ResendOtpDto,
+  VerifyEmailDto,
+  VerifyEmailResponseDto,
+} from './dto/verify.dto.js';
 
 @ApiTags('Identity - Authentication')
 @Controller('auth')
@@ -84,5 +88,31 @@ export class AuthenticationController {
     );
 
     return result.response;
+  }
+
+  @Post('resend-otp')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Invalidate previous verification OTPs and send a new OTP to the user email',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'New verification OTP sent',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'No account found with this email',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Account is already verified or not awaiting verification',
+  })
+  async resendOtp(@Body() dto: ResendOtpDto): Promise<void> {
+    await this.service.resendOtp(dto);
   }
 }

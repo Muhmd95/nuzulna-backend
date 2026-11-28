@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { PrismaService } from '../../../../platform/database/prisma.service.js';
-import { DomainError } from '../../../../shared/errors/index.js';
-import { AuthenticationRepository } from './authentication.repository.js';
+import type { PrismaService } from '../../../../../platform/database/prisma.service.js';
+import { DomainError } from '../../../../../shared/errors/index.js';
+import { AuthenticationRepository } from '../authentication.repository.js';
 
 describe('AuthenticationRepository', () => {
   const baseInput = {

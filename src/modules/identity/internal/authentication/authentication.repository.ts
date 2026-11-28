@@ -71,6 +71,19 @@ export interface VerifyUserPasswordByEmailInput {
   readonly password: string;
 }
 
+export interface ReissueVerificationOtpInput {
+  readonly email: string;
+  readonly verificationTokenId?: string | undefined;
+  readonly verificationCodeHash: string;
+  readonly verificationExpiresAt: Date;
+}
+
+export interface ReissuedVerificationOtpRecord {
+  readonly user_id: bigint;
+  readonly user_name: string;
+  readonly email: string;
+}
+
 @Injectable()
 export class AuthenticationRepository {
   constructor(
@@ -243,6 +256,72 @@ export class AuthenticationRepository {
       mapSessionPersistenceError(error);
     }
   }
+
+  async reissueVerificationOtp(
+    input: ReissueVerificationOtpInput,
+  ): Promise<ReissuedVerificationOtpRecord> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const now = new Date();
+        const user = await tx.users.findUnique({
+          where: { email: input.email },
+          select: {
+            user_id: true,
+            user_name: true,
+            email: true,
+            account_status: true,
+          },
+        });
+
+        if (!user) {
+          throw DomainError.notFound(
+            'USER_NOT_FOUND',
+            'No account found with this email.',
+          );
+        }
+
+        if (user.account_status !== AccountStatus.PENDING_VERIFICATION) {
+          throw DomainError.conflict(
+            'ACCOUNT_ALREADY_VERIFIED',
+            'This account is not awaiting email verification.',
+          );
+        }
+
+        await tx.verification_tokens.updateMany({
+          where: {
+            user_id: user.user_id,
+            purpose: VerificationPurpose.ACCOUNT_EMAIL,
+            consumed_at: null,
+          },
+          data: {
+            consumed_at: now,
+          },
+        });
+
+        await tx.verification_tokens.create({
+          data: {
+            token_id: input.verificationTokenId ?? randomUUID(),
+            user_id: user.user_id,
+            target_email: user.email,
+            purpose: VerificationPurpose.ACCOUNT_EMAIL,
+            code_hash: input.verificationCodeHash,
+            expires_at: input.verificationExpiresAt,
+          },
+        });
+
+        return {
+          user_id: user.user_id,
+          user_name: user.user_name,
+          email: user.email,
+        };
+      });
+    } catch (error: unknown) {
+      if (error instanceof DomainError) {
+        throw error;
+      }
+      mapResendOtpPersistenceError(error);
+    }
+  }
 }
 
 interface DriverAdapterCause {
@@ -374,6 +453,24 @@ function mapSessionPersistenceError(error: unknown): never {
     throw DomainError.validation(
       'SESSION_CONSTRAINT_VIOLATION',
       'Session data violates database constraints.',
+    );
+  }
+
+  throw error;
+}
+
+function mapResendOtpPersistenceError(error: unknown): never {
+  const ctx = extractPersistenceContext(error);
+  if (!ctx) throw error;
+
+  if (ctx.prismaCode === 'P2003' || ctx.pgCode === '23503') {
+    throw DomainError.notFound('USER_NOT_FOUND', 'User account not found.');
+  }
+
+  if (ctx.pgCode === '23514') {
+    throw DomainError.validation(
+      'VERIFICATION_CONSTRAINT_VIOLATION',
+      'Verification token violates database constraints.',
     );
   }
 

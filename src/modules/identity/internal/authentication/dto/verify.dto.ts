@@ -40,3 +40,15 @@ export const VerifyEmailResponseSchema = z.object({
 export class VerifyEmailResponseDto extends createZodDto(
   VerifyEmailResponseSchema,
 ) {}
+
+export const ResendOtpSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address.')
+    .max(255, 'Email must be at most 255 characters.')
+    .describe('Registered email awaiting verification'),
+});
+
+export class ResendOtpDto extends createZodDto(ResendOtpSchema) {}

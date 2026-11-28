@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { JwtService } from '@nestjs/jwt';
 import type { Logger } from 'nestjs-pino';
-import type { ConfigurationService } from '../../../../platform/configuration/configuration.service.js';
-import { TracingService } from '../../../../platform/telemetry/tracing.service.js';
-import { DomainError } from '../../../../shared/errors/index.js';
-import type { AuthenticationRepository } from './authentication.repository.js';
-import { AuthenticationService } from './authentication.service.js';
-import { hashSha256Hex, verifyPassword } from './domain/auth-crypto.js';
-import type { VerificationEmailPort } from './ports/verification-email.port.js';
+import type { ConfigurationService } from '../../../../../platform/configuration/configuration.service.js';
+import { TracingService } from '../../../../../platform/telemetry/tracing.service.js';
+import { DomainError } from '../../../../../shared/errors/index.js';
+import type { AuthenticationRepository } from '../authentication.repository.js';
+import { AuthenticationService } from '../authentication.service.js';
+import { hashSha256Hex, verifyPassword } from '../domain/auth-crypto.js';
+import type { VerificationEmailPort } from '../ports/verification-email.port.js';
 
 describe('AuthenticationService', () => {
   function createSut() {

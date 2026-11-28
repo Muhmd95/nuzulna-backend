@@ -16,6 +16,7 @@ import {
 import { UserRoleType } from './domain/identity.enums.js';
 import { type RegisterDto, RegisterResponseDto } from './dto/register.dto.js';
 import {
+  type ResendOtpDto,
   type VerifyEmailDto,
   VerifyEmailResponseDto,
 } from './dto/verify.dto.js';
@@ -200,6 +201,41 @@ export class AuthenticationService {
           } satisfies VerifyEmailResponseDto),
           session: issuedSession,
         };
+      },
+    );
+  }
+
+  async resendOtp(dto: ResendOtpDto): Promise<void> {
+    return this.tracing.withSpan(
+      'AuthenticationService.resendOtp',
+      async () => {
+        this.tracing.setAttributes({
+          'auth.flow': 'email_verification_resend',
+        });
+
+        const otp = generateNumericOtp(6);
+        const verificationCodeHash = hashSha256Hex(otp);
+        const verificationExpiresAt = new Date(
+          Date.now() + this.config.verificationOtpTtlMinutes * 60 * 1000,
+        );
+
+        const reissued = await this.repository.reissueVerificationOtp({
+          email: dto.email,
+          verificationCodeHash,
+          verificationExpiresAt,
+        });
+
+        const userId = reissued.user_id.toString();
+
+        await this.verificationEmail.sendAccountVerificationOtp({
+          userId,
+          email: reissued.email,
+          userName: reissued.user_name,
+          otp,
+          expiresAt: verificationExpiresAt,
+        });
+
+        this.logger.log({ userId }, 'Verification OTP resent');
       },
     );
   }
