@@ -1,88 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  account_status,
-  user_role_type,
-} from '../../../../generated/prisma/enums.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import type {
+  CreatedRegisteredUserRecord,
+  CreatedUserSessionRecord,
+  CreateRegisteredUserInput,
+  CreateUserSessionInput,
+  LoginCredentialsRecord,
+  RecordFailedLoginAttemptInput,
+  ReissuedVerificationOtpRecord,
+  ReissueVerificationOtpInput,
+  VerifiedUserRecord,
+  VerifyUserEmailInput,
+} from './authentication.types.js';
 import { verifyOtp } from './domain/auth-crypto.js';
 import {
   AccountStatus,
   UserRoleType,
   VerificationPurpose,
 } from './domain/identity.enums.js';
-
-export interface CreateRegisteredUserInput {
-  readonly userName: string;
-  readonly email: string;
-  readonly passwordHash: string;
-  readonly verificationTokenId?: string | undefined;
-  readonly verificationCodeHash: string;
-  readonly verificationExpiresAt: Date;
-}
-
-export interface CreatedRegisteredUserRecord {
-  readonly user_id: bigint;
-  readonly user_name: string;
-  readonly email: string;
-  readonly role_type: user_role_type;
-  readonly account_status: account_status;
-  readonly created_at: Date;
-}
-
-export interface VerifyUserEmailInput {
-  readonly email: string;
-  readonly otp: string;
-}
-
-export interface VerifiedUserRecord {
-  readonly user_id: bigint;
-  readonly user_name: string;
-  readonly email: string;
-  readonly role_type: user_role_type;
-  readonly account_status: account_status;
-  readonly verified_at: Date;
-}
-
-export interface CreateUserSessionInput {
-  readonly sessionId: string;
-  readonly userId: bigint;
-  readonly refreshTokenHash: string;
-  readonly expiresAt: Date;
-  readonly userAgent?: string | undefined;
-  readonly ipAddress?: string | undefined;
-}
-
-export interface CreatedUserSessionRecord {
-  readonly session_id: string;
-  readonly user_id: bigint;
-  readonly expires_at: Date;
-  readonly created_at: Date;
-}
-
-export interface VerifyUserPasswordByUserIdInput {
-  readonly userId: bigint;
-  readonly password: string;
-}
-
-export interface VerifyUserPasswordByEmailInput {
-  readonly email: string;
-  readonly password: string;
-}
-
-export interface ReissueVerificationOtpInput {
-  readonly email: string;
-  readonly verificationTokenId?: string | undefined;
-  readonly verificationCodeHash: string;
-  readonly verificationExpiresAt: Date;
-}
-
-export interface ReissuedVerificationOtpRecord {
-  readonly user_id: bigint;
-  readonly user_name: string;
-  readonly email: string;
-}
 
 @Injectable()
 export class AuthenticationRepository {
@@ -247,6 +184,7 @@ export class AuthenticationRepository {
           data: {
             last_login_at: new Date(),
             failed_attempts: 0,
+            locked_until: null,
           },
         });
 
@@ -321,6 +259,55 @@ export class AuthenticationRepository {
       }
       mapResendOtpPersistenceError(error);
     }
+  }
+
+  async findLoginCredentialsByEmail(
+    email: string,
+  ): Promise<LoginCredentialsRecord | null> {
+    return this.prisma.users.findUnique({
+      where: { email },
+      select: {
+        user_id: true,
+        user_name: true,
+        email: true,
+        role_type: true,
+        account_status: true,
+        user_credentials: {
+          select: {
+            password_hash: true,
+            failed_attempts: true,
+            locked_until: true,
+          },
+        },
+      },
+    });
+  }
+
+  async recordFailedLoginAttempt(
+    input: RecordFailedLoginAttemptInput,
+  ): Promise<void> {
+    await this.prisma.$executeRaw`
+      UPDATE user_credentials
+      SET
+        failed_attempts = CASE
+          WHEN locked_until IS NOT NULL AND locked_until <= now() THEN 1
+          ELSE failed_attempts + 1
+        END,
+        last_failed_at = now(),
+        locked_until = CASE
+          WHEN (
+            CASE
+              WHEN locked_until IS NOT NULL AND locked_until <= now() THEN 1
+              ELSE failed_attempts + 1
+            END
+          ) >= ${input.maxFailedAttempts}::int
+            THEN now() + make_interval(mins => ${input.lockMinutes}::int)
+          WHEN locked_until IS NOT NULL AND locked_until <= now()
+            THEN NULL
+          ELSE locked_until
+        END
+      WHERE user_id = ${input.userId}::bigint
+    `;
   }
 }
 

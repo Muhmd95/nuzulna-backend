@@ -14,6 +14,7 @@ src/modules/<module>/internal/<feature>/
 ├── <feature>.service.ts            # Business workflow, TracingService, Logger, DomainError
 ├── <feature>.repository.ts         # PrismaService queries + PG/Prisma error mapping
 ├── <feature>.module.ts             # NestJS wiring (controllers, providers, exports)
+├── <feature>.types.ts              # Optional: grouped repo/service TS interfaces
 ├── domain/                         # Optional: pure TS helpers (NO @nestjs/* imports)
 └── ports/                          # Optional: external side-effect ports/adapters
 ```

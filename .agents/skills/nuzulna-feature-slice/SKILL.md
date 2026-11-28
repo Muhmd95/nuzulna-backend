@@ -21,7 +21,7 @@ Work inside the existing internal slice folder `src/modules/<module>/internal/<f
 - `<feature>.controller.ts` — thin HTTP handlers + `@nestjs/swagger` decorators
 - `<feature>.module.ts` — module providers, port bindings, exports
 
-Add `domain/*.ts` only for pure, framework-agnostic functions (zero `@nestjs/*` imports). Add `ports/*.port.ts` only for external side effects (e.g., email, payment, storage). Do **not** add `use-cases/`, `mappers/`, `helpers/`, `factories/`, or `validators/`.
+Add `<feature>.types.ts` when a slice has multiple repository/service interfaces to keep `*.repository.ts` and `*.service.ts` clean. Add `domain/*.ts` only for pure, framework-agnostic functions (zero `@nestjs/*` imports). Add `ports/*.port.ts` only for external side effects (e.g., email, payment, storage). Do **not** add `use-cases/`, `mappers/`, `helpers/`, `factories/`, or `validators/`.
 
 ## Implementation Steps (In Order)
 

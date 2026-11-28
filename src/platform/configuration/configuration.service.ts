@@ -71,6 +71,14 @@ export class ConfigurationService {
     return this.get('SESSION_TTL_DAYS');
   }
 
+  get loginMaxFailedAttempts(): EnvConfig['LOGIN_MAX_FAILED_ATTEMPTS'] {
+    return this.get('LOGIN_MAX_FAILED_ATTEMPTS');
+  }
+
+  get loginLockMinutes(): EnvConfig['LOGIN_LOCK_MINUTES'] {
+    return this.get('LOGIN_LOCK_MINUTES');
+  }
+
   get isProduction(): boolean {
     return this.nodeEnv === 'production';
   }

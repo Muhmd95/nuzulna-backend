@@ -4,16 +4,27 @@ import { JwtService } from '@nestjs/jwt';
 import { Logger } from 'nestjs-pino';
 import { ConfigurationService } from '../../../../platform/configuration/configuration.service.js';
 import { TracingService } from '../../../../platform/telemetry/tracing.service.js';
+import { DomainError } from '../../../../shared/errors/index.js';
 import { AuthenticationRepository } from './authentication.repository.js';
+import type {
+  IssuedLoginSession,
+  IssueLoginSessionInput,
+  JwtAccessClaims,
+  LoginCredentialsRecord,
+  LoginResult,
+  RequestSessionContext,
+  VerifyEmailResult,
+} from './authentication.types.js';
 import {
   buildRefreshTokenCookieOptions,
   generateNumericOtp,
   generateRefreshToken,
   hashPassword,
   hashSha256Hex,
-  type RefreshTokenCookieOptions,
+  verifyPassword,
 } from './domain/auth-crypto.js';
-import { UserRoleType } from './domain/identity.enums.js';
+import { AccountStatus, UserRoleType } from './domain/identity.enums.js';
+import { type LoginDto, LoginResponseDto } from './dto/login.dto.js';
 import { type RegisterDto, RegisterResponseDto } from './dto/register.dto.js';
 import {
   type ResendOtpDto,
@@ -24,32 +35,6 @@ import {
   VERIFICATION_EMAIL_PORT,
   type VerificationEmailPort,
 } from './ports/verification-email.port.js';
-
-export interface IssueLoginSessionInput {
-  readonly userId: bigint;
-  readonly roleType: UserRoleType;
-  readonly userAgent?: string | undefined;
-  readonly ipAddress?: string | undefined;
-}
-
-export interface IssuedLoginSession {
-  readonly accessToken: string;
-  readonly refreshToken: string;
-  readonly sessionId: string;
-  readonly sessionExpiresAt: Date;
-  readonly cookieOptions: RefreshTokenCookieOptions;
-}
-
-export interface JwtAccessClaims {
-  readonly sub: string;
-  readonly user_id: string;
-  readonly roles: readonly UserRoleType[];
-}
-
-export interface VerifyEmailResult {
-  readonly response: VerifyEmailResponseDto;
-  readonly session: IssuedLoginSession;
-}
 
 @Injectable()
 export class AuthenticationService {
@@ -160,7 +145,10 @@ export class AuthenticationService {
     };
   }
 
-  async verifyEmail(dto: VerifyEmailDto): Promise<VerifyEmailResult> {
+  async verifyEmail(
+    dto: VerifyEmailDto,
+    context?: RequestSessionContext,
+  ): Promise<VerifyEmailResult> {
     return this.tracing.withSpan(
       'AuthenticationService.verifyEmail',
       async () => {
@@ -176,6 +164,8 @@ export class AuthenticationService {
         const issuedSession = await this.issueLoginSession({
           userId: verified.user_id,
           roleType: verified.role_type,
+          userAgent: context?.userAgent,
+          ipAddress: context?.ipAddress,
         });
 
         this.logger.log(
@@ -238,5 +228,108 @@ export class AuthenticationService {
         this.logger.log({ userId }, 'Verification OTP resent');
       },
     );
+  }
+
+  async login(
+    dto: LoginDto,
+    context?: RequestSessionContext,
+  ): Promise<LoginResult> {
+    return this.tracing.withSpan('AuthenticationService.login', async () => {
+      this.tracing.setAttributes({
+        'auth.flow': 'email_password_login',
+      });
+
+      const user = await this.verifyCredentials(dto.email, dto.password);
+
+      const issuedSession = await this.issueLoginSession({
+        userId: user.user_id,
+        roleType: user.role_type,
+        userAgent: context?.userAgent,
+        ipAddress: context?.ipAddress,
+      });
+
+      this.logger.log(
+        {
+          userId: user.user_id.toString(),
+          roleType: user.role_type,
+          accountStatus: user.account_status,
+        },
+        'User logged in',
+      );
+
+      return {
+        response: LoginResponseDto.create({
+          user: {
+            user_id: user.user_id.toString(),
+            user_name: user.user_name,
+            email: user.email,
+            role_type: user.role_type,
+            account_status: user.account_status,
+          },
+          access_token: issuedSession.accessToken,
+          logged_in_at: new Date().toISOString(),
+        } satisfies LoginResponseDto),
+        session: issuedSession,
+      };
+    });
+  }
+
+  private async verifyCredentials(
+    email: string,
+    password: string,
+  ): Promise<LoginCredentialsRecord> {
+    const user = await this.repository.findLoginCredentialsByEmail(email);
+    if (!user || !user.user_credentials) {
+      throw DomainError.unauthorized(
+        'INVALID_CREDENTIALS',
+        'Invalid email or password.',
+      );
+    }
+
+    const now = new Date();
+    if (
+      user.user_credentials.locked_until &&
+      user.user_credentials.locked_until > now
+    ) {
+      throw DomainError.forbidden(
+        'ACCOUNT_LOCKED',
+        'Account is temporarily locked due to too many failed login attempts.',
+      );
+    }
+
+    const isPasswordValid = await verifyPassword(
+      password,
+      user.user_credentials.password_hash,
+    );
+    if (!isPasswordValid) {
+      await this.repository.recordFailedLoginAttempt({
+        userId: user.user_id,
+        maxFailedAttempts: this.config.loginMaxFailedAttempts,
+        lockMinutes: this.config.loginLockMinutes,
+      });
+      throw DomainError.unauthorized(
+        'INVALID_CREDENTIALS',
+        'Invalid email or password.',
+      );
+    }
+
+    if (user.account_status === AccountStatus.PENDING_VERIFICATION) {
+      throw DomainError.forbidden(
+        'EMAIL_NOT_VERIFIED',
+        'Please verify your email before logging in.',
+      );
+    }
+
+    if (
+      user.account_status !== AccountStatus.INCOMPLETE_PROFILE &&
+      user.account_status !== AccountStatus.ACTIVE
+    ) {
+      throw DomainError.forbidden(
+        'ACCOUNT_UNAVAILABLE',
+        'This account is not allowed to sign in.',
+      );
+    }
+
+    return user;
   }
 }
