@@ -9,11 +9,13 @@ export class ConfigurationService {
     private readonly configService: ConfigService<EnvConfig, true>,
   ) {}
   // this makes T only be a type of the keys of the EnvConfig then returns the type of the value of this key
-  get<T extends keyof EnvConfig>(key: T): EnvConfig[T] { // defines a generic function for the config
+  get<T extends keyof EnvConfig>(key: T): EnvConfig[T] {
+    // defines a generic function for the config
     return this.configService.get(key, { infer: true }); // infer enables autoamtic type inference to auto complete
   }
 
-  get nodeEnv(): EnvConfig['NODE_ENV'] { // creates a getter
+  get nodeEnv(): EnvConfig['NODE_ENV'] {
+    // creates a getter
     return this.get('NODE_ENV'); // this uses the generic function defined above
   }
 
@@ -29,6 +31,18 @@ export class ConfigurationService {
     return this.get('DATABASE_URL');
   }
 
+  get dbPoolMax(): EnvConfig['DB_POOL_MAX'] {
+    return this.get('DB_POOL_MAX');
+  }
+
+  get dbPoolIdleTimeoutMs(): EnvConfig['DB_POOL_IDLE_TIMEOUT_MS'] {
+    return this.get('DB_POOL_IDLE_TIMEOUT_MS');
+  }
+
+  get dbPoolConnectionTimeoutMs(): EnvConfig['DB_POOL_CONNECTION_TIMEOUT_MS'] {
+    return this.get('DB_POOL_CONNECTION_TIMEOUT_MS');
+  }
+
   get logLevel(): EnvConfig['LOG_LEVEL'] {
     return this.get('LOG_LEVEL');
   }
@@ -39,6 +53,10 @@ export class ConfigurationService {
 
   get otelExporterOtlpEndpoint(): EnvConfig['OTEL_EXPORTER_OTLP_ENDPOINT'] {
     return this.get('OTEL_EXPORTER_OTLP_ENDPOINT');
+  }
+
+  get verificationOtpTtlMinutes(): EnvConfig['VERIFICATION_OTP_TTL_MINUTES'] {
+    return this.get('VERIFICATION_OTP_TTL_MINUTES');
   }
 
   get isProduction(): boolean {

@@ -13,15 +13,27 @@ describe('envSchema', () => {
     expect(config.LOG_LEVEL).toBe('info');
     expect(config.OTEL_SERVICE_NAME).toBe('nuzulna-backend');
     expect(config.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+    expect(config.VERIFICATION_OTP_TTL_MINUTES).toBe(15);
+    expect(config.DB_POOL_MAX).toBe(10);
+    expect(config.DB_POOL_IDLE_TIMEOUT_MS).toBe(10000);
+    expect(config.DB_POOL_CONNECTION_TIMEOUT_MS).toBe(10000);
     expect(config.DATABASE_URL).toBe(validBase.DATABASE_URL);
   });
 
-  it('coerces string port to number', () => {
+  it('coerces string port, pool settings, and OTP TTL to numbers', () => {
     const config = validateEnv({
       ...validBase,
       PORT: '8080',
+      DB_POOL_MAX: '20',
+      DB_POOL_IDLE_TIMEOUT_MS: '15000',
+      DB_POOL_CONNECTION_TIMEOUT_MS: '5000',
+      VERIFICATION_OTP_TTL_MINUTES: '30',
     });
     expect(config.PORT).toBe(8080);
+    expect(config.DB_POOL_MAX).toBe(20);
+    expect(config.DB_POOL_IDLE_TIMEOUT_MS).toBe(15000);
+    expect(config.DB_POOL_CONNECTION_TIMEOUT_MS).toBe(5000);
+    expect(config.VERIFICATION_OTP_TTL_MINUTES).toBe(30);
   });
 
   it('fails fast when DATABASE_URL is missing or invalid', () => {
