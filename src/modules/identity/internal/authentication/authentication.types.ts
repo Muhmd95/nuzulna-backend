@@ -56,6 +56,28 @@ export interface ReissuedVerificationOtpRecord {
   readonly email: string;
 }
 
+export interface IssuePasswordResetTokenInput {
+  readonly email: string;
+  readonly tokenId?: string | undefined;
+  readonly tokenHash: string;
+  readonly expiresAt: Date;
+}
+
+export interface IssuedPasswordResetTokenRecord {
+  readonly user_id: bigint;
+  readonly user_name: string;
+  readonly email: string;
+}
+
+export interface ResetPasswordWithTokenInput {
+  readonly tokenHash: string;
+  readonly newPasswordHash: string;
+}
+
+export interface ResetPasswordRecord {
+  readonly user_id: bigint;
+}
+
 export interface LoginCredentialsRecord {
   readonly user_id: bigint;
   readonly user_name: string;

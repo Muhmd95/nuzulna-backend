@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
+import type { Prisma } from '../../../../generated/prisma/client.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type {
@@ -7,10 +8,14 @@ import type {
   CreatedUserSessionRecord,
   CreateRegisteredUserInput,
   CreateUserSessionInput,
+  IssuedPasswordResetTokenRecord,
+  IssuePasswordResetTokenInput,
   LoginCredentialsRecord,
   RecordFailedLoginAttemptInput,
   ReissuedVerificationOtpRecord,
   ReissueVerificationOtpInput,
+  ResetPasswordRecord,
+  ResetPasswordWithTokenInput,
   VerifiedUserRecord,
   VerifyUserEmailInput,
 } from './authentication.types.js';
@@ -74,44 +79,15 @@ export class AuthenticationRepository {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const now = new Date();
-        const tokenRecord = await tx.verification_tokens.findFirst({
-          where: {
-            target_email: input.email,
-            purpose: VerificationPurpose.ACCOUNT_EMAIL,
-            expires_at: { gt: now },
-            consumed_at: null,
-          },
-          orderBy: { created_at: 'desc' },
-          select: {
-            token_id: true,
-            user_id: true,
-            code_hash: true,
-          },
+        const { user_id } = await this.consumeVerificationTokenInTx(tx, {
+          purpose: VerificationPurpose.ACCOUNT_EMAIL,
+          targetEmail: input.email,
+          otp: input.otp,
+          now,
         });
-
-        if (!tokenRecord || !verifyOtp(input.otp, tokenRecord.code_hash)) {
-          throw DomainError.unauthorized(
-            'INVALID_OR_EXPIRED_OTP',
-            'The provided OTP is invalid or has expired.',
-          );
-        }
-
-        const consumedResult = await tx.verification_tokens.updateMany({
-          where: {
-            token_id: tokenRecord.token_id,
-            consumed_at: null,
-          },
-          data: { consumed_at: now },
-        });
-        if (consumedResult.count !== 1) {
-          throw DomainError.unauthorized(
-            'INVALID_OR_EXPIRED_OTP',
-            'The provided OTP is invalid or has expired.',
-          );
-        }
 
         const existingUser = await tx.users.findUnique({
-          where: { user_id: tokenRecord.user_id },
+          where: { user_id },
           select: { account_status: true },
         });
         if (!existingUser) {
@@ -130,7 +106,7 @@ export class AuthenticationRepository {
         }
 
         const updatedUser = await tx.users.update({
-          where: { user_id: tokenRecord.user_id },
+          where: { user_id },
           data: {
             account_status: AccountStatus.INCOMPLETE_PROFILE,
             email_verified_at: now,
@@ -225,26 +201,14 @@ export class AuthenticationRepository {
           );
         }
 
-        await tx.verification_tokens.updateMany({
-          where: {
-            user_id: user.user_id,
-            purpose: VerificationPurpose.ACCOUNT_EMAIL,
-            consumed_at: null,
-          },
-          data: {
-            consumed_at: now,
-          },
-        });
-
-        await tx.verification_tokens.create({
-          data: {
-            token_id: input.verificationTokenId ?? randomUUID(),
-            user_id: user.user_id,
-            target_email: user.email,
-            purpose: VerificationPurpose.ACCOUNT_EMAIL,
-            code_hash: input.verificationCodeHash,
-            expires_at: input.verificationExpiresAt,
-          },
+        await this.replacePendingVerificationTokenInTx(tx, {
+          userId: user.user_id,
+          targetEmail: user.email,
+          purpose: VerificationPurpose.ACCOUNT_EMAIL,
+          tokenId: input.verificationTokenId,
+          codeHash: input.verificationCodeHash,
+          expiresAt: input.verificationExpiresAt,
+          now,
         });
 
         return {
@@ -308,6 +272,208 @@ export class AuthenticationRepository {
         END
       WHERE user_id = ${input.userId}::bigint
     `;
+  }
+
+  async issuePasswordResetToken(
+    input: IssuePasswordResetTokenInput,
+  ): Promise<IssuedPasswordResetTokenRecord | null> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const now = new Date();
+        const user = await tx.users.findUnique({
+          where: { email: input.email },
+          select: {
+            user_id: true,
+            user_name: true,
+            email: true,
+            account_status: true,
+            user_credentials: {
+              select: { user_id: true },
+            },
+          },
+        });
+
+        if (
+          !user ||
+          !user.user_credentials ||
+          (user.account_status !== AccountStatus.INCOMPLETE_PROFILE &&
+            user.account_status !== AccountStatus.ACTIVE)
+        ) {
+          return null;
+        }
+
+        await this.replacePendingVerificationTokenInTx(tx, {
+          userId: user.user_id,
+          targetEmail: user.email,
+          purpose: VerificationPurpose.PASSWORD_RESET,
+          tokenId: input.tokenId,
+          codeHash: input.tokenHash,
+          expiresAt: input.expiresAt,
+          now,
+        });
+
+        return {
+          user_id: user.user_id,
+          user_name: user.user_name,
+          email: user.email,
+        };
+      });
+    } catch (error: unknown) {
+      if (error instanceof DomainError) {
+        throw error;
+      }
+      mapResendOtpPersistenceError(error);
+    }
+  }
+
+  async resetPasswordWithToken(
+    input: ResetPasswordWithTokenInput,
+  ): Promise<ResetPasswordRecord> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const now = new Date();
+        const { user_id } = await this.consumeVerificationTokenInTx(tx, {
+          purpose: VerificationPurpose.PASSWORD_RESET,
+          tokenHash: input.tokenHash,
+          now,
+        });
+
+        const updatedCredentials = await tx.user_credentials.updateMany({
+          where: { user_id },
+          data: {
+            password_hash: input.newPasswordHash,
+            password_changed_at: now,
+            failed_attempts: 0,
+            last_failed_at: null,
+            locked_until: null,
+          },
+        });
+        if (updatedCredentials.count !== 1) {
+          throw DomainError.forbidden(
+            'PASSWORD_RESET_UNAVAILABLE',
+            'Password reset is not available for this account.',
+          );
+        }
+
+        await tx.user_sessions.updateMany({
+          where: {
+            user_id,
+            revoked_at: null,
+          },
+          data: {
+            revoked_at: now,
+          },
+        });
+
+        return { user_id };
+      });
+    } catch (error: unknown) {
+      if (error instanceof DomainError) {
+        throw error;
+      }
+      mapVerifyEmailPersistenceError(error);
+    }
+  }
+
+  private async consumeVerificationTokenInTx(
+    tx: Prisma.TransactionClient,
+    input: {
+      readonly purpose: VerificationPurpose;
+      readonly now: Date;
+      readonly targetEmail?: string;
+      readonly otp?: string;
+      readonly tokenHash?: string;
+    },
+  ): Promise<{ readonly user_id: bigint }> {
+    const tokenRecord = await tx.verification_tokens.findFirst({
+      where: {
+        ...(input.targetEmail !== undefined
+          ? { target_email: input.targetEmail }
+          : {}),
+        ...(input.tokenHash !== undefined
+          ? { code_hash: input.tokenHash }
+          : {}),
+        purpose: input.purpose,
+        expires_at: { gt: input.now },
+        consumed_at: null,
+      },
+      orderBy: { created_at: 'desc' },
+      select: {
+        token_id: true,
+        user_id: true,
+        code_hash: true,
+      },
+    });
+
+    const isInvalid =
+      !tokenRecord ||
+      (input.otp !== undefined && !verifyOtp(input.otp, tokenRecord.code_hash));
+
+    if (isInvalid) {
+      throw DomainError.unauthorized(
+        input.otp !== undefined
+          ? 'INVALID_OR_EXPIRED_OTP'
+          : 'INVALID_OR_EXPIRED_RESET_TOKEN',
+        input.otp !== undefined
+          ? 'The provided OTP is invalid or has expired.'
+          : 'The password reset token is invalid or has expired.',
+      );
+    }
+
+    const consumedResult = await tx.verification_tokens.updateMany({
+      where: {
+        token_id: tokenRecord.token_id,
+        consumed_at: null,
+      },
+      data: { consumed_at: input.now },
+    });
+    if (consumedResult.count !== 1) {
+      throw DomainError.unauthorized(
+        input.otp !== undefined
+          ? 'INVALID_OR_EXPIRED_OTP'
+          : 'INVALID_OR_EXPIRED_RESET_TOKEN',
+        input.otp !== undefined
+          ? 'The provided OTP is invalid or has expired.'
+          : 'The password reset token is invalid or has expired.',
+      );
+    }
+
+    return { user_id: tokenRecord.user_id };
+  }
+
+  private async replacePendingVerificationTokenInTx(
+    tx: Prisma.TransactionClient,
+    input: {
+      readonly userId: bigint;
+      readonly targetEmail: string;
+      readonly purpose: VerificationPurpose;
+      readonly tokenId?: string | undefined;
+      readonly codeHash: string;
+      readonly expiresAt: Date;
+      readonly now: Date;
+    },
+  ): Promise<void> {
+    await tx.verification_tokens.updateMany({
+      where: {
+        user_id: input.userId,
+        purpose: input.purpose,
+        consumed_at: null,
+      },
+      data: {
+        consumed_at: input.now,
+      },
+    });
+
+    await tx.verification_tokens.create({
+      data: {
+        token_id: input.tokenId ?? randomUUID(),
+        user_id: input.userId,
+        target_email: input.targetEmail,
+        purpose: input.purpose,
+        code_hash: input.codeHash,
+        expires_at: input.expiresAt,
+      },
+    });
   }
 }
 

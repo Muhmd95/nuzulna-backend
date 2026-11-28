@@ -79,6 +79,10 @@ export class ConfigurationService {
     return this.get('LOGIN_LOCK_MINUTES');
   }
 
+  get frontendUrl(): EnvConfig['FRONTEND_URL'] {
+    return this.get('FRONTEND_URL');
+  }
+
   get isProduction(): boolean {
     return this.nodeEnv === 'production';
   }

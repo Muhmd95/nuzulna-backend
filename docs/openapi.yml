@@ -108,6 +108,46 @@ paths:
         email
       tags:
         - Identity - Authentication
+  /api/v1/auth/forgot-password:
+    post:
+      operationId: AuthenticationController_forgotPassword
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordDto"
+      responses:
+        "204":
+          description: Password reset request processed
+        "400":
+          description: Request validation failed
+      summary: Send a password reset link if an eligible account exists
+      tags:
+        - Identity - Authentication
+  /api/v1/auth/reset-password:
+    post:
+      operationId: AuthenticationController_resetPassword
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordDto"
+      responses:
+        "204":
+          description: Password reset and active sessions revoked
+        "400":
+          description: Request validation failed
+        "401":
+          description: Invalid or expired reset token
+        "403":
+          description: Password reset is not available for this account
+      summary: Reset user password using the reset token from the email link
+      tags:
+        - Identity - Authentication
 info:
   title: Nuzulna Backend API
   description: Modular Monolith API Specification
@@ -346,3 +386,30 @@ components:
           description: Registered email awaiting verification
       required:
         - email
+    ForgotPasswordDto:
+      type: object
+      properties:
+        email:
+          type: string
+          maxLength: 255
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+          description: Registered user email address
+      required:
+        - email
+    ResetPasswordDto:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: Password reset token from the email link
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: New account password
+      required:
+        - token
+        - new_password

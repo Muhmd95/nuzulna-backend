@@ -24,6 +24,10 @@ import {
   verifyPassword,
 } from './domain/auth-crypto.js';
 import { AccountStatus, UserRoleType } from './domain/identity.enums.js';
+import {
+  type ForgotPasswordDto,
+  type ResetPasswordDto,
+} from './dto/creds.dto.js';
 import { type LoginDto, LoginResponseDto } from './dto/login.dto.js';
 import { type RegisterDto, RegisterResponseDto } from './dto/register.dto.js';
 import {
@@ -331,5 +335,70 @@ export class AuthenticationService {
     }
 
     return user;
+  }
+
+  async requestPasswordReset(dto: ForgotPasswordDto): Promise<void> {
+    return this.tracing.withSpan(
+      'AuthenticationService.requestPasswordReset',
+      async () => {
+        this.tracing.setAttributes({
+          'auth.flow': 'password_reset_request',
+        });
+
+        const rawToken = generateRefreshToken();
+        const tokenHash = hashSha256Hex(rawToken);
+        const expiresAt = new Date(
+          Date.now() + this.config.verificationOtpTtlMinutes * 60 * 1000,
+        );
+
+        const issued = await this.repository.issuePasswordResetToken({
+          email: dto.email,
+          tokenHash,
+          expiresAt,
+        });
+
+        if (!issued) {
+          return;
+        }
+
+        const userId = issued.user_id.toString();
+        const frontendBase = this.config.frontendUrl.replace(/\/+$/, '');
+        const resetUrl = `${frontendBase}/reset-password?token=${encodeURIComponent(rawToken)}`;
+
+        await this.verificationEmail.sendPasswordResetLink({
+          userId,
+          email: issued.email,
+          userName: issued.user_name,
+          resetUrl,
+          expiresAt,
+        });
+
+        this.logger.log({ userId }, 'Password reset link generated');
+      },
+    );
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    return this.tracing.withSpan(
+      'AuthenticationService.resetPassword',
+      async () => {
+        this.tracing.setAttributes({
+          'auth.flow': 'password_reset_confirm',
+        });
+
+        const tokenHash = hashSha256Hex(dto.token);
+        const newPasswordHash = await hashPassword(dto.new_password);
+
+        const result = await this.repository.resetPasswordWithToken({
+          tokenHash,
+          newPasswordHash,
+        });
+
+        this.logger.log(
+          { userId: result.user_id.toString() },
+          'User password reset; active sessions revoked',
+        );
+      },
+    );
   }
 }

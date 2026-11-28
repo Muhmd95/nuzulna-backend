@@ -57,6 +57,7 @@ export const envSchema = z
       .max(20)
       .default(5),
     LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+    FRONTEND_URL: z.string().url().default('http://localhost:5173'),
   })
   .superRefine((data, ctx) => {
     if (

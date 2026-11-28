@@ -16,6 +16,7 @@ import {
   REFRESH_TOKEN_COOKIE_NAME,
   SESSION_ID_COOKIE_NAME,
 } from './domain/auth-crypto.js';
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/creds.dto.js';
 import { LoginDto, LoginResponseDto } from './dto/login.dto.js';
 import { RegisterDto, RegisterResponseDto } from './dto/register.dto.js';
 import {
@@ -148,6 +149,48 @@ export class AuthenticationController {
   })
   async resendOtp(@Body() dto: ResendOtpDto): Promise<void> {
     await this.service.resendOtp(dto);
+  }
+
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Send a password reset link if an eligible account exists',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Password reset request processed',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  async forgotPassword(@Body() dto: ForgotPasswordDto): Promise<void> {
+    await this.service.requestPasswordReset(dto);
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Reset user password using the reset token from the email link',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Password reset and active sessions revoked',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Invalid or expired reset token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Password reset is not available for this account',
+  })
+  async resetPassword(@Body() dto: ResetPasswordDto): Promise<void> {
+    await this.service.resetPassword(dto);
   }
 
   private attachSessionCookies(
