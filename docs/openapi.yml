@@ -33,6 +33,30 @@ paths:
       summary: Register a new standard user with email and password
       tags:
         - Identity - Authentication
+  /api/v1/auth/register/landlord:
+    post:
+      operationId: AuthenticationController_registerLandlord
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterLandlordDto"
+      responses:
+        "201":
+          description: Landlord registered; email verification pending
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegisterLandlordResponseDto"
+        "400":
+          description: Request validation failed
+        "409":
+          description: Email, username, or registration number already exists
+      summary: Register a new landlord user with email, password, and landlord profile
+      tags:
+        - Identity - Authentication
   /api/v1/auth/verify-email:
     post:
       operationId: AuthenticationController_verifyEmail
@@ -232,6 +256,115 @@ components:
         - role_type
         - account_status
         - created_at
+    RegisterLandlordDto:
+      type: object
+      properties:
+        user_name:
+          type: string
+          minLength: 3
+          maxLength: 50
+          pattern: ^\S+$
+          description: Unique case-insensitive username
+        email:
+          type: string
+          maxLength: 255
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+          description: User email address
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Account password
+        owner_type:
+          type: string
+          enum:
+            - individual
+            - agency
+          description: Landlord ownership type (individual or agency)
+        business_name:
+          description: Business or agency name (required when owner_type is agency)
+          type: string
+          minLength: 2
+          maxLength: 150
+        business_phone:
+          type: string
+          minLength: 7
+          maxLength: 20
+          description: Contact phone number for the landlord
+        registration_no:
+          description: Optional commercial registration number
+          type: string
+          minLength: 2
+          maxLength: 64
+        about:
+          description: Optional landlord bio or description
+          type: string
+          maxLength: 2000
+      required:
+        - user_name
+        - email
+        - password
+        - owner_type
+        - business_phone
+    RegisterLandlordResponseDto:
+      type: object
+      properties:
+        user_id:
+          type: string
+          description: Newly created user ID
+        user_name:
+          type: string
+          description: Registered username
+        email:
+          type: string
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+          description: Registered email address
+        role_type:
+          type: string
+          enum:
+            - standard
+            - student
+            - landlord
+            - staff
+            - moderator
+            - admin
+          description: Assigned user role
+        account_status:
+          type: string
+          enum:
+            - pending_verification
+            - incomplete_profile
+            - active
+            - suspended
+            - deactivated
+          description: Initial account status awaiting email verification
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        landlord_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          description: Generated landlord public UUID
+        owner_type:
+          type: string
+          enum:
+            - individual
+            - agency
+          description: Landlord ownership type
+      required:
+        - user_id
+        - user_name
+        - email
+        - role_type
+        - account_status
+        - created_at
+        - landlord_id
+        - owner_type
     VerifyEmailDto:
       type: object
       properties:

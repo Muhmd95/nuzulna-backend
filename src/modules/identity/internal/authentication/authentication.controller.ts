@@ -18,7 +18,12 @@ import {
 } from './domain/auth-crypto.js';
 import { ForgotPasswordDto, ResetPasswordDto } from './dto/creds.dto.js';
 import { LoginDto, LoginResponseDto } from './dto/login.dto.js';
-import { RegisterDto, RegisterResponseDto } from './dto/register.dto.js';
+import {
+  RegisterDto,
+  RegisterLandlordDto,
+  RegisterLandlordResponseDto,
+  RegisterResponseDto,
+} from './dto/register.dto.js';
 import {
   ResendOtpDto,
   VerifyEmailDto,
@@ -53,6 +58,31 @@ export class AuthenticationController {
   })
   async register(@Body() dto: RegisterDto): Promise<RegisterResponseDto> {
     return this.service.register(dto);
+  }
+
+  @Post('register/landlord')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary:
+      'Register a new landlord user with email, password, and landlord profile',
+  })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    type: RegisterLandlordResponseDto,
+    description: 'Landlord registered; email verification pending',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Email, username, or registration number already exists',
+  })
+  async registerLandlord(
+    @Body() dto: RegisterLandlordDto,
+  ): Promise<RegisterLandlordResponseDto> {
+    return this.service.registerLandlord(dto);
   }
 
   @Post('verify-email')

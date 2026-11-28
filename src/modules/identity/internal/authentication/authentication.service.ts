@@ -29,7 +29,12 @@ import {
   type ResetPasswordDto,
 } from './dto/creds.dto.js';
 import { type LoginDto, LoginResponseDto } from './dto/login.dto.js';
-import { type RegisterDto, RegisterResponseDto } from './dto/register.dto.js';
+import {
+  type RegisterDto,
+  type RegisterLandlordDto,
+  RegisterLandlordResponseDto,
+  RegisterResponseDto,
+} from './dto/register.dto.js';
 import {
   type ResendOtpDto,
   type VerifyEmailDto,
@@ -64,12 +69,8 @@ export class AuthenticationService {
         'user.role': UserRoleType.STANDARD,
       });
 
-      const passwordHash = await hashPassword(dto.password);
-      const otp = generateNumericOtp(6);
-      const verificationCodeHash = hashSha256Hex(otp);
-      const verificationExpiresAt = new Date(
-        Date.now() + this.config.verificationOtpTtlMinutes * 60 * 1000,
-      );
+      const { passwordHash, otp, verificationCodeHash, verificationExpiresAt } =
+        await this.prepareRegistrationCredentials(dto.password);
 
       const created = await this.repository.createRegisteredUser({
         userName: dto.user_name,
@@ -107,6 +108,94 @@ export class AuthenticationService {
         created_at: created.created_at.toISOString(),
       } satisfies RegisterResponseDto);
     });
+  }
+
+  async registerLandlord(
+    dto: RegisterLandlordDto,
+  ): Promise<RegisterLandlordResponseDto> {
+    return this.tracing.withSpan(
+      'AuthenticationService.registerLandlord',
+      async () => {
+        this.tracing.setAttributes({
+          'auth.flow': 'landlord_register',
+          'user.role': UserRoleType.LANDLORD,
+        });
+
+        const {
+          passwordHash,
+          otp,
+          verificationCodeHash,
+          verificationExpiresAt,
+        } = await this.prepareRegistrationCredentials(dto.password);
+        const landlordId = randomUUID();
+
+        const created = await this.repository.createRegisteredLandlord({
+          userName: dto.user_name,
+          email: dto.email,
+          passwordHash,
+          verificationCodeHash,
+          verificationExpiresAt,
+          landlordId,
+          ownerType: dto.owner_type,
+          businessName: dto.business_name,
+          businessPhone: dto.business_phone,
+          registrationNo: dto.registration_no,
+          about: dto.about,
+        });
+
+        const userId = created.user_id.toString();
+
+        await this.verificationEmail.sendAccountVerificationOtp({
+          userId,
+          email: created.email,
+          userName: created.user_name,
+          otp,
+          expiresAt: verificationExpiresAt,
+        });
+
+        this.logger.log(
+          {
+            userId,
+            landlordId: created.landlord_id,
+            roleType: created.role_type,
+            accountStatus: created.account_status,
+          },
+          'Landlord registered; email verification pending',
+        );
+
+        return RegisterLandlordResponseDto.create({
+          user_id: userId,
+          landlord_id: created.landlord_id,
+          user_name: created.user_name,
+          email: created.email,
+          role_type: created.role_type,
+          owner_type: created.owner_type,
+          account_status: created.account_status,
+          created_at: created.created_at.toISOString(),
+        } satisfies RegisterLandlordResponseDto);
+      },
+    );
+  }
+
+  private async prepareRegistrationCredentials(password: string): Promise<{
+    readonly passwordHash: string;
+    readonly otp: string;
+    readonly verificationCodeHash: string;
+    readonly verificationExpiresAt: Date;
+  }> {
+    const passwordHash = await hashPassword(password);
+    const otp = generateNumericOtp(6);
+    const verificationCodeHash = hashSha256Hex(otp);
+    const verificationExpiresAt = new Date(
+      Date.now() + this.config.verificationOtpTtlMinutes * 60 * 1000,
+    );
+
+    return {
+      passwordHash,
+      otp,
+      verificationCodeHash,
+      verificationExpiresAt,
+    };
   }
 
   /** Creates a DB session with a hashed 32-byte refresh token and signs a JWT access token. */

@@ -1,9 +1,13 @@
 import type {
   account_status,
+  landlord_owner_type,
   user_role_type,
 } from '../../../../generated/prisma/enums.js';
 import type { RefreshTokenCookieOptions } from './domain/auth-crypto.js';
-import type { UserRoleType } from './domain/identity.enums.js';
+import type {
+  LandlordOwnerType,
+  UserRoleType,
+} from './domain/identity.enums.js';
 import type { LoginResponseDto } from './dto/login.dto.js';
 import type { VerifyEmailResponseDto } from './dto/verify.dto.js';
 
@@ -27,6 +31,20 @@ export interface CreatedRegisteredUserRecord {
   readonly role_type: user_role_type;
   readonly account_status: account_status;
   readonly created_at: Date;
+}
+
+export interface CreateRegisteredLandlordInput extends CreateRegisteredUserInput {
+  readonly landlordId: string;
+  readonly ownerType: LandlordOwnerType;
+  readonly businessName?: string | undefined;
+  readonly businessPhone: string;
+  readonly registrationNo?: string | undefined;
+  readonly about?: string | undefined;
+}
+
+export interface CreatedRegisteredLandlordRecord extends CreatedRegisteredUserRecord {
+  readonly landlord_id: string;
+  readonly owner_type: landlord_owner_type;
 }
 
 export interface VerifyUserEmailInput {

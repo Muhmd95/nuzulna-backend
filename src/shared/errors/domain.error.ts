@@ -26,7 +26,10 @@ export class DomainError extends Error {
   readonly metadata?: Record<string, unknown> | undefined;
 
   constructor(payload: DomainErrorPayload) {
-    super(payload.message, payload.cause !== undefined ? { cause: payload.cause } : undefined);
+    super(
+      payload.message,
+      payload.cause !== undefined ? { cause: payload.cause } : undefined,
+    );
     this.name = this.constructor.name;
     this.code = payload.code;
     this.category = payload.category;
@@ -66,7 +69,12 @@ export class DomainError extends Error {
     message: string,
     metadata?: Record<string, unknown>,
   ): DomainError {
-    return new DomainError({ code, message, category: 'UNAUTHORIZED', metadata });
+    return new DomainError({
+      code,
+      message,
+      category: 'UNAUTHORIZED',
+      metadata,
+    });
   }
 
   static forbidden(

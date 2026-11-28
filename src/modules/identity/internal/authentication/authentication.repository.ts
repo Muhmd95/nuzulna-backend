@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../../generated/prisma/client.js';
+import { mapPrismaPersistenceError } from '../../../../platform/database/prisma-error.mapper.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type {
+  CreatedRegisteredLandlordRecord,
   CreatedRegisteredUserRecord,
   CreatedUserSessionRecord,
+  CreateRegisteredLandlordInput,
   CreateRegisteredUserInput,
   CreateUserSessionInput,
   IssuedPasswordResetTokenRecord,
@@ -20,6 +23,13 @@ import type {
   VerifyUserEmailInput,
 } from './authentication.types.js';
 import { verifyOtp } from './domain/auth-crypto.js';
+import {
+  CREATE_USER_ERROR_POLICY,
+  REISSUE_TOKEN_ERROR_POLICY,
+  RESET_PASSWORD_ERROR_POLICY,
+  SESSION_ERROR_POLICY,
+  VERIFY_EMAIL_ERROR_POLICY,
+} from './domain/authentication-error.policies.js';
 import {
   AccountStatus,
   UserRoleType,
@@ -69,7 +79,68 @@ export class AuthenticationRepository {
         },
       });
     } catch (error: unknown) {
-      mapCreateUserPersistenceError(error);
+      mapPrismaPersistenceError(error, CREATE_USER_ERROR_POLICY);
+    }
+  }
+
+  async createRegisteredLandlord(
+    input: CreateRegisteredLandlordInput,
+  ): Promise<CreatedRegisteredLandlordRecord> {
+    try {
+      const tokenId = input.verificationTokenId ?? randomUUID();
+      return await this.prisma.$transaction(async (tx) => {
+        const user = await tx.users.create({
+          data: {
+            user_name: input.userName,
+            email: input.email,
+            role_type: UserRoleType.LANDLORD,
+            account_status: AccountStatus.PENDING_VERIFICATION,
+            user_credentials: {
+              create: {
+                password_hash: input.passwordHash,
+              },
+            },
+            verification_tokens: {
+              create: {
+                token_id: tokenId,
+                target_email: input.email,
+                purpose: VerificationPurpose.ACCOUNT_EMAIL,
+                code_hash: input.verificationCodeHash,
+                expires_at: input.verificationExpiresAt,
+              },
+            },
+          },
+          select: {
+            user_id: true,
+            user_name: true,
+            email: true,
+            role_type: true,
+            account_status: true,
+            created_at: true,
+          },
+        });
+        const landlord = await tx.landlords.create({
+          data: {
+            user_id: user.user_id,
+            landlord_id: input.landlordId,
+            owner_type: input.ownerType,
+            business_name: input.businessName ?? null,
+            business_phone: input.businessPhone,
+            registration_no: input.registrationNo ?? null,
+            about: input.about ?? null,
+          },
+          select: {
+            landlord_id: true,
+            owner_type: true,
+          },
+        });
+        return {
+          ...user,
+          ...landlord,
+        };
+      });
+    } catch (error: unknown) {
+      mapPrismaPersistenceError(error, CREATE_USER_ERROR_POLICY);
     }
   }
 
@@ -126,10 +197,7 @@ export class AuthenticationRepository {
         };
       });
     } catch (error: unknown) {
-      if (error instanceof DomainError) {
-        throw error;
-      }
-      mapVerifyEmailPersistenceError(error);
+      mapPrismaPersistenceError(error, VERIFY_EMAIL_ERROR_POLICY);
     }
   }
 
@@ -167,7 +235,7 @@ export class AuthenticationRepository {
         return session;
       });
     } catch (error: unknown) {
-      mapSessionPersistenceError(error);
+      mapPrismaPersistenceError(error, SESSION_ERROR_POLICY);
     }
   }
 
@@ -218,10 +286,7 @@ export class AuthenticationRepository {
         };
       });
     } catch (error: unknown) {
-      if (error instanceof DomainError) {
-        throw error;
-      }
-      mapResendOtpPersistenceError(error);
+      mapPrismaPersistenceError(error, REISSUE_TOKEN_ERROR_POLICY);
     }
   }
 
@@ -319,10 +384,7 @@ export class AuthenticationRepository {
         };
       });
     } catch (error: unknown) {
-      if (error instanceof DomainError) {
-        throw error;
-      }
-      mapResendOtpPersistenceError(error);
+      mapPrismaPersistenceError(error, REISSUE_TOKEN_ERROR_POLICY);
     }
   }
 
@@ -368,10 +430,7 @@ export class AuthenticationRepository {
         return { user_id };
       });
     } catch (error: unknown) {
-      if (error instanceof DomainError) {
-        throw error;
-      }
-      mapVerifyEmailPersistenceError(error);
+      mapPrismaPersistenceError(error, RESET_PASSWORD_ERROR_POLICY);
     }
   }
 
@@ -475,163 +534,4 @@ export class AuthenticationRepository {
       },
     });
   }
-}
-
-interface DriverAdapterCause {
-  readonly code?: string;
-  readonly constraint?: string;
-  readonly detail?: string;
-  readonly originalCode?: string;
-  readonly originalMessage?: string;
-}
-
-interface PersistenceErrorShape {
-  readonly code?: string;
-  readonly message?: string;
-  readonly meta?: {
-    readonly target?: unknown;
-    readonly code?: string;
-    readonly driverAdapterError?: {
-      readonly cause?: DriverAdapterCause;
-    };
-  };
-}
-
-function extractPersistenceContext(error: unknown): {
-  prismaCode: string | undefined;
-  pgCode: string | undefined;
-  contextText: string;
-} | null {
-  if (typeof error !== 'object' || error === null) {
-    return null;
-  }
-
-  const err = error as PersistenceErrorShape;
-  const driverCause = err.meta?.driverAdapterError?.cause;
-  const pgCode =
-    driverCause?.originalCode ?? driverCause?.code ?? err.meta?.code;
-  const contextText = [
-    stringifyUnknown(err.meta?.target),
-    driverCause?.constraint ?? '',
-    driverCause?.detail ?? '',
-    driverCause?.originalMessage ?? '',
-    err.message ?? '',
-  ]
-    .join(' ')
-    .toLowerCase();
-
-  return { prismaCode: err.code, pgCode, contextText };
-}
-
-function mapCreateUserPersistenceError(error: unknown): never {
-  const ctx = extractPersistenceContext(error);
-  if (!ctx) throw error;
-
-  if (ctx.prismaCode === 'P2002' || ctx.pgCode === '23505') {
-    if (
-      ctx.contextText.includes('uq_users_email') ||
-      ctx.contextText.includes('email')
-    ) {
-      throw DomainError.conflict(
-        'EMAIL_ALREADY_EXISTS',
-        'An account with this email already exists.',
-        { field: 'email' },
-      );
-    }
-
-    if (
-      ctx.contextText.includes('uq_users_user_name') ||
-      ctx.contextText.includes('user_name')
-    ) {
-      throw DomainError.conflict(
-        'USERNAME_ALREADY_EXISTS',
-        'This username is already taken.',
-        { field: 'user_name' },
-      );
-    }
-
-    throw DomainError.conflict(
-      'ACCOUNT_ALREADY_EXISTS',
-      'An account with these details already exists.',
-    );
-  }
-
-  if (ctx.pgCode === '23514') {
-    throw DomainError.validation(
-      'USER_CONSTRAINT_VIOLATION',
-      'User registration data violates database constraints.',
-    );
-  }
-
-  throw error;
-}
-
-function mapVerifyEmailPersistenceError(error: unknown): never {
-  const ctx = extractPersistenceContext(error);
-  if (!ctx) throw error;
-
-  if (ctx.prismaCode === 'P2025') {
-    throw DomainError.unauthorized(
-      'INVALID_OR_EXPIRED_OTP',
-      'The provided OTP is invalid or has expired.',
-    );
-  }
-
-  if (ctx.pgCode === '23514') {
-    throw DomainError.validation(
-      'VERIFICATION_CONSTRAINT_VIOLATION',
-      'Email verification violates database constraints.',
-    );
-  }
-
-  throw error;
-}
-
-function mapSessionPersistenceError(error: unknown): never {
-  const ctx = extractPersistenceContext(error);
-  if (!ctx) throw error;
-
-  if (ctx.prismaCode === 'P2002' || ctx.pgCode === '23505') {
-    throw DomainError.conflict(
-      'SESSION_CONFLICT',
-      'Session token already exists.',
-    );
-  }
-
-  if (ctx.prismaCode === 'P2003' || ctx.pgCode === '23503') {
-    throw DomainError.notFound('USER_NOT_FOUND', 'User account not found.');
-  }
-
-  if (ctx.pgCode === '23514') {
-    throw DomainError.validation(
-      'SESSION_CONSTRAINT_VIOLATION',
-      'Session data violates database constraints.',
-    );
-  }
-
-  throw error;
-}
-
-function mapResendOtpPersistenceError(error: unknown): never {
-  const ctx = extractPersistenceContext(error);
-  if (!ctx) throw error;
-
-  if (ctx.prismaCode === 'P2003' || ctx.pgCode === '23503') {
-    throw DomainError.notFound('USER_NOT_FOUND', 'User account not found.');
-  }
-
-  if (ctx.pgCode === '23514') {
-    throw DomainError.validation(
-      'VERIFICATION_CONSTRAINT_VIOLATION',
-      'Verification token violates database constraints.',
-    );
-  }
-
-  throw error;
-}
-
-function stringifyUnknown(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (Array.isArray(value)) return value.map(String).join(',');
-  return '';
 }
