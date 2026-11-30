@@ -17,13 +17,13 @@ Under TypeScript's `NodeNext` module resolution (`"moduleResolution": "nodenext"
 
 ### Correct:
 ```typescript
-import { AccountsService } from './accounts.service.js';
+import { UsersService } from './users.service.js';
 import { envSchema } from '../configuration/env.schema.js';
 ```
 
 ### Incorrect (Will fail TypeScript compilation):
 ```typescript
-import { AccountsService } from './accounts.service'; // Error TS2835: Relative import paths need an explicit extension
+import { UsersService } from './users.service'; // Error TS2835: Relative import paths need an explicit extension
 ```
 
 ---

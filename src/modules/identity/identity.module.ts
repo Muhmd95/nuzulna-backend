@@ -1,21 +1,11 @@
 import { Module } from '@nestjs/common';
-import { AccountsModule } from './internal/accounts/accounts.module.js';
-import { AuthenticationModule } from './internal/authentication/authentication.module.js';
-import { ProfilesModule } from './internal/profiles/profiles.module.js';
-import { AuthorizationModule } from './internal/authorization/authorization.module.js';
-import { RolesModule } from './internal/roles/roles.module.js';
-import { AcademicsModule } from './internal/academics/academics.module.js';
+import { AdminModule } from './internal/admin/admin.module.js';
+import { AuthenticationModule } from './internal/auth/auth.module.js';
+import { UsersModule } from './internal/users/users.module.js';
 import { IdentityFacade } from './identity.facade.js';
 
 @Module({
-  imports: [
-    AccountsModule,
-    AuthenticationModule,
-    ProfilesModule,
-    AuthorizationModule,
-    RolesModule,
-    AcademicsModule,
-  ],
+  imports: [AuthenticationModule, UsersModule, AdminModule],
   providers: [IdentityFacade],
   exports: [IdentityFacade],
 })

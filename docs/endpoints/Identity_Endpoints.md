@@ -38,12 +38,9 @@ All endpoints in this document belong to the **Identity** module and are handled
 
 ```
 Identity Module
-├── internal/authentication   ← Auth flows, sessions, OAuth, passwords, tokens
-├── internal/accounts         ← Core user CRUD, /me, status, national ID
-├── internal/profiles         ← Profile CRUD, picture, preferences, housemates
-├── internal/roles            ← Role subtype promotion & management
-├── internal/academics        ← University directory, student verification queue
-└── internal/authorization    ← Guards, decorators, RBAC (no HTTP endpoints)
+├── internal/auth    ← Auth flows, sessions, OAuth, passwords, tokens, guards & RBAC
+├── internal/users   ← Core user CRUD, /me, national ID, profiles, housemates, landlords
+└── internal/admin   ← Admin user moderation, staff & moderator management, university directory
 ```
 
 ---
@@ -155,9 +152,9 @@ flowchart TD
 
 ---
 
-# 1 · `identity/internal/authentication`
+# 1 · `identity/internal/auth`
 
-> **Owns:** `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`
+> **Owns:** `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`, and authorization guards/decorators
 
 ## 1.1 Registration & Login
 
@@ -220,11 +217,21 @@ flowchart TD
 | `GET` | `/users/:userId/oauth` | Bearer (owner/admin) | List linked providers (`uq_oauth_user_provider`) | `oauth_accounts` |
 | `DELETE` | `/users/:userId/oauth/:provider` | Bearer (owner/admin) | Unlink provider. Same safety check | `oauth_accounts`, `user_credentials` (check) |
 
+## 1.8 Authorization Infrastructure (Guards & Decorators)
+
+No HTTP endpoints. Provides:
+
+- **JWT Strategy** — validates access tokens, extracts `user_id` + `role_type`
+- **Role Guard** — `@Roles('admin', 'moderator')` decorator enforcement
+- **Ownership Guard** — ensures `:userId` param matches caller or caller is admin
+- **Permission Guard** — checks `moderators.can_*` flags (`admins` has full administrative authority via role)
+- **Account Status Guard** — blocks `suspended` and `deactivated` accounts from operations
+
 ---
 
-# 2 · `identity/internal/accounts`
+# 2 · `identity/internal/users`
 
-> **Owns:** `users` (core record)
+> **Owns:** `users` (core record), `profiles`, `profile_languages` (`0010`), and `landlords`
 
 ## 2.1 Self Shortcuts (`/me`)
 
@@ -256,20 +263,7 @@ flowchart TD
 | --- | --- | --- | --- | --- |
 | `GET` | `/users/check` | Public | Query `?username=` or `?email=`. Returns `{available: bool}`. Rate-limited | `users` |
 
-## 2.5 Admin User Management
-
-| Method | Path | Auth | Description | Tables |
-| --- | --- | --- | --- | --- |
-| `GET` | `/admin/users` | Bearer (admin) | Full user list, no field restrictions (including `national_id`) | `users` |
-| `PATCH` | `/admin/users/:userId/status` | Bearer (admin) | Force `account_status` transition (`pending_verification`, `incomplete_profile`, `active`, `suspended`, `deactivated`) | `users` |
-| `PATCH` | `/admin/users/:userId/role` | Bearer (admin) | Promote or demote `role_type`. Drops old subtype row first before updating `role_type` / inserting new subtype | `users` + subtype table |
-| `DELETE` | `/admin/users/:userId/lockout` | Bearer (admin) | Clear account lockout: reset `failed_attempts = 0`, clear `locked_until`. Does not reset password | `user_credentials` |
-
----
-
-# 3 · `identity/internal/profiles`
-
-> **Owns:** `profiles`, `profile_languages` (`0010`)
+## 2.5 Profile & Housemate Discovery (`profiles`, `profile_languages`)
 
 ## 3.1 Self Profile (`/me/profile`)
 
@@ -298,15 +292,7 @@ flowchart TD
 | --- | --- | --- | --- | --- |
 | `GET` | `/users/housemates` | Bearer | Users with `open_to_housemates=true` AND `is_public=true`. Filter by `preferences` JSONB (`idx_profiles_preference`) | `profiles`, `profile_languages` |
 
----
-
-# 4 · `identity/internal/roles`
-
-> **Owns:** `landlords`, `staff`, `moderators`, `admins` (disjoint subtype records; `students` dropped in `0010`)
-
-A user holds at most one subtype, enforced by `BEFORE INSERT` triggers (`enforce_subtype_disjointness()`) comparing `users.role_type` to the target subtype table (`0010`).
-
-## 4.1 Landlord — `/users/:userId/landlord`
+## 2.9 Landlord — `/users/:userId/landlord`
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
@@ -316,7 +302,24 @@ A user holds at most one subtype, enforced by `BEFORE INSERT` triggers (`enforce
 
 > `business_name` is required when `owner_type = agency` (`chk_landlords_agency_name`). Mirror this in the service layer.
 
-## 4.2 Staff — `/staff` (Admin only)
+---
+
+# 3 · `identity/internal/admin`
+
+> **Owns:** `staff`, `moderators`, `admins`, `universities`, `campuses` (plus admin moderation operations over `users` and `user_credentials`; `students` dropped in `0010`)
+
+A user holds at most one disjoint subtype, enforced by `BEFORE INSERT` triggers (`enforce_subtype_disjointness()`) comparing `users.role_type` to the target subtype table (`0010`).
+
+## 3.1 Admin User Management
+
+| Method | Path | Auth | Description | Tables |
+| --- | --- | --- | --- | --- |
+| `GET` | `/admin/users` | Bearer (admin) | Full user list, no field restrictions (including `national_id`) | `users` |
+| `PATCH` | `/admin/users/:userId/status` | Bearer (admin) | Force `account_status` transition (`pending_verification`, `incomplete_profile`, `active`, `suspended`, `deactivated`) | `users` |
+| `PATCH` | `/admin/users/:userId/role` | Bearer (admin) | Promote or demote `role_type`. Drops old subtype row first before updating `role_type` / inserting new subtype | `users` + subtype table |
+| `DELETE` | `/admin/users/:userId/lockout` | Bearer (admin) | Clear account lockout: reset `failed_attempts = 0`, clear `locked_until`. Does not reset password | `user_credentials` |
+
+## 3.2 Staff — `/staff` (Admin only)
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
@@ -326,7 +329,7 @@ A user holds at most one subtype, enforced by `BEFORE INSERT` triggers (`enforce
 | `PATCH` | `/staff/:staffId` | Bearer (admin) | Update `job_title`, `salary`, `working_hours`, `status` | `staff` |
 | `DELETE` | `/staff/:staffId` | Bearer (admin) | Set `status = inactive` | `staff` |
 
-## 4.3 Moderator — `/moderators` (Admin only)
+## 3.3 Moderator — `/moderators` (Admin only)
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
@@ -338,13 +341,7 @@ A user holds at most one subtype, enforced by `BEFORE INSERT` triggers (`enforce
 
 > **Admins (`admins`):** `admins.permissions` was dropped in migration `0010`; admin accounts hold `role_type = 'admin'` and a row in `admins (admin_id, updated_at)`.
 
----
-
-# 5 · `identity/internal/academics`
-
-> **Owns:** `universities`, `campuses` (reference directory; `students` table was dropped in `0010`)
-
-## 5.1 University & Campus Directory
+## 3.4 University & Campus Directory
 
 Universities and campuses are reference data provisioned by admins (or seeds).
 
@@ -355,18 +352,6 @@ Universities and campuses are reference data provisioned by admins (or seeds).
 | `POST` | `/admin/universities` | Bearer (admin) | Create university. Body: `{name, city, website?}`. 409 on duplicate name | `universities` |
 | `PATCH` | `/admin/universities/:universityId` | Bearer (admin) | Update `name`, `city`, `website` | `universities` |
 | `DELETE` | `/admin/universities/:universityId` | Bearer (admin) | Remove university (cascades `campuses`) | `universities`, `campuses` |
-
----
-
-# 6 · `identity/internal/authorization`
-
-No HTTP endpoints. Provides:
-
-- **JWT Strategy** — validates access tokens, extracts `user_id` + `role_type`
-- **Role Guard** — `@Roles('admin', 'moderator')` decorator enforcement
-- **Ownership Guard** — ensures `:userId` param matches caller or caller is admin
-- **Permission Guard** — checks `moderators.can_*` flags (`admins` has full administrative authority via role)
-- **Account Status Guard** — blocks `suspended` and `deactivated` accounts from operations
 
 ---
 
@@ -431,13 +416,10 @@ GET /users?after_created_at=2024-01-01T00:00:00Z&after_user_id=4200&limit=25
 
 | # | Internal Sub-module | Prefix(es) | Endpoints | Auth |
 | --- | --- | --- | ---:| --- |
-| 1 | `authentication` | `/auth/*`, `/me/sessions`, `/me/oauth`, `/users/:id/sessions`, `/users/:id/oauth` | 19 | Mixed |
-| 2 | `accounts` | `/me`, `/users/*`, `/admin/users/*` | 10 | Mixed (1 public) |
-| 3 | `profiles` | `/me/profile/*`, `/users/:id/profile/*`, `/users/housemates` | 12 | All authed |
-| 4 | `roles` | `/users/:id/landlord`, `/staff/*`, `/moderators/*` | 10 | All authed |
-| 5 | `academics` | `/universities/*`, `/admin/universities/*` | 5 | Mixed (2 public) |
-| 6 | `authorization` | *(none — infrastructure)* | 0 | — |
-| | **Total** | | **56** | |
+| 1 | `auth` | `/auth/*`, `/me/sessions`, `/me/oauth`, `/users/:id/sessions`, `/users/:id/oauth` (+ guards/RBAC) | 22 | Mixed |
+| 2 | `users` | `/me`, `/users/*`, `/me/profile/*`, `/users/:id/profile/*`, `/users/housemates`, `/users/:id/landlord` | 23 | Mixed (1 public) |
+| 3 | `admin` | `/admin/users/*`, `/staff/*`, `/moderators/*`, `/universities/*`, `/admin/universities/*` | 19 | Mixed (2 public) |
+| | **Total** | | **64** | |
 
 ---
 

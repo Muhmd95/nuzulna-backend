@@ -14,7 +14,7 @@ Keep tests predictable, fast, and aligned with the Vitest setups in `vitest.conf
 
 - **Unit specs (co-located in `src/`):**
   - `<feature>.controller.spec.ts` — instantiate controller directly with mocked service; verify delegation and output.
-  - `<feature>.service.spec.ts` — instantiate service directly with mocked repository/ports, `new TracingService()`, and mocked `Logger`; verify business logic, `DomainError`, span instrumentation, and that sensitive values (passwords, OTPs, tokens) never appear in log payloads.
+  - `<feature>.service.spec.ts` — instantiate service directly with mocked repository/ports and mocked `Logger` (plus `new TracingService()` only if the service uses manual spans); verify business logic, `DomainError`, and that sensitive values (passwords, OTPs, tokens) never appear in log payloads.
   - `<feature>.repository.spec.ts` — instantiate repository with mocked `PrismaService`; verify `data`/`select` arguments and error mapping (`P2002`, `23505`, `23514`, `23503`).
 - **Database integration specs (`test/database/`):**
   - `test/database/<module>-<feature>.db-spec.ts` — test real PostgreSQL queries, constraints, triggers, and `citext`/unique mappings inside a rolled-back `prisma.$transaction(...)` (using `SAVEPOINT` when testing error cases inside the same transaction).

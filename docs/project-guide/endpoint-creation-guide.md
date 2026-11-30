@@ -2,7 +2,7 @@
 
 This guide explains how to build any new HTTP endpoint in **Nuzulna Backend** so it integrates cleanly with all existing platform setups: **Routing & DTO Validation**, **Global Error Handling**, **Pino Structured Logging**, **OpenTelemetry Tracing**, **Swagger / OpenAPI**, **Prisma + PostgreSQL**, and **Modular Monolith Boundaries**.
 
-For a working reference implementation, see `src/modules/identity/internal/authentication/` (`POST /api/v1/auth/register`).
+For a working reference implementation, see `src/modules/identity/internal/auth/` (`POST /api/v1/auth/register`).
 
 ---
 
@@ -44,23 +44,23 @@ flowchart TD
 Every feature belongs inside its owning domain module under `src/modules/<domain>/internal/<feature>/`:
 
 ```text
-src/modules/identity/internal/authentication/
-├── authentication.module.ts
-├── authentication.controller.ts
-├── authentication.service.ts
-├── authentication.repository.ts
+src/modules/identity/internal/auth/
+├── auth.module.ts
+├── auth.controller.ts
+├── auth.service.ts
+├── auth.repository.ts
 ├── dto/
 │   ├── register.dto.ts
 │   └── register.dto.spec.ts
 ├── domain/          # Optional pure helpers (crypto, state rules, no Nest imports)
 ├── ports/           # Optional interface + DI token for external adapters (mailer, storage)
-└── *.spec.ts        # Unit tests alongside the classes they test
+└── specs/           # Unit tests alongside the classes they test
 ```
 
 ### Mandatory TypeScript, ESM & DI Conventions
 1. **Explicit `.js` on ALL relative imports** (NodeNext ESM):
    ```typescript
-   import { AuthenticationService } from './authentication.service.js';
+   import { AuthenticationService } from './auth.service.js';
    import { DomainError } from '../../../../shared/errors/index.js';
    ```
 2. **Explicit `@Inject(Token)` on EVERY constructor parameter**:
@@ -235,7 +235,7 @@ Controllers only define HTTP routing, status codes, DTO binding, and Swagger met
 ```typescript
 import { Body, Controller, HttpCode, HttpStatus, Inject, Post } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { AuthenticationService } from './authentication.service.js';
+import { AuthenticationService } from './auth.service.js';
 import { RegisterDto, RegisterResponseDto } from './dto/register.dto.js';
 
 @ApiTags('Identity - Authentication')
