@@ -7,15 +7,20 @@ import { TracingService } from '../../../../platform/telemetry/tracing.service.j
 import { DomainError } from '../../../../shared/errors/index.js';
 import { AuthenticationRepository } from './auth.repository.js';
 import type {
+  ClearSessionCookieOptions,
   IssuedLoginSession,
   IssueLoginSessionInput,
   JwtAccessClaims,
   LoginCredentialsRecord,
   LoginResult,
+  LogoutSessionInput,
+  RefreshResult,
+  RefreshSessionInput,
   RequestSessionContext,
   VerifyEmailResult,
 } from './auth.types.js';
 import {
+  buildClearSessionCookieOptions,
   buildRefreshTokenCookieOptions,
   generateNumericOtp,
   generateRefreshToken,
@@ -26,20 +31,19 @@ import {
 import { AccountStatus, UserRoleType } from './domain/identity.enums.js';
 import {
   type ForgotPasswordDto,
-  type ResetPasswordDto,
-} from './dto/creds.dto.js';
-import { type LoginDto, LoginResponseDto } from './dto/login.dto.js';
-import {
+  type LoginDto,
+  LoginResponseDto,
+  RefreshResponseDto,
   type RegisterDto,
   type RegisterLandlordDto,
   RegisterLandlordResponseDto,
   RegisterResponseDto,
-} from './dto/register.dto.js';
-import {
   type ResendOtpDto,
+  type ResetPasswordDto,
+  SessionCredentialsSchema,
   type VerifyEmailDto,
   VerifyEmailResponseDto,
-} from './dto/verify.dto.js';
+} from './dto/auth.dto.js';
 import {
   VERIFICATION_EMAIL_PORT,
   type VerificationEmailPort,
@@ -203,9 +207,7 @@ export class AuthenticationService {
     const sessionId = randomUUID();
     const refreshToken = generateRefreshToken();
     const refreshTokenHash = hashSha256Hex(refreshToken);
-    const sessionExpiresAt = new Date(
-      Date.now() + this.config.sessionTtlDays * 24 * 60 * 60 * 1000,
-    );
+    const sessionExpiresAt = this.computeSessionExpiresAt();
 
     await this.repository.createUserSession({
       sessionId,
@@ -216,23 +218,138 @@ export class AuthenticationService {
       ipAddress: input.ipAddress,
     });
 
-    const userId = input.userId.toString();
+    return this.signAccessSession({
+      userId: input.userId.toString(),
+      roleType: input.roleType,
+      sessionId,
+      refreshToken,
+      sessionExpiresAt,
+    });
+  }
+
+  async refreshSession(input: RefreshSessionInput): Promise<RefreshResult> {
+    const credentials = this.validateSessionCredentials(input);
+    const currentRefreshTokenHash = hashSha256Hex(credentials.refreshToken);
+    const newRefreshToken = generateRefreshToken();
+    const newRefreshTokenHash = hashSha256Hex(newRefreshToken);
+    const sessionExpiresAt = this.computeSessionExpiresAt();
+
+    const rotated = await this.repository.rotateUserSession({
+      currentRefreshTokenHash,
+      sessionId: credentials.sessionId,
+      newRefreshTokenHash,
+      newExpiresAt: sessionExpiresAt,
+      userAgent: input.userAgent,
+      ipAddress: input.ipAddress,
+    });
+
+    const session = await this.signAccessSession({
+      userId: rotated.user_id,
+      roleType: rotated.role_type,
+      sessionId: rotated.session_id,
+      refreshToken: newRefreshToken,
+      sessionExpiresAt,
+    });
+
+    this.logger.log(
+      {
+        userId: rotated.user_id,
+        sessionId: rotated.session_id,
+        roleType: rotated.role_type,
+      },
+      'User session refreshed',
+    );
+
+    return {
+      response: RefreshResponseDto.create({
+        user: {
+          user_id: rotated.user_id,
+          user_name: rotated.user_name,
+          email: rotated.email,
+          role_type: rotated.role_type,
+          account_status: rotated.account_status,
+        },
+        access_token: session.accessToken,
+        refreshed_at: new Date().toISOString(),
+      } satisfies RefreshResponseDto),
+      session,
+    };
+  }
+
+  async logout(input: LogoutSessionInput): Promise<ClearSessionCookieOptions> {
+    const credentials = this.validateSessionCredentials(input);
+    const refreshTokenHash = hashSha256Hex(credentials.refreshToken);
+
+    const revoked = await this.repository.revokeUserSession({
+      refreshTokenHash,
+      sessionId: credentials.sessionId,
+    });
+
+    this.logger.log(
+      {
+        userId: revoked.user_id,
+        sessionId: revoked.session_id,
+      },
+      'User session revoked',
+    );
+
+    return buildClearSessionCookieOptions(this.config.isProduction);
+  }
+
+  private computeSessionExpiresAt(): Date {
+    return new Date(
+      Date.now() + this.config.sessionTtlDays * 24 * 60 * 60 * 1000,
+    );
+  }
+
+  private async signAccessSession(input: {
+    readonly userId: string;
+    readonly roleType: UserRoleType;
+    readonly sessionId: string;
+    readonly refreshToken: string;
+    readonly sessionExpiresAt: Date;
+  }): Promise<IssuedLoginSession> {
     const claims: JwtAccessClaims = {
-      sub: userId,
-      user_id: userId,
+      sub: input.userId,
+      user_id: input.userId,
       roles: [input.roleType],
     };
     const accessToken = await this.jwtService.signAsync(claims);
 
     return {
       accessToken,
-      refreshToken,
-      sessionId,
-      sessionExpiresAt,
+      refreshToken: input.refreshToken,
+      sessionId: input.sessionId,
+      sessionExpiresAt: input.sessionExpiresAt,
       cookieOptions: buildRefreshTokenCookieOptions(
-        sessionExpiresAt,
+        input.sessionExpiresAt,
         this.config.isProduction,
       ),
+    };
+  }
+
+  private validateSessionCredentials(input: {
+    readonly refreshToken?: string | undefined;
+    readonly sessionId?: string | undefined;
+  }): {
+    readonly refreshToken: string;
+    readonly sessionId?: string | undefined;
+  } {
+    const parsed = SessionCredentialsSchema.safeParse({
+      refresh_token: input.refreshToken,
+      ...(input.sessionId !== undefined ? { session_id: input.sessionId } : {}),
+    });
+
+    if (!parsed.success) {
+      throw DomainError.unauthorized(
+        'INVALID_OR_EXPIRED_SESSION',
+        'Your session is invalid or has expired.',
+      );
+    }
+
+    return {
+      refreshToken: parsed.data.refresh_token,
+      sessionId: parsed.data.session_id,
     };
   }
 

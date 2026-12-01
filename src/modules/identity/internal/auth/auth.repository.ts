@@ -19,6 +19,10 @@ import type {
   ReissueVerificationOtpInput,
   ResetPasswordRecord,
   ResetPasswordWithTokenInput,
+  RevokedUserSessionRecord,
+  RevokeUserSessionInput,
+  RotatedUserSessionRecord,
+  RotateUserSessionInput,
   VerifiedUserRecord,
   VerifyUserEmailInput,
 } from './auth.types.js';
@@ -233,6 +237,81 @@ export class AuthenticationRepository {
 
         return session;
       });
+    } catch (error: unknown) {
+      mapPrismaPersistenceError(error, SESSION_ERROR_POLICY);
+    }
+  }
+
+  async rotateUserSession(
+    input: RotateUserSessionInput,
+  ): Promise<RotatedUserSessionRecord> {
+    try {
+      const rows = await this.prisma.$queryRaw<RotatedUserSessionRecord[]>`
+        UPDATE user_sessions AS s
+        SET
+          refresh_token_hash = ${input.newRefreshTokenHash},
+          expires_at = ${input.newExpiresAt}::timestamptz,
+          user_agent = COALESCE(${input.userAgent ?? null}::varchar, s.user_agent),
+          ip_address = COALESCE(${input.ipAddress ?? null}::inet, s.ip_address)
+        FROM users AS u
+        WHERE u.user_id = s.user_id
+          AND s.refresh_token_hash = ${input.currentRefreshTokenHash}
+          AND (${input.sessionId ?? null}::uuid IS NULL OR s.session_id = ${input.sessionId ?? null}::uuid)
+          AND s.revoked_at IS NULL
+          AND s.expires_at > now()
+          AND u.account_status IN (
+            ${AccountStatus.INCOMPLETE_PROFILE}::account_status,
+            ${AccountStatus.ACTIVE}::account_status
+          )
+        RETURNING
+          s.session_id::text AS session_id,
+          u.user_id::text AS user_id,
+          u.user_name::text AS user_name,
+          u.email::text AS email,
+          u.role_type::text AS role_type,
+          u.account_status::text AS account_status,
+          s.expires_at
+      `;
+
+      const rotated = rows[0];
+      if (!rotated) {
+        throw DomainError.unauthorized(
+          'INVALID_OR_EXPIRED_SESSION',
+          'Your session is invalid or has expired.',
+        );
+      }
+
+      return rotated;
+    } catch (error: unknown) {
+      mapPrismaPersistenceError(error, SESSION_ERROR_POLICY);
+    }
+  }
+
+  async revokeUserSession(
+    input: RevokeUserSessionInput,
+  ): Promise<RevokedUserSessionRecord> {
+    try {
+      const rows = await this.prisma.$queryRaw<RevokedUserSessionRecord[]>`
+        UPDATE user_sessions
+        SET revoked_at = now()
+        WHERE refresh_token_hash = ${input.refreshTokenHash}
+          AND (${input.sessionId ?? null}::uuid IS NULL OR session_id = ${input.sessionId ?? null}::uuid)
+          AND revoked_at IS NULL
+          AND expires_at > now()
+        RETURNING
+          session_id::text AS session_id,
+          user_id::text AS user_id
+      `;
+
+      const revoked = rows[0];
+      if (!revoked) {
+        throw DomainError.unauthorized(
+          'INVALID_OR_EXPIRED_SESSION',
+          'Your session is invalid or has expired.',
+        );
+      }
+
+      return revoked;
     } catch (error: unknown) {
       mapPrismaPersistenceError(error, SESSION_ERROR_POLICY);
     }

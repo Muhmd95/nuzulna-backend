@@ -17,6 +17,13 @@ export interface RefreshTokenCookieOptions {
   readonly expires: Date;
 }
 
+export interface ClearSessionCookieOptions {
+  readonly httpOnly: true;
+  readonly secure: boolean;
+  readonly sameSite: 'lax';
+  readonly path: string;
+}
+
 /** Hashes a plaintext password using Argon2id (PHC string fits VARCHAR(128)). */
 export async function hashPassword(password: string): Promise<string> {
   return argon2.hash(password, {
@@ -59,6 +66,49 @@ export function buildRefreshTokenCookieOptions(
     path: '/api/v1/auth',
     expires: expiresAt,
   };
+}
+
+/** Builds matching HttpOnly cookie options for clearing session cookies. */
+export function buildClearSessionCookieOptions(
+  isProduction: boolean,
+): ClearSessionCookieOptions {
+  return {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: 'lax',
+    path: '/api/v1/auth',
+  };
+}
+
+/** Parses an HTTP Cookie header string into a key-value map. */
+export function parseCookies(
+  cookieHeader: string | undefined,
+): Record<string, string> {
+  if (!cookieHeader) {
+    return {};
+  }
+
+  const cookies: Record<string, string> = {};
+  for (const part of cookieHeader.split(';')) {
+    const separatorIndex = part.indexOf('=');
+    if (separatorIndex <= 0) {
+      continue;
+    }
+
+    const name = part.slice(0, separatorIndex).trim();
+    const rawValue = part.slice(separatorIndex + 1).trim();
+    if (!name) {
+      continue;
+    }
+
+    try {
+      cookies[name] = decodeURIComponent(rawValue);
+    } catch {
+      cookies[name] = rawValue;
+    }
+  }
+
+  return cookies;
 }
 
 /** Generates a cryptographically random numeric OTP of the requested length. */

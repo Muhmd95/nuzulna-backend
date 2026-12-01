@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Request, Response } from 'express';
 import { AuthenticationController } from '../auth.controller.js';
 import type { AuthenticationService } from '../auth.service.js';
 
@@ -26,5 +27,108 @@ describe('AuthenticationController', () => {
 
     await expect(controller.register(payload)).resolves.toEqual(expected);
     expect(registerMock).toHaveBeenCalledWith(payload);
+  });
+
+  it('extracts cookies for refresh, delegates to service, and attaches rotated cookies', async () => {
+    const sessionId = '11111111-1111-4111-8111-111111111111';
+    const cookieOptions = {
+      httpOnly: true as const,
+      secure: false,
+      sameSite: 'lax' as const,
+      path: '/api/v1/auth',
+      expires: new Date('2026-12-30T00:00:00.000Z'),
+    };
+    const refreshResponse = {
+      access_token: 'new-jwt',
+      user: {
+        user_id: '1',
+        user_name: 'mohamed95',
+        email: 'mohamed@example.com',
+        role_type: 'standard' as const,
+        account_status: 'active' as const,
+      },
+      refreshed_at: '2026-12-01T00:00:00.000Z',
+    };
+    const refreshSessionMock = vi.fn().mockResolvedValue({
+      response: refreshResponse,
+      session: {
+        accessToken: 'new-jwt',
+        refreshToken: 'rotated-refresh',
+        sessionId,
+        sessionExpiresAt: cookieOptions.expires,
+        cookieOptions,
+      },
+    });
+    const controller = new AuthenticationController({
+      refreshSession: refreshSessionMock,
+    } as unknown as AuthenticationService);
+
+    const req = {
+      get: vi.fn((header: string) => {
+        if (header.toLowerCase() === 'cookie') {
+          return `session_id=${sessionId}; refresh_token=old-refresh`;
+        }
+        if (header.toLowerCase() === 'user-agent') {
+          return 'vitest-agent';
+        }
+        return undefined;
+      }),
+      ip: '127.0.0.1',
+      body: undefined,
+    } as unknown as Request;
+    const cookieSpy = vi.fn();
+    const res = { cookie: cookieSpy } as unknown as Response;
+
+    await expect(controller.refresh(req, res)).resolves.toEqual(
+      refreshResponse,
+    );
+    expect(refreshSessionMock).toHaveBeenCalledWith({
+      refreshToken: 'old-refresh',
+      sessionId,
+      userAgent: 'vitest-agent',
+      ipAddress: '127.0.0.1',
+    });
+    expect(cookieSpy).toHaveBeenCalledWith(
+      'session_id',
+      sessionId,
+      cookieOptions,
+    );
+    expect(cookieSpy).toHaveBeenCalledWith(
+      'refresh_token',
+      'rotated-refresh',
+      cookieOptions,
+    );
+  });
+
+  it('extracts fallback body credentials for logout and clears session cookies', async () => {
+    const clearOptions = {
+      httpOnly: true as const,
+      secure: false,
+      sameSite: 'lax' as const,
+      path: '/api/v1/auth',
+    };
+    const logoutMock = vi.fn().mockResolvedValue(clearOptions);
+    const controller = new AuthenticationController({
+      logout: logoutMock,
+    } as unknown as AuthenticationService);
+
+    const sessionId = '11111111-1111-4111-8111-111111111111';
+    const req = {
+      get: vi.fn().mockReturnValue(undefined),
+      body: {
+        refresh_token: 'body-refresh',
+        session_id: sessionId,
+      },
+    } as unknown as Request;
+    const clearCookieSpy = vi.fn();
+    const res = { clearCookie: clearCookieSpy } as unknown as Response;
+
+    await expect(controller.logout(req, res)).resolves.toBeUndefined();
+    expect(logoutMock).toHaveBeenCalledWith({
+      refreshToken: 'body-refresh',
+      sessionId,
+    });
+    expect(clearCookieSpy).toHaveBeenCalledWith('session_id', clearOptions);
+    expect(clearCookieSpy).toHaveBeenCalledWith('refresh_token', clearOptions);
   });
 });

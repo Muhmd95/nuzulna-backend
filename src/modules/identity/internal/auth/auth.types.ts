@@ -3,13 +3,19 @@ import type {
   landlord_owner_type,
   user_role_type,
 } from '../../../../generated/prisma/enums.js';
-import type { RefreshTokenCookieOptions } from './domain/auth-crypto.js';
+import type {
+  ClearSessionCookieOptions,
+  RefreshTokenCookieOptions,
+} from './domain/auth-crypto.js';
 import type {
   LandlordOwnerType,
   UserRoleType,
 } from './domain/identity.enums.js';
-import type { LoginResponseDto } from './dto/login.dto.js';
-import type { VerifyEmailResponseDto } from './dto/verify.dto.js';
+import type {
+  LoginResponseDto,
+  RefreshResponseDto,
+  VerifyEmailResponseDto,
+} from './dto/auth.dto.js';
 
 // =========================================================
 // Repository Inputs & Records
@@ -130,6 +136,35 @@ export interface CreatedUserSessionRecord {
   readonly created_at: Date;
 }
 
+export interface RotateUserSessionInput {
+  readonly currentRefreshTokenHash: string;
+  readonly sessionId?: string | undefined;
+  readonly newRefreshTokenHash: string;
+  readonly newExpiresAt: Date;
+  readonly userAgent?: string | undefined;
+  readonly ipAddress?: string | undefined;
+}
+
+export interface RotatedUserSessionRecord {
+  readonly session_id: string;
+  readonly user_id: string;
+  readonly user_name: string;
+  readonly email: string;
+  readonly role_type: user_role_type;
+  readonly account_status: account_status;
+  readonly expires_at: Date;
+}
+
+export interface RevokeUserSessionInput {
+  readonly refreshTokenHash: string;
+  readonly sessionId?: string | undefined;
+}
+
+export interface RevokedUserSessionRecord {
+  readonly session_id: string;
+  readonly user_id: string;
+}
+
 // =========================================================
 // Service Workflow & Session Contracts
 // =========================================================
@@ -137,6 +172,16 @@ export interface CreatedUserSessionRecord {
 export interface RequestSessionContext {
   readonly userAgent?: string | undefined;
   readonly ipAddress?: string | undefined;
+}
+
+export interface RefreshSessionInput extends RequestSessionContext {
+  readonly refreshToken?: string | undefined;
+  readonly sessionId?: string | undefined;
+}
+
+export interface LogoutSessionInput {
+  readonly refreshToken?: string | undefined;
+  readonly sessionId?: string | undefined;
 }
 
 export interface IssueLoginSessionInput {
@@ -167,3 +212,5 @@ export interface AuthSessionResponse<TResponse> {
 
 export type VerifyEmailResult = AuthSessionResponse<VerifyEmailResponseDto>;
 export type LoginResult = AuthSessionResponse<LoginResponseDto>;
+export type RefreshResult = AuthSessionResponse<RefreshResponseDto>;
+export type { ClearSessionCookieOptions };

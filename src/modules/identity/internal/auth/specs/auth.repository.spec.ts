@@ -136,4 +136,84 @@ describe('AuthenticationRepository', () => {
 
     await expect(repo.createRegisteredUser(baseInput)).rejects.toBe(dbError);
   });
+
+  it('rotates an active session in a single atomic query', async () => {
+    const rotatedRow = {
+      session_id: '11111111-1111-4111-8111-111111111111',
+      user_id: '42',
+      user_name: 'mohamed95',
+      email: 'mohamed@example.com',
+      role_type: 'standard' as const,
+      account_status: 'active' as const,
+      expires_at: new Date('2026-12-30T10:00:00.000Z'),
+    };
+    const queryRawMock = vi.fn().mockResolvedValue([rotatedRow]);
+    const prisma = {
+      $queryRaw: queryRawMock,
+    } as unknown as PrismaService;
+    const repo = new AuthenticationRepository(prisma);
+
+    const result = await repo.rotateUserSession({
+      currentRefreshTokenHash: 'a'.repeat(64),
+      sessionId: rotatedRow.session_id,
+      newRefreshTokenHash: 'b'.repeat(64),
+      newExpiresAt: rotatedRow.expires_at,
+      userAgent: 'vitest',
+      ipAddress: '127.0.0.1',
+    });
+
+    expect(queryRawMock).toHaveBeenCalledTimes(1);
+    expect(result).toEqual(rotatedRow);
+  });
+
+  it('throws DomainError.unauthorized when rotateUserSession matches no active session', async () => {
+    const queryRawMock = vi.fn().mockResolvedValue([]);
+    const prisma = {
+      $queryRaw: queryRawMock,
+    } as unknown as PrismaService;
+    const repo = new AuthenticationRepository(prisma);
+
+    await expect(
+      repo.rotateUserSession({
+        currentRefreshTokenHash: 'a'.repeat(64),
+        newRefreshTokenHash: 'b'.repeat(64),
+        newExpiresAt: new Date('2026-12-30T10:00:00.000Z'),
+      }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_OR_EXPIRED_SESSION',
+      category: 'UNAUTHORIZED',
+    });
+  });
+
+  it('revokes an active session in a single atomic query and rejects missing/expired sessions', async () => {
+    const revokedRow = {
+      session_id: '11111111-1111-4111-8111-111111111111',
+      user_id: '42',
+    };
+    const queryRawMock = vi
+      .fn()
+      .mockResolvedValueOnce([revokedRow])
+      .mockResolvedValueOnce([]);
+    const prisma = {
+      $queryRaw: queryRawMock,
+    } as unknown as PrismaService;
+    const repo = new AuthenticationRepository(prisma);
+
+    await expect(
+      repo.revokeUserSession({
+        refreshTokenHash: 'a'.repeat(64),
+        sessionId: revokedRow.session_id,
+      }),
+    ).resolves.toEqual(revokedRow);
+
+    await expect(
+      repo.revokeUserSession({
+        refreshTokenHash: 'a'.repeat(64),
+        sessionId: revokedRow.session_id,
+      }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_OR_EXPIRED_SESSION',
+      category: 'UNAUTHORIZED',
+    });
+  });
 });

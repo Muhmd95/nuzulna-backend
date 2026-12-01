@@ -8,27 +8,34 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AuthenticationService } from './auth.service.js';
-import type { IssuedLoginSession } from './auth.types.js';
+import type {
+  ClearSessionCookieOptions,
+  IssuedLoginSession,
+} from './auth.types.js';
 import {
+  parseCookies,
   REFRESH_TOKEN_COOKIE_NAME,
   SESSION_ID_COOKIE_NAME,
 } from './domain/auth-crypto.js';
-import { ForgotPasswordDto, ResetPasswordDto } from './dto/creds.dto.js';
-import { LoginDto, LoginResponseDto } from './dto/login.dto.js';
 import {
+  ForgotPasswordDto,
+  LoginDto,
+  LoginResponseDto,
+  OptionalSessionBodySchema,
+  RefreshResponseDto,
   RegisterDto,
   RegisterLandlordDto,
   RegisterLandlordResponseDto,
   RegisterResponseDto,
-} from './dto/register.dto.js';
-import {
   ResendOtpDto,
+  ResetPasswordDto,
+  SessionCredentialsDto,
   VerifyEmailDto,
   VerifyEmailResponseDto,
-} from './dto/verify.dto.js';
+} from './dto/auth.dto.js';
 
 @ApiTags('Identity - Authentication')
 @Controller('auth')
@@ -223,6 +230,75 @@ export class AuthenticationController {
     await this.service.resetPassword(dto);
   }
 
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Rotate the refresh token and issue a new JWT access token',
+  })
+  @ApiBody({ type: SessionCredentialsDto, required: false })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: RefreshResponseDto,
+    description:
+      'Session refreshed with JWT access token and rotated HttpOnly session_id and refresh_token cookies',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing, invalid, revoked, or expired session',
+  })
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<RefreshResponseDto> {
+    const credentials = this.extractSessionCredentials(req);
+    const result = await this.service.refreshSession({
+      ...credentials,
+      userAgent: req.get('user-agent'),
+      ipAddress: req.ip,
+    });
+
+    this.attachSessionCookies(res, result.session);
+    return result.response;
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Revoke the active session and clear authentication cookies',
+  })
+  @ApiBody({ type: SessionCredentialsDto, required: false })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Session revoked and authentication cookies cleared',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing, invalid, revoked, or expired session',
+  })
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const credentials = this.extractSessionCredentials(req);
+    const clearOptions = await this.service.logout(credentials);
+    this.clearSessionCookies(res, clearOptions);
+  }
+
+  private extractSessionCredentials(req: Request): {
+    readonly refreshToken?: string | undefined;
+    readonly sessionId?: string | undefined;
+  } {
+    const cookies = parseCookies(req.get('cookie'));
+    const bodyInput: unknown = req.body ?? {};
+    const parsedBody = OptionalSessionBodySchema.safeParse(bodyInput);
+    const body = parsedBody.success ? parsedBody.data : {};
+
+    return {
+      refreshToken: cookies[REFRESH_TOKEN_COOKIE_NAME] ?? body.refresh_token,
+      sessionId: cookies[SESSION_ID_COOKIE_NAME] ?? body.session_id,
+    };
+  }
+
   private attachSessionCookies(
     res: Response,
     session: IssuedLoginSession,
@@ -237,5 +313,13 @@ export class AuthenticationController {
       session.refreshToken,
       session.cookieOptions,
     );
+  }
+
+  private clearSessionCookies(
+    res: Response,
+    clearOptions: ClearSessionCookieOptions,
+  ): void {
+    res.clearCookie(SESSION_ID_COOKIE_NAME, clearOptions);
+    res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, clearOptions);
   }
 }

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildClearSessionCookieOptions,
   generateNumericOtp,
   hashPassword,
   hashSha256Hex,
+  parseCookies,
   verifyPassword,
 } from './auth-crypto.js';
 
@@ -28,5 +30,28 @@ describe('auth-crypto', () => {
     const digest = hashSha256Hex('123456');
     expect(digest).toMatch(/^[a-f0-9]{64}$/);
     expect(digest).toBe(hashSha256Hex('123456'));
+  });
+
+  it('parses Cookie headers safely including = in values and malformed encodings', () => {
+    expect(parseCookies(undefined)).toEqual({});
+    expect(
+      parseCookies(
+        'session_id=11111111-1111-4111-8111-111111111111; refresh_token=abc%3D123==; bad=%E0%A4%A; ignored',
+      ),
+    ).toEqual({
+      session_id: '11111111-1111-4111-8111-111111111111',
+      refresh_token: 'abc=123==',
+      bad: '%E0%A4%A',
+    });
+  });
+
+  it('builds clear-cookie options matching /api/v1/auth path without expires', () => {
+    expect(buildClearSessionCookieOptions(false)).toEqual({
+      httpOnly: true,
+      secure: false,
+      sameSite: 'lax',
+      path: '/api/v1/auth',
+    });
+    expect(buildClearSessionCookieOptions(true).secure).toBe(true);
   });
 });

@@ -78,6 +78,30 @@ describe('AppController (e2e)', () => {
     );
   });
 
+  it('rejects POST /api/v1/auth/refresh and /logout without session credentials via GlobalExceptionFilter', async () => {
+    const refreshRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh')
+      .expect(401);
+
+    expect(refreshRes.headers['x-request-id']).toBeDefined();
+    expect(refreshRes.body).toMatchObject({
+      statusCode: 401,
+      errorCode: 'INVALID_OR_EXPIRED_SESSION',
+      path: '/api/v1/auth/refresh',
+    });
+
+    const logoutRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .expect(401);
+
+    expect(logoutRes.headers['x-request-id']).toBeDefined();
+    expect(logoutRes.body).toMatchObject({
+      statusCode: 401,
+      errorCode: 'INVALID_OR_EXPIRED_SESSION',
+      path: '/api/v1/auth/logout',
+    });
+  });
+
   afterEach(async () => {
     await app.close();
   });

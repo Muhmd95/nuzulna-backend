@@ -172,6 +172,47 @@ paths:
       summary: Reset user password using the reset token from the email link
       tags:
         - Identity - Authentication
+  /api/v1/auth/refresh:
+    post:
+      operationId: AuthenticationController_refresh
+      parameters: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionCredentialsDto"
+      responses:
+        "200":
+          description: Session refreshed with JWT access token and rotated HttpOnly
+            session_id and refresh_token cookies
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefreshResponseDto"
+        "401":
+          description: Missing, invalid, revoked, or expired session
+      summary: Rotate the refresh token and issue a new JWT access token
+      tags:
+        - Identity - Authentication
+  /api/v1/auth/logout:
+    post:
+      operationId: AuthenticationController_logout
+      parameters: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionCredentialsDto"
+      responses:
+        "204":
+          description: Session revoked and authentication cookies cleared
+        "401":
+          description: Missing, invalid, revoked, or expired session
+      summary: Revoke the active session and clear authentication cookies
+      tags:
+        - Identity - Authentication
 info:
   title: Nuzulna Backend API
   description: Modular Monolith API Specification
@@ -390,10 +431,10 @@ components:
           properties:
             user_id:
               type: string
-              description: Verified user ID
+              description: User ID
             user_name:
               type: string
-              description: Verified username
+              description: Username
             email:
               type: string
               format: email
@@ -417,7 +458,7 @@ components:
                 - active
                 - suspended
                 - deactivated
-              description: Account status after email verification
+              description: Current account status
           required:
             - user_id
             - user_name
@@ -462,10 +503,10 @@ components:
           properties:
             user_id:
               type: string
-              description: Authenticated user ID
+              description: User ID
             user_name:
               type: string
-              description: Authenticated username
+              description: Username
             email:
               type: string
               format: email
@@ -544,3 +585,73 @@ components:
       required:
         - token
         - new_password
+    SessionCredentialsDto:
+      type: object
+      properties:
+        refresh_token:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: Opaque refresh token (normally sent via HttpOnly cookie)
+        session_id:
+          description: Session UUID (normally sent via HttpOnly cookie)
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - refresh_token
+    RefreshResponseDto:
+      type: object
+      properties:
+        access_token:
+          type: string
+          description: Fresh JWT access token containing user_id and roles
+        user:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: User ID
+            user_name:
+              type: string
+              description: Username
+            email:
+              type: string
+              format: email
+              pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+              description: Registered email address
+            role_type:
+              type: string
+              enum:
+                - standard
+                - student
+                - landlord
+                - staff
+                - moderator
+                - admin
+              description: Assigned user role
+            account_status:
+              type: string
+              enum:
+                - pending_verification
+                - incomplete_profile
+                - active
+                - suspended
+                - deactivated
+              description: Current account status
+          required:
+            - user_id
+            - user_name
+            - email
+            - role_type
+            - account_status
+          description: Authenticated user details
+        refreshed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC session refresh timestamp
+      required:
+        - access_token
+        - user
+        - refreshed_at

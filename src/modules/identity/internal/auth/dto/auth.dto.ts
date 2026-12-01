@@ -1,0 +1,254 @@
+import { z } from 'zod';
+import { createZodDto } from 'nestjs-zod';
+import {
+  AccountStatus,
+  LandlordOwnerType,
+  UserRoleType,
+} from '../domain/identity.enums.js';
+
+// =========================================================
+// Shared User Summary Shape
+// =========================================================
+
+export const AuthUserSchema = z.object({
+  user_id: z.string().describe('User ID'),
+  user_name: z.string().describe('Username'),
+  email: z.string().email().describe('Registered email address'),
+  role_type: z.enum(UserRoleType).describe('Assigned user role'),
+  account_status: z.enum(AccountStatus).describe('Current account status'),
+});
+
+// =========================================================
+// Registration DTOs
+// =========================================================
+
+export const RegisterSchema = z.object({
+  user_name: z
+    .string()
+    .trim()
+    .min(3, 'Username must be at least 3 characters.')
+    .max(50, 'Username must be at most 50 characters.')
+    .regex(/^\S+$/, 'Username cannot contain spaces.')
+    .describe('Unique case-insensitive username'),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address.')
+    .max(255, 'Email must be at most 255 characters.')
+    .describe('User email address'),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters.')
+    .max(128, 'Password must be at most 128 characters.')
+    .describe('Account password'),
+});
+
+export class RegisterDto extends createZodDto(RegisterSchema) {}
+
+export const RegisterResponseSchema = z.object({
+  user_id: z.string().describe('Newly created user ID'),
+  user_name: z.string().describe('Registered username'),
+  email: z.string().email().describe('Registered email address'),
+  role_type: z.enum(UserRoleType).describe('Assigned user role'),
+  account_status: z
+    .enum(AccountStatus)
+    .describe('Initial account status awaiting email verification'),
+  created_at: z.string().datetime().describe('UTC creation timestamp'),
+});
+
+export class RegisterResponseDto extends createZodDto(RegisterResponseSchema) {}
+
+export const RegisterLandlordSchema = RegisterSchema.extend({
+  owner_type: z
+    .enum(LandlordOwnerType)
+    .describe('Landlord ownership type (individual or agency)'),
+  business_name: z
+    .string()
+    .trim()
+    .min(2, 'Business name must be at least 2 characters.')
+    .max(150, 'Business name must be at most 150 characters.')
+    .optional()
+    .describe('Business or agency name (required when owner_type is agency)'),
+  business_phone: z
+    .string()
+    .trim()
+    .min(7, 'Business phone must be at least 7 characters.')
+    .max(20, 'Business phone must be at most 20 characters.')
+    .describe('Contact phone number for the landlord'),
+  registration_no: z
+    .string()
+    .trim()
+    .min(2, 'Registration number must be at least 2 characters.')
+    .max(64, 'Registration number must be at most 64 characters.')
+    .optional()
+    .describe('Optional commercial registration number'),
+  about: z
+    .string()
+    .trim()
+    .max(2000, 'About must be at most 2000 characters.')
+    .optional()
+    .describe('Optional landlord bio or description'),
+}).superRefine((data, ctx) => {
+  if (data.owner_type === LandlordOwnerType.AGENCY && !data.business_name) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['business_name'],
+      message: 'Business name is required for agency landlords.',
+    });
+  }
+});
+
+export class RegisterLandlordDto extends createZodDto(RegisterLandlordSchema) {}
+
+export const RegisterLandlordResponseSchema = RegisterResponseSchema.extend({
+  landlord_id: z.string().describe('Landlord ID (matches user_id)'),
+  owner_type: z.enum(LandlordOwnerType).describe('Landlord ownership type'),
+});
+
+export class RegisterLandlordResponseDto extends createZodDto(
+  RegisterLandlordResponseSchema,
+) {}
+
+// =========================================================
+// Email Verification & OTP DTOs
+// =========================================================
+
+export const VerifyEmailSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address.')
+    .max(255, 'Email must be at most 255 characters.')
+    .describe('User email address'),
+  otp: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'OTP must be a 6-digit numeric code.')
+    .describe("6-digit One-Time Password sent to the user's email"),
+});
+
+export class VerifyEmailDto extends createZodDto(VerifyEmailSchema) {}
+
+export const VerifiedUserSchema = AuthUserSchema;
+
+export const VerifyEmailResponseSchema = z.object({
+  access_token: z
+    .string()
+    .describe('JWT access token containing user_id and roles'),
+  user: VerifiedUserSchema.describe('Verified user details'),
+  verified_at: z.string().datetime().describe('UTC verification timestamp'),
+});
+
+export class VerifyEmailResponseDto extends createZodDto(
+  VerifyEmailResponseSchema,
+) {}
+
+export const ResendOtpSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address.')
+    .max(255, 'Email must be at most 255 characters.')
+    .describe('Registered email awaiting verification'),
+});
+
+export class ResendOtpDto extends createZodDto(ResendOtpSchema) {}
+
+// =========================================================
+// Login & Session Refresh / Logout DTOs
+// =========================================================
+
+export const LoginSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address.')
+    .max(255, 'Email must be at most 255 characters.')
+    .describe('User email address'),
+  password: z
+    .string()
+    .min(1, 'Password is required.')
+    .max(128, 'Password must be at most 128 characters.')
+    .describe('Account password'),
+});
+
+export class LoginDto extends createZodDto(LoginSchema) {}
+
+export const LoginUserSchema = AuthUserSchema;
+
+export const LoginResponseSchema = z.object({
+  access_token: z
+    .string()
+    .describe('JWT access token containing user_id and roles'),
+  user: LoginUserSchema.describe('Authenticated user details'),
+  logged_in_at: z.string().datetime().describe('UTC login timestamp'),
+});
+
+export class LoginResponseDto extends createZodDto(LoginResponseSchema) {}
+
+export const SessionCredentialsSchema = z.object({
+  refresh_token: z
+    .string()
+    .trim()
+    .min(1, 'Refresh token is required.')
+    .max(512, 'Invalid refresh token.')
+    .describe('Opaque refresh token (normally sent via HttpOnly cookie)'),
+  session_id: z
+    .string()
+    .trim()
+    .uuid('Invalid session ID.')
+    .optional()
+    .describe('Session UUID (normally sent via HttpOnly cookie)'),
+});
+
+export class SessionCredentialsDto extends createZodDto(
+  SessionCredentialsSchema,
+) {}
+
+export const OptionalSessionBodySchema = SessionCredentialsSchema.partial();
+
+export const RefreshResponseSchema = z.object({
+  access_token: z
+    .string()
+    .describe('Fresh JWT access token containing user_id and roles'),
+  user: LoginUserSchema.describe('Authenticated user details'),
+  refreshed_at: z.string().datetime().describe('UTC session refresh timestamp'),
+});
+
+export class RefreshResponseDto extends createZodDto(RefreshResponseSchema) {}
+
+// =========================================================
+// Password Recovery DTOs
+// =========================================================
+
+export const ForgotPasswordSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address.')
+    .max(255, 'Email must be at most 255 characters.')
+    .describe('Registered user email address'),
+});
+
+export class ForgotPasswordDto extends createZodDto(ForgotPasswordSchema) {}
+
+export const ResetPasswordSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .min(1, 'Reset token is required.')
+    .max(512, 'Invalid reset token.')
+    .describe('Password reset token from the email link'),
+  new_password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters.')
+    .max(128, 'Password must be at most 128 characters.')
+    .describe('New account password'),
+});
+
+export class ResetPasswordDto extends createZodDto(ResetPasswordSchema) {}
