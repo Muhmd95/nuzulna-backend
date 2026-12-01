@@ -15,6 +15,7 @@ This directory provides comprehensive guides for each foundational technology an
 | **NestJS** | Framework & Monolith Runtime | `src/app.module.ts`, `src/modules/`, `src/platform/` | [NestJS Architecture Guide](./nestjs.md) |
 | **TypeScript & NodeNext ESM** | Language & Module System | `tsconfig.json`, `package.json` | [TypeScript & Pure ESM Guide](./typescript-esm.md) |
 | **Vitest & Oxlint** | Testing & Quality Tooling | `vitest.config.ts`, `.oxlintrc.json`, `test/` | [Vitest & Oxlint Guide](./vitest-and-oxlint.md) |
+| **Cloudinary & Multer** | Server-Side Image Upload (WebP) & Deletion | `src/platform/cloudinary/`, `src/platform/configuration/` | [Cloudinary Guide](./cloudinary.md) |
 
 ---
 
@@ -41,8 +42,14 @@ HTTP Request
   │  Fails fast with HTTP 400 Bad Request if invalid
   │
   ▼
+[Multer Interceptor] (Optional on image endpoints — createImageMulterOptions)
+  │  Parses multipart/form-data into memory buffer (no disk temp files)
+  │  Enforces max size (UPLOAD_MAX_FILE_SIZE_MB) & allowed image MIME types
+  │
+  ▼
 [NestJS Controller & Service] (src/modules/*)
   │  Executes domain business rules within 3-layer architecture
+  │  Calls @Global() CloudinaryService (uploadImage / uploadImages / deleteImage / deleteImages)
   │  Optional: creates child sub-spans via TracingService.withSpan()
   │  Emits structured logs via injected Logger
   │

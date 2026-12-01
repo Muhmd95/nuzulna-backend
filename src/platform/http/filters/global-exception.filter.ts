@@ -144,7 +144,21 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       };
     }
 
-    // 4. Unknown / Unhandled Error (Safe 500 without leaking stack traces in production)
+    // 4. Direct Multer Error fallback (if raised outside Nest FileInterceptor)
+    if (isMulterErrorLike(exception)) {
+      const statusCode =
+        exception.code === 'LIMIT_FILE_SIZE'
+          ? HttpStatus.PAYLOAD_TOO_LARGE
+          : HttpStatus.BAD_REQUEST;
+      return {
+        statusCode,
+        errorCode: exception.code,
+        message: exception.message,
+        details: exception.field ? { field: exception.field } : null,
+      };
+    }
+
+    // 5. Unknown / Unhandled Error (Safe 500 without leaking stack traces in production)
     const statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
     const isProd =
       this.config?.isProduction ?? process.env.NODE_ENV === 'production';
@@ -230,4 +244,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       );
     }
   }
+}
+
+function isMulterErrorLike(
+  exception: unknown,
+): exception is Error & { readonly code: string; readonly field?: string } {
+  return (
+    exception instanceof Error &&
+    exception.name === 'MulterError' &&
+    'code' in exception &&
+    typeof exception.code === 'string'
+  );
 }

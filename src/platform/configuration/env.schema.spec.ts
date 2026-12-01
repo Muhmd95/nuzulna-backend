@@ -76,4 +76,32 @@ describe('envSchema', () => {
     });
     expect(withEmpty.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
   });
+
+  it('defaults CLOUDINARY_BASE_FOLDER and allows leaving Cloudinary credentials unset', () => {
+    const config = validateEnv(validBase);
+    expect(config.CLOUDINARY_CLOUD_NAME).toBeUndefined();
+    expect(config.CLOUDINARY_API_KEY).toBeUndefined();
+    expect(config.CLOUDINARY_API_SECRET).toBeUndefined();
+    expect(config.CLOUDINARY_BASE_FOLDER).toBe('nuzulna');
+    expect(config.UPLOAD_MAX_FILE_SIZE_MB).toBe(5);
+  });
+
+  it('rejects partial Cloudinary configuration and accepts complete configuration', () => {
+    expect(() =>
+      validateEnv({
+        ...validBase,
+        CLOUDINARY_CLOUD_NAME: 'demo-cloud',
+      }),
+    ).toThrow(/CLOUDINARY_API_KEY/);
+
+    const validCloudinary = validateEnv({
+      ...validBase,
+      CLOUDINARY_CLOUD_NAME: 'demo-cloud',
+      CLOUDINARY_API_KEY: '123456',
+      CLOUDINARY_API_SECRET: 'secret-value',
+      CLOUDINARY_BASE_FOLDER: 'nuzulna/prod',
+    });
+    expect(validCloudinary.CLOUDINARY_CLOUD_NAME).toBe('demo-cloud');
+    expect(validCloudinary.CLOUDINARY_BASE_FOLDER).toBe('nuzulna/prod');
+  });
 });

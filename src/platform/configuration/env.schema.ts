@@ -58,6 +58,34 @@ export const envSchema = z
       .default(5),
     LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
     FRONTEND_URL: z.string().url().default('http://localhost:5173'),
+    CLOUDINARY_CLOUD_NAME: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
+    CLOUDINARY_API_KEY: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
+    CLOUDINARY_API_SECRET: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
+    CLOUDINARY_BASE_FOLDER: z
+      .string()
+      .trim()
+      .min(1)
+      .regex(
+        /^[a-zA-Z0-9/_-]+$/,
+        'CLOUDINARY_BASE_FOLDER must contain only letters, numbers, slashes, underscores, or hyphens.',
+      )
+      .default('nuzulna'),
+    UPLOAD_MAX_FILE_SIZE_MB: z.coerce.number().int().min(1).max(20).default(5),
   })
   .superRefine((data, ctx) => {
     if (
@@ -69,6 +97,27 @@ export const envSchema = z
         path: ['JWT_SECRET'],
         message: 'JWT_SECRET must be explicitly configured in production.',
       });
+    }
+
+    const cloudinaryFields = [
+      ['CLOUDINARY_CLOUD_NAME', data.CLOUDINARY_CLOUD_NAME],
+      ['CLOUDINARY_API_KEY', data.CLOUDINARY_API_KEY],
+      ['CLOUDINARY_API_SECRET', data.CLOUDINARY_API_SECRET],
+    ] as const;
+    const configuredCount = cloudinaryFields.filter(
+      ([, value]) => value !== undefined,
+    ).length;
+
+    if (configuredCount > 0 && configuredCount < cloudinaryFields.length) {
+      for (const [key, value] of cloudinaryFields) {
+        if (value === undefined) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `${key} is required when Cloudinary is partially configured.`,
+          });
+        }
+      }
     }
   });
 

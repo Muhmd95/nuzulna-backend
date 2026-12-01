@@ -279,4 +279,23 @@ describe('GlobalExceptionFilter', () => {
       error: 'Cannot read property of undefined',
     });
   });
+
+  it('maps MulterError LIMIT_FILE_SIZE to 413 and other Multer errors to 400', () => {
+    const filterDev = new GlobalExceptionFilter(undefined, mockConfigDev);
+    const { mockHost, getStatus, getBody } = createMockHost('/api/v1/upload');
+
+    const sizeError = Object.assign(new Error('File too large'), {
+      name: 'MulterError',
+      code: 'LIMIT_FILE_SIZE',
+      field: 'file',
+    });
+    filterDev.catch(sizeError, mockHost);
+
+    expect(getStatus()).toBe(HttpStatus.PAYLOAD_TOO_LARGE);
+    expect(getBody()).toMatchObject({
+      statusCode: 413,
+      errorCode: 'LIMIT_FILE_SIZE',
+      details: { field: 'file' },
+    });
+  });
 });
