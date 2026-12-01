@@ -37,7 +37,7 @@ Add `domain/*.ts` only when a slice has substantial pure, framework-agnostic fun
 - Put explicit `readonly` TypeScript interfaces for inputs and selected output records (`<Op>Input`, `<Op>Record`) in `<feature>.types.ts` so `<feature>.repository.ts` and `<feature>.service.ts` remain compact.
 - Inject `PrismaService` explicitly: `@Inject(PrismaService) private readonly prisma: PrismaService`.
 - Always specify `select: { ... }` on Prisma queries; never return unprojected full table rows by accident.
-- Wrap persistence errors in an inline `map<Feature>PersistenceError(error: unknown): never` helper inside `<feature>.repository.ts` that maps Prisma (`P2002`, `P2003`, `P2025`) and PostgreSQL (`23505`, `23514`, `23503`) codes to `DomainError.conflict`, `DomainError.validation`, or `DomainError.notFound`, and rethrows unknown errors.
+- Wrap persistence errors in one inline `map<Feature>PersistenceError(error: unknown): never` helper inside `<feature>.repository.ts` using `parsePrismaError(error)` (`../../../../platform/database/prisma-error.mapper.js`). Use plain `if` checks over `dbError.kind` (`UNIQUE`, `FOREIGN_KEY`, `CHECK`, `NOT_FOUND`) and `dbError.target` to throw `DomainError.conflict`, `DomainError.validation`, or `DomainError.notFound`, and rethrow unknown errors unchanged (`throw error`). Never create `*-error.policies.ts` files or policy DSL objects.
 
 ### 3. Implement Service (`<feature>.service.ts`)
 - Inject only needed dependencies explicitly with `@Inject(...)` (`Repository`, `Logger`, and any `ConfigurationService` or `PORT_TOKEN`).

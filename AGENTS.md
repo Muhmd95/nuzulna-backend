@@ -23,7 +23,7 @@ src/modules/<module>/internal/<feature>/
 - **Do not invent extra layers.** Never create `use-cases/`, `mappers/`, `helpers/`, `factories/`, `validators/`, `entities/`, or `serializers/` directories unless explicitly approved.
 - **Group DTOs by resource, not per endpoint:** Put related endpoints' Zod schemas and DTO classes together in `dto/<resource>.dto.ts` (e.g., `dto/users.dto.ts`) rather than making one DTO file per operation.
 - **Keep types in `<feature>.types.ts`:** Put repository `Input`/`Record` and service workflow interfaces in `<feature>.types.ts` so `<feature>.service.ts` and `<feature>.repository.ts` stay compact and readable.
-- **Inline small error policies:** Map DB constraint errors directly inside `<feature>.repository.ts` instead of splitting out separate `domain/*-error.policies.ts` files.
+- **Inline simple error mapping:** Map DB constraint errors directly inside `<feature>.repository.ts` using `parsePrismaError(error)` (`src/platform/database/prisma-error.mapper.js`) and plain `if` checks. Never create `domain/*-error.policies.ts` files or declarative policy DSL objects.
 - **No empty scaffolds or `.gitkeep` clutter:** Never create empty `domain/`, `ports/`, `public/`, or `.gitkeep` files before real code needs them. Small cross-module types can live directly in `<module>.facade.ts`.
 - **No manual spans on simple endpoints:** OpenTelemetry auto-instrumentation already traces HTTP requests (`src/platform/telemetry/tracer.ts`). Do **not** inject `TracingService` or wrap simple CRUD/single-step methods in `withSpan(...)`; reserve manual spans only for complex multi-step workflows.
 
@@ -33,8 +33,8 @@ src/modules/<module>/internal/<feature>/
 - **Explicit DI:** Always annotate constructor parameters with `@Inject(ClassOrToken)` — never rely on implicit `emitDecoratorMetadata`.
 - **Strict TypeScript:** Never use `any` (enforced by `.oxlintrc.json`) and never leave floating promises.
 - **DTOs & Validation:** Use `zod` + `createZodDto(...)` from `nestjs-zod` only. Never use `class-validator` or `class-transformer`. Use `snake_case` JSON wire field names and `.describe(...)` for Swagger.
-- **Errors:** Throw `DomainError.*` (`src/shared/errors/index.js`) from services, repositories, and `domain/`. Never import or throw `HttpException` inside services, repositories, or `domain/`.
-- **Database access:** Put all database queries in `<feature>.repository.ts` using `PrismaService` with explicit `select` projections and explicit `Input`/`Record` interfaces from `<feature>.types.ts`. Map Prisma/PostgreSQL constraint errors (`P2002`, `23505`, `23514`, `23503`) to `DomainError` in the repository.
+- **Errors:** Throw `DomainError.*` (`src/shared/errors/index.js`) from services, repositories, and `domain/` so `GlobalExceptionFilter` maps categories to HTTP status codes consistently; never import or throw `HttpException` inside services, repositories, or `domain/`. Let unexpected errors bubble up unhandled to `GlobalExceptionFilter`.
+- **Database access:** Put all database queries in `<feature>.repository.ts` using `PrismaService` with explicit `select` projections and explicit `Input`/`Record` interfaces from `<feature>.types.ts`. Wrap persistence writes with one small inline `map<Feature>PersistenceError(error)` helper using `parsePrismaError(error)` (`UNIQUE`, `FOREIGN_KEY`, `CHECK`, `NOT_FOUND`) to throw `DomainError.*` and rethrow unknown errors.
 - **Logging & Secrets:** Inject `Logger` from `nestjs-pino`. Never log passwords, OTPs, tokens, or raw credentials.
 - **Configuration:** Read config via `ConfigurationService`, never directly from `process.env` inside modules.
 

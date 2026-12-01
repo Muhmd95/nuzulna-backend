@@ -48,6 +48,7 @@ export interface CreatedExampleRecord {
 
 ```ts
 import { Inject, Injectable } from '@nestjs/common';
+import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type {
@@ -81,34 +82,36 @@ export class ExampleRepository {
 }
 
 function mapExamplePersistenceError(error: unknown): never {
-  if (typeof error === 'object' && error !== null) {
-    const err = error as {
-      code?: string;
-      meta?: {
-        code?: string;
-        driverAdapterError?: {
-          cause?: { code?: string; originalCode?: string };
-        };
-      };
-    };
-    const pgCode =
-      err.meta?.driverAdapterError?.cause?.originalCode ??
-      err.meta?.driverAdapterError?.cause?.code ??
-      err.meta?.code;
-
-    if (err.code === 'P2002' || pgCode === '23505') {
-      throw DomainError.conflict(
-        'EXAMPLE_ALREADY_EXISTS',
-        'A conflicting record already exists.',
-      );
-    }
-    if (pgCode === '23514') {
-      throw DomainError.validation(
-        'EXAMPLE_CONSTRAINT_VIOLATION',
-        'Input violates database constraints.',
-      );
-    }
+  if (error instanceof DomainError) {
+    throw error;
   }
+
+  const dbError = parsePrismaError(error);
+  if (!dbError) {
+    throw error;
+  }
+
+  if (dbError.kind === 'UNIQUE') {
+    throw DomainError.conflict(
+      'EXAMPLE_ALREADY_EXISTS',
+      'A conflicting record already exists.',
+    );
+  }
+
+  if (dbError.kind === 'FOREIGN_KEY' || dbError.kind === 'NOT_FOUND') {
+    throw DomainError.notFound(
+      'EXAMPLE_NOT_FOUND',
+      'Referenced record was not found.',
+    );
+  }
+
+  if (dbError.kind === 'CHECK') {
+    throw DomainError.validation(
+      'CONSTRAINT_VIOLATION',
+      'Input violates database constraints.',
+    );
+  }
+
   throw error;
 }
 ```
