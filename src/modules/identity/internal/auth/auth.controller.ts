@@ -101,7 +101,7 @@ export class AuthenticationController {
     status: HttpStatus.OK,
     type: VerifyEmailResponseDto,
     description:
-      'Email verified; user authenticated with HttpOnly session_id and refresh_token cookies',
+      'Email verified; user authenticated with JWT access token and HttpOnly session_id and refresh_token cookies',
   })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
@@ -212,7 +212,8 @@ export class AuthenticationController {
   })
   @ApiResponse({
     status: HttpStatus.NO_CONTENT,
-    description: 'Password reset and active sessions revoked',
+    description:
+      'Password reset, active sessions revoked, and authentication cookies cleared',
   })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
@@ -226,16 +227,27 @@ export class AuthenticationController {
     status: HttpStatus.FORBIDDEN,
     description: 'Password reset is not available for this account',
   })
-  async resetPassword(@Body() dto: ResetPasswordDto): Promise<void> {
-    await this.service.resetPassword(dto);
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const clearOptions = await this.service.resetPassword(dto);
+    this.clearSessionCookies(res, clearOptions);
   }
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Rotate the refresh token and issue a new JWT access token',
+    description:
+      'Browser clients send the HttpOnly session_id and refresh_token cookies (credentials included) with an empty body. Non-browser clients may pass session credentials in the JSON body.',
   })
-  @ApiBody({ type: SessionCredentialsDto, required: false })
+  @ApiBody({
+    type: SessionCredentialsDto,
+    required: false,
+    description:
+      'Optional fallback for non-browser clients; browsers authenticate via HttpOnly cookies.',
+  })
   @ApiResponse({
     status: HttpStatus.OK,
     type: RefreshResponseDto,
@@ -265,8 +277,15 @@ export class AuthenticationController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Revoke the active session and clear authentication cookies',
+    description:
+      'Browser clients send the HttpOnly session_id and refresh_token cookies (credentials included) with an empty body. Clears authentication cookies even if the session is already expired or revoked.',
   })
-  @ApiBody({ type: SessionCredentialsDto, required: false })
+  @ApiBody({
+    type: SessionCredentialsDto,
+    required: false,
+    description:
+      'Optional fallback for non-browser clients; browsers authenticate via HttpOnly cookies.',
+  })
   @ApiResponse({
     status: HttpStatus.NO_CONTENT,
     description: 'Session revoked and authentication cookies cleared',
@@ -280,8 +299,25 @@ export class AuthenticationController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     const credentials = this.extractSessionCredentials(req);
-    const clearOptions = await this.service.logout(credentials);
-    this.clearSessionCookies(res, clearOptions);
+    try {
+      const clearOptions = await this.service.logout(credentials);
+      this.clearSessionCookies(res, clearOptions);
+    } catch (error: unknown) {
+      if (this.hasSessionCookies(req)) {
+        this.clearSessionCookies(
+          res,
+          this.service.getClearSessionCookieOptions(),
+        );
+      }
+      throw error;
+    }
+  }
+
+  private hasSessionCookies(req: Request): boolean {
+    const cookies = parseCookies(req.get('cookie'));
+    return Boolean(
+      cookies[REFRESH_TOKEN_COOKIE_NAME] || cookies[SESSION_ID_COOKIE_NAME],
+    );
   }
 
   private extractSessionCredentials(req: Request): {

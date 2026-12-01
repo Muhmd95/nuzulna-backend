@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from 'express';
+import { DomainError } from '../../../../../shared/errors/index.js';
 import { AuthenticationController } from '../auth.controller.js';
 import type { AuthenticationService } from '../auth.service.js';
 
@@ -130,5 +131,78 @@ describe('AuthenticationController', () => {
     });
     expect(clearCookieSpy).toHaveBeenCalledWith('session_id', clearOptions);
     expect(clearCookieSpy).toHaveBeenCalledWith('refresh_token', clearOptions);
+  });
+
+  it('clears stale session cookies even when logout throws for an expired/revoked cookie session', async () => {
+    const clearOptions = {
+      httpOnly: true as const,
+      secure: false,
+      sameSite: 'lax' as const,
+      path: '/api/v1/auth',
+    };
+    const authError = DomainError.unauthorized(
+      'INVALID_OR_EXPIRED_SESSION',
+      'Your session is invalid or has expired.',
+    );
+    const controller = new AuthenticationController({
+      logout: vi.fn().mockRejectedValue(authError),
+      getClearSessionCookieOptions: vi.fn().mockReturnValue(clearOptions),
+    } as unknown as AuthenticationService);
+
+    const req = {
+      get: vi.fn((header: string) =>
+        header.toLowerCase() === 'cookie'
+          ? 'session_id=11111111-1111-4111-8111-111111111111; refresh_token=expired'
+          : undefined,
+      ),
+      body: undefined,
+    } as unknown as Request;
+    const clearCookieSpy = vi.fn();
+    const res = { clearCookie: clearCookieSpy } as unknown as Response;
+
+    await expect(controller.logout(req, res)).rejects.toBe(authError);
+    expect(clearCookieSpy).toHaveBeenCalledWith('session_id', clearOptions);
+    expect(clearCookieSpy).toHaveBeenCalledWith('refresh_token', clearOptions);
+  });
+
+  it('clears session cookies after resetPassword succeeds and leaves them intact on error', async () => {
+    const clearOptions = {
+      httpOnly: true as const,
+      secure: false,
+      sameSite: 'lax' as const,
+      path: '/api/v1/auth',
+    };
+    const resetPasswordMock = vi
+      .fn()
+      .mockResolvedValueOnce(clearOptions)
+      .mockRejectedValueOnce(
+        DomainError.unauthorized(
+          'INVALID_OR_EXPIRED_RESET_TOKEN',
+          'The password reset token is invalid or has expired.',
+        ),
+      );
+    const controller = new AuthenticationController({
+      resetPassword: resetPasswordMock,
+    } as unknown as AuthenticationService);
+
+    const payload = {
+      token: 'raw-reset-token',
+      new_password: 'NewPassword123!',
+    };
+    const clearCookieSpy = vi.fn();
+    const res = { clearCookie: clearCookieSpy } as unknown as Response;
+
+    await expect(
+      controller.resetPassword(payload, res),
+    ).resolves.toBeUndefined();
+    expect(resetPasswordMock).toHaveBeenCalledWith(payload);
+    expect(clearCookieSpy).toHaveBeenCalledWith('session_id', clearOptions);
+    expect(clearCookieSpy).toHaveBeenCalledWith('refresh_token', clearOptions);
+
+    clearCookieSpy.mockClear();
+    await expect(controller.resetPassword(payload, res)).rejects.toMatchObject({
+      code: 'INVALID_OR_EXPIRED_RESET_TOKEN',
+    });
+    expect(clearCookieSpy).not.toHaveBeenCalled();
   });
 });

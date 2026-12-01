@@ -22,10 +22,12 @@ describe('AuthenticationService', () => {
     });
     const rotateUserSession = vi.fn();
     const revokeUserSession = vi.fn();
+    const resetPasswordWithToken = vi.fn();
     const repository = {
       createRegisteredUser,
       rotateUserSession,
       revokeUserSession,
+      resetPasswordWithToken,
     } as unknown as AuthenticationRepository;
 
     const config = {
@@ -67,6 +69,7 @@ describe('AuthenticationService', () => {
       createRegisteredUser,
       rotateUserSession,
       revokeUserSession,
+      resetPasswordWithToken,
       signAsync,
       withSpanSpy,
       setAttributesSpy,
@@ -267,5 +270,40 @@ describe('AuthenticationService', () => {
       'User session revoked',
     );
     expect(JSON.stringify(logSpy.mock.calls[0]?.[0])).not.toContain(rawToken);
+  });
+
+  it('resets password with hashed token, revokes active sessions, and returns clear cookie options', async () => {
+    const { service, resetPasswordWithToken, logSpy } = createSut();
+    const rawResetToken = 'reset-token-secret';
+
+    resetPasswordWithToken.mockResolvedValue({ user_id: 101n });
+
+    const clearOptions = await service.resetPassword({
+      token: rawResetToken,
+      new_password: 'NewPassword123!',
+    });
+
+    expect(resetPasswordWithToken).toHaveBeenCalledTimes(1);
+    const repoArg = resetPasswordWithToken.mock.calls[0]?.[0];
+    expect(repoArg.tokenHash).toBe(hashSha256Hex(rawResetToken));
+    await expect(
+      verifyPassword('NewPassword123!', repoArg.newPasswordHash),
+    ).resolves.toBe(true);
+    expect(clearOptions).toEqual({
+      httpOnly: true,
+      secure: false,
+      sameSite: 'lax',
+      path: '/api/v1/auth',
+    });
+    expect(logSpy).toHaveBeenCalledWith(
+      { userId: '101' },
+      'User password reset; active sessions revoked',
+    );
+    expect(JSON.stringify(logSpy.mock.calls[0]?.[0])).not.toContain(
+      rawResetToken,
+    );
+    expect(JSON.stringify(logSpy.mock.calls[0]?.[0])).not.toContain(
+      'NewPassword123!',
+    );
   });
 });

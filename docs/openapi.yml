@@ -69,8 +69,8 @@ paths:
               $ref: "#/components/schemas/VerifyEmailDto"
       responses:
         "200":
-          description: Email verified; user authenticated with HttpOnly session_id and
-            refresh_token cookies
+          description: Email verified; user authenticated with JWT access token and
+            HttpOnly session_id and refresh_token cookies
           content:
             application/json:
               schema:
@@ -162,7 +162,8 @@ paths:
               $ref: "#/components/schemas/ResetPasswordDto"
       responses:
         "204":
-          description: Password reset and active sessions revoked
+          description: Password reset, active sessions revoked, and authentication cookies
+            cleared
         "400":
           description: Request validation failed
         "401":
@@ -174,10 +175,15 @@ paths:
         - Identity - Authentication
   /api/v1/auth/refresh:
     post:
+      description: Browser clients send the HttpOnly session_id and refresh_token
+        cookies (credentials included) with an empty body. Non-browser clients
+        may pass session credentials in the JSON body.
       operationId: AuthenticationController_refresh
       parameters: []
       requestBody:
         required: false
+        description: Optional fallback for non-browser clients; browsers authenticate
+          via HttpOnly cookies.
         content:
           application/json:
             schema:
@@ -197,10 +203,15 @@ paths:
         - Identity - Authentication
   /api/v1/auth/logout:
     post:
+      description: Browser clients send the HttpOnly session_id and refresh_token
+        cookies (credentials included) with an empty body. Clears authentication
+        cookies even if the session is already expired or revoked.
       operationId: AuthenticationController_logout
       parameters: []
       requestBody:
         required: false
+        description: Optional fallback for non-browser clients; browsers authenticate
+          via HttpOnly cookies.
         content:
           application/json:
             schema:

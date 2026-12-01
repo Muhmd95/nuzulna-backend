@@ -102,6 +102,40 @@ describe('AppController (e2e)', () => {
     });
   });
 
+  it('allows credentialed CORS requests from configured frontend origin', async () => {
+    const res = await request(app.getHttpServer())
+      .options('/api/v1/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'Content-Type,Authorization')
+      .expect(204);
+
+    expect(res.headers['access-control-allow-origin']).toBe(
+      'http://localhost:5173',
+    );
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
+  });
+
+  it('clears stale cookies on POST /api/v1/auth/logout even when returning 401', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set('Cookie', 'session_id=not-a-uuid; refresh_token=stale-token')
+      .expect(401);
+
+    expect(res.body).toMatchObject({
+      statusCode: 401,
+      errorCode: 'INVALID_OR_EXPIRED_SESSION',
+    });
+    const setCookie = res.headers['set-cookie'];
+    expect(Array.isArray(setCookie)).toBe(true);
+    if (Array.isArray(setCookie)) {
+      const joined = setCookie.join(';');
+      expect(joined).toContain('session_id=;');
+      expect(joined).toContain('refresh_token=;');
+      expect(joined).toContain('Path=/api/v1/auth');
+    }
+  });
+
   afterEach(async () => {
     await app.close();
   });

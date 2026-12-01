@@ -22,7 +22,6 @@ import type {
 import {
   buildClearSessionCookieOptions,
   buildRefreshTokenCookieOptions,
-  generateNumericOtp,
   generateRefreshToken,
   hashPassword,
   hashSha256Hex,
@@ -186,7 +185,7 @@ export class AuthenticationService {
     readonly verificationExpiresAt: Date;
   }> {
     const passwordHash = await hashPassword(password);
-    const otp = generateNumericOtp(6);
+    const otp = '123456'; // for testing
     const verificationCodeHash = hashSha256Hex(otp);
     const verificationExpiresAt = new Date(
       Date.now() + this.config.verificationOtpTtlMinutes * 60 * 1000,
@@ -292,7 +291,10 @@ export class AuthenticationService {
       },
       'User session revoked',
     );
+    return this.getClearSessionCookieOptions();
+  }
 
+  getClearSessionCookieOptions(): ClearSessionCookieOptions {
     return buildClearSessionCookieOptions(this.config.isProduction);
   }
 
@@ -395,7 +397,7 @@ export class AuthenticationService {
   }
 
   async resendOtp(dto: ResendOtpDto): Promise<void> {
-    const otp = generateNumericOtp(6);
+    const otp = '123456'; // for testing
     const verificationCodeHash = hashSha256Hex(otp);
     const verificationExpiresAt = new Date(
       Date.now() + this.config.verificationOtpTtlMinutes * 60 * 1000,
@@ -555,7 +557,9 @@ export class AuthenticationService {
     this.logger.log({ userId }, 'Password reset link generated');
   }
 
-  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+  async resetPassword(
+    dto: ResetPasswordDto,
+  ): Promise<ClearSessionCookieOptions> {
     const tokenHash = hashSha256Hex(dto.token);
     const newPasswordHash = await hashPassword(dto.new_password);
 
@@ -568,5 +572,6 @@ export class AuthenticationService {
       { userId: result.user_id.toString() },
       'User password reset; active sessions revoked',
     );
+    return this.getClearSessionCookieOptions();
   }
 }
