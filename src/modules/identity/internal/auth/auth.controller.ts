@@ -1,0 +1,361 @@
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
+import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
+import { AuthenticationService } from './auth.service.js';
+import type {
+  ClearSessionCookieOptions,
+  IssuedLoginSession,
+} from './auth.types.js';
+import {
+  parseCookies,
+  REFRESH_TOKEN_COOKIE_NAME,
+  SESSION_ID_COOKIE_NAME,
+} from './domain/auth-crypto.js';
+import {
+  ForgotPasswordDto,
+  LoginDto,
+  LoginResponseDto,
+  OptionalSessionBodySchema,
+  RefreshResponseDto,
+  RegisterDto,
+  RegisterLandlordDto,
+  RegisterLandlordResponseDto,
+  RegisterResponseDto,
+  ResendOtpDto,
+  ResetPasswordDto,
+  SessionCredentialsDto,
+  VerifyEmailDto,
+  VerifyEmailResponseDto,
+} from './dto/auth.dto.js';
+
+@ApiTags('Identity - Authentication')
+@Controller('auth')
+export class AuthenticationController {
+  constructor(
+    @Inject(AuthenticationService)
+    private readonly service: AuthenticationService,
+  ) {}
+
+  @Post('register')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Register a new standard user with email and password',
+  })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    type: RegisterResponseDto,
+    description: 'User registered; email verification pending',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Email or username already exists',
+  })
+  async register(@Body() dto: RegisterDto): Promise<RegisterResponseDto> {
+    return this.service.register(dto);
+  }
+
+  @Post('register/landlord')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary:
+      'Register a new landlord user with email, password, and landlord profile',
+  })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    type: RegisterLandlordResponseDto,
+    description: 'Landlord registered; email verification pending',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Email, username, or registration number already exists',
+  })
+  async registerLandlord(
+    @Body() dto: RegisterLandlordDto,
+  ): Promise<RegisterLandlordResponseDto> {
+    return this.service.registerLandlord(dto);
+  }
+
+  @Post('verify-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Verify a user email with the OTP sent to their email',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: VerifyEmailResponseDto,
+    description:
+      'Email verified; user authenticated with JWT access token and HttpOnly session_id and refresh_token cookies',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Invalid or expired OTP',
+  })
+  async verifyEmail(
+    @Body() dto: VerifyEmailDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<VerifyEmailResponseDto> {
+    const result = await this.service.verifyEmail(dto, {
+      userAgent: req.get('user-agent'),
+      ipAddress: req.ip,
+    });
+
+    this.attachSessionCookies(res, result.session);
+    return result.response;
+  }
+
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Authenticate a user with email and password',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: LoginResponseDto,
+    description:
+      'User authenticated with JWT access token and HttpOnly session_id and refresh_token cookies',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Invalid email or password',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Email not verified, account locked, or account unavailable',
+  })
+  async login(
+    @Body() dto: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<LoginResponseDto> {
+    const result = await this.service.login(dto, {
+      userAgent: req.get('user-agent'),
+      ipAddress: req.ip,
+    });
+
+    this.attachSessionCookies(res, result.session);
+    return result.response;
+  }
+
+  @Post('resend-otp')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Invalidate previous verification OTPs and send a new OTP to the user email',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'New verification OTP sent',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'No account found with this email',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Account is already verified or not awaiting verification',
+  })
+  async resendOtp(@Body() dto: ResendOtpDto): Promise<void> {
+    await this.service.resendOtp(dto);
+  }
+
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Send a password reset link if an eligible account exists',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Password reset request processed',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  async forgotPassword(@Body() dto: ForgotPasswordDto): Promise<void> {
+    await this.service.requestPasswordReset(dto);
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Reset user password using the reset token from the email link',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description:
+      'Password reset, active sessions revoked, and authentication cookies cleared',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Invalid or expired reset token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Password reset is not available for this account',
+  })
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const clearOptions = await this.service.resetPassword(dto);
+    this.clearSessionCookies(res, clearOptions);
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Rotate the refresh token and issue a new JWT access token',
+    description:
+      'Browser clients send the HttpOnly session_id and refresh_token cookies (credentials included) with an empty body. Non-browser clients may pass session credentials in the JSON body.',
+  })
+  @ApiBody({
+    type: SessionCredentialsDto,
+    required: false,
+    description:
+      'Optional fallback for non-browser clients; browsers authenticate via HttpOnly cookies.',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: RefreshResponseDto,
+    description:
+      'Session refreshed with JWT access token and rotated HttpOnly session_id and refresh_token cookies',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing, invalid, revoked, or expired session',
+  })
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<RefreshResponseDto> {
+    const credentials = this.extractSessionCredentials(req);
+    const result = await this.service.refreshSession({
+      ...credentials,
+      userAgent: req.get('user-agent'),
+      ipAddress: req.ip,
+    });
+
+    this.attachSessionCookies(res, result.session);
+    return result.response;
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Revoke the active session and clear authentication cookies',
+    description:
+      'Browser clients send the HttpOnly session_id and refresh_token cookies (credentials included) with an empty body. Clears authentication cookies even if the session is already expired or revoked.',
+  })
+  @ApiBody({
+    type: SessionCredentialsDto,
+    required: false,
+    description:
+      'Optional fallback for non-browser clients; browsers authenticate via HttpOnly cookies.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Session revoked and authentication cookies cleared',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing, invalid, revoked, or expired session',
+  })
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const credentials = this.extractSessionCredentials(req);
+    try {
+      const clearOptions = await this.service.logout(credentials);
+      this.clearSessionCookies(res, clearOptions);
+    } catch (error: unknown) {
+      if (this.hasSessionCookies(req)) {
+        this.clearSessionCookies(
+          res,
+          this.service.getClearSessionCookieOptions(),
+        );
+      }
+      throw error;
+    }
+  }
+
+  private hasSessionCookies(req: Request): boolean {
+    const cookies = parseCookies(req.get('cookie'));
+    return Boolean(
+      cookies[REFRESH_TOKEN_COOKIE_NAME] || cookies[SESSION_ID_COOKIE_NAME],
+    );
+  }
+
+  private extractSessionCredentials(req: Request): {
+    readonly refreshToken?: string | undefined;
+    readonly sessionId?: string | undefined;
+  } {
+    const cookies = parseCookies(req.get('cookie'));
+    const bodyInput: unknown = req.body ?? {};
+    const parsedBody = OptionalSessionBodySchema.safeParse(bodyInput);
+    const body = parsedBody.success ? parsedBody.data : {};
+
+    return {
+      refreshToken: cookies[REFRESH_TOKEN_COOKIE_NAME] ?? body.refresh_token,
+      sessionId: cookies[SESSION_ID_COOKIE_NAME] ?? body.session_id,
+    };
+  }
+
+  private attachSessionCookies(
+    res: Response,
+    session: IssuedLoginSession,
+  ): void {
+    res.cookie(
+      SESSION_ID_COOKIE_NAME,
+      session.sessionId,
+      session.cookieOptions,
+    );
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      session.refreshToken,
+      session.cookieOptions,
+    );
+  }
+
+  private clearSessionCookies(
+    res: Response,
+    clearOptions: ClearSessionCookieOptions,
+  ): void {
+    res.clearCookie(SESSION_ID_COOKIE_NAME, clearOptions);
+    res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, clearOptions);
+  }
+}

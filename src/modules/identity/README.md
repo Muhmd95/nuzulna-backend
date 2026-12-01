@@ -1,14 +1,11 @@
 # Identity
 
-Other business modules may import `IdentityModule`, inject its exported `IdentityFacade`, and use contracts in `public/`.
+Other business modules may import `IdentityModule` and inject its exported `IdentityFacade`.
 
 Internal features:
-- `accounts/`: Account identity and lifecycle (`account_status` defaults to `'pending_verification'`; `'active'` requires `national_id`). Implement persistence and permissions before exposing account operations.
-- `authentication/`: Authentication, credentials, OAuth, sessions, and verification tokens.
-- `profiles/`: Public/private profile fields, JSONB preferences (GIN-indexed), and normalized spoken languages.
-- `authorization/`: Permission checks, ownership verification, and access control enforcement.
-- `roles/`: Disjoint role management (`landlords`, `staff`, `moderators`, `admins`) enforced by `BEFORE INSERT` triggers (`enforce_subtype_disjointness()`). Note: `students` and `admins.permissions` were dropped in migration `0010`.
-- `academics/`: University and campus reference directory.
+- `auth/`: Authentication, credentials, OAuth, sessions, verification tokens, and authorization guards/RBAC.
+- `users/`: End-user account lifecycle (`account_status` defaults to `'pending_verification'`; `'active'` requires `national_id`), public/private profiles, JSONB preferences (GIN-indexed), normalized spoken languages, and landlord self-service.
+- `admin/`: Back-office role provisioning (`staff`, `moderators`, `admins`) enforced by `BEFORE INSERT` triggers (`enforce_subtype_disjointness()`), admin user moderation, and university/campus reference directory.
 
 ## Database tables
 
@@ -27,6 +24,6 @@ Currently in PostgreSQL (migrations `0001`, `0007`, `0010` — **13 tables**):
 - `moderators`
 - `admins`
 
-> `students` was dropped in migration `0010`.
+> `students` and `admins.permissions` were dropped in migration `0010`.
 
-Only module/service wiring is implemented. Do not add fake success responses or in-memory substitutes for PostgreSQL-backed business operations.
+`auth/` contains the active auth workflows (`/api/v1/auth/*`). `users/` and `admin/` are clean wired scaffolds ready for feature implementation; do not add fake success responses or in-memory substitutes for PostgreSQL-backed business operations.

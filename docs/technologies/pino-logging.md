@@ -89,13 +89,13 @@ Always inject `Logger` from `nestjs-pino`. Do NOT use `console.log` or the defau
 ```typescript
 import { Injectable, Inject } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
-import { AccountsRepository } from './accounts.repository.js';
+import { UsersRepository } from './users.repository.js';
 
 @Injectable()
-export class AccountsService {
+export class UsersService {
   constructor(
     @Inject(Logger) private readonly logger: Logger,
-    @Inject(AccountsRepository) private readonly repository: AccountsRepository,
+    @Inject(UsersRepository) private readonly repository: UsersRepository,
   ) {}
 
   async deactivateUser(userId: string, reason: string): Promise<void> {

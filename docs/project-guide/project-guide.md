@@ -96,9 +96,9 @@ All dependencies are declared and passed through class constructors. To make wir
 
 ```typescript
 @Injectable()
-export class AccountsService {
+export class UsersService {
   constructor(
-    @Inject(AccountsRepository) private readonly repository: AccountsRepository,
+    @Inject(UsersRepository) private readonly repository: UsersRepository,
   ) {}
 }
 ```
@@ -136,12 +136,12 @@ The project is configured as a native ECMAScript Module (`"type": "module"` in `
 >
 > Correct:
 > ```typescript
-> import { AccountsService } from './accounts.service.js';
+> import { UsersService } from './users.service.js';
 > import { validateEnvironment } from './environment.validation.js';
 > ```
 > Incorrect:
 > ```typescript
-> import { AccountsService } from './accounts.service'; // Fails TypeScript compilation!
+> import { UsersService } from './users.service'; // Fails TypeScript compilation!
 > ```
 
 ### Strict TypeScript Configuration
@@ -163,7 +163,7 @@ The fundamental organizational building block in NestJS. A Module scopes and enc
 
 #### `@Controller('path/prefix')`
 Marks a class as an incoming HTTP controller.
-- **Routing**: The prefix string (e.g. `'identity/accounts'`) automatically prefixes every endpoint inside this controller. When combined with the application's global prefix (`api/v1`), an action becomes accessible at `/api/v1/identity/accounts/...`.
+- **Routing**: The prefix string (e.g. `'auth'`) automatically prefixes every endpoint inside this controller. When combined with the application's global prefix (`api/v1`), an action becomes accessible at `/api/v1/auth/...`.
 - **Protocol Boundary**: Controllers are responsible for parsing HTTP verbs (`@Get()`, `@Post()`, `@Put()`, `@Delete()`, `@Patch()`), handling route params (`@Param()`), query strings (`@Query()`), request bodies (`@Body()`), and mapping them to HTTP status codes. Controllers contain **no business logic and no database queries**.
 
 #### `@Injectable()`
@@ -175,7 +175,7 @@ Marks a class as a managed provider that can be registered in the Nest IoC (Inve
 An explicit parameter decorator used inside constructors to specify the exact injection token:
 ```typescript
 constructor(
-  @Inject(AccountsRepository) private readonly repository: AccountsRepository,
+  @Inject(UsersRepository) private readonly repository: UsersRepository,
 ) {}
 ```
 - **Why we use explicit `@Inject()`**: Normally, TypeScript can emit type metadata (`design:paramtypes`) for automatic dependency resolution. However, under strict ESM, alternative bundlers, or test runners (like Vitest, Vite, or SWC), metadata emission can sometimes be stripped or behave inconsistently. Using explicit `@Inject(ClassName)` makes dependency wiring 100% visible, deterministic, and immune to metadata stripping.
@@ -191,7 +191,7 @@ A frequent point of confusion in modular architectures is how `imports`, `export
 │                     IdentityModule                     │
 │                                                        │
 │  ┌──────────────────────┐    ┌──────────────────────┐  │
-│  │    AccountsModule    │    │ AuthorizationModule  │  │
+│  │     UsersModule      │    │ AuthenticationModule │  │
 │  │ (providers, service) │    │(providers, service)  │  │
 │  └──────────┬───────────┘    └──────────┬───────────┘  │
 │             │                           │              │
@@ -210,7 +210,7 @@ A frequent point of confusion in modular architectures is how `imports`, `export
 │                     RentalsModule                      │
 │                                                        │
 │  Can inject: @Inject(IdentityFacade)                   │
-│  CANNOT inject: AccountsService, AccountsRepository    │
+│  CANNOT inject: UsersService, UsersRepository          │
 └────────────────────────────────────────────────────────┘
 ```
 
@@ -218,7 +218,7 @@ A frequent point of confusion in modular architectures is how `imports`, `export
 `exports` defines **what leaves a module**.
 - By default, everything inside a module is private and invisible to the rest of the application.
 - When Module A puts a provider in its `exports` array, it declares: *"Any module that imports Module A is allowed to inject this specific provider."*
-- **Example in internal modules**: `AccountsModule` exports `AccountsService` so its parent `IdentityModule` can wire it into `IdentityFacade`.
+- **Example in internal modules**: `UsersModule` exports `UsersService` so its parent `IdentityModule` can wire it into `IdentityFacade`.
 
 #### 2. What is `imports`?
 `imports` defines **what enters a module**.
@@ -230,16 +230,16 @@ A **Facade** is an architectural pattern (the "Front Desk" or "Public API Gatewa
 
 Imagine `RentalsModule` needs to verify if a user exists or check their permissions.
 - **Without a Facade (Bad approach - Tightly Coupled)**:
-  `IdentityModule` exports `AccountsService`, `AccountsRepository`, `AuthorizationService`, `RolesService`, and `ProfilesService`.
-  `RentalsModule` imports all of them and directly talks to `AccountsService` and `RolesService`.
+  `IdentityModule` exports `AuthenticationService`, `UsersService`, `UsersRepository`, and `AdminService`.
+  `RentalsModule` imports all of them and directly talks to `UsersService` and `AdminService`.
   *Why is this bad?*
-  1. **Tight Coupling**: `Rentals` now knows the internal details of `Identity`. If `Identity` refactors or splits `AccountsService` into two classes, `Rentals` breaks!
+  1. **Tight Coupling**: `Rentals` now knows the internal details of `Identity`. If `Identity` refactors or splits `UsersService` into two classes, `Rentals` breaks!
   2. **Boundary Leaks**: Other modules can call internal methods that were never intended for external consumption (e.g. altering password hashes or internal state).
   3. **Spaghetti Dependencies**: It becomes impossible to track who calls what across modules.
 
 - **With a Facade (The Nuzulna architecture - Loosely Coupled)**:
   - `IdentityModule` exports **only one provider**: `IdentityFacade`.
-  - All internal services (`AccountsService`, `RolesService`, etc.) remain private inside `Identity`.
+  - All internal services (`AuthenticationService`, `UsersService`, `AdminService`) remain private inside `Identity`.
   - `IdentityFacade` exposes simple, intentional public methods (e.g. `verifyUserActive(userId)`).
   - Outside modules (`Rentals`, `Properties`, `Discovery`) only inject `IdentityFacade`.
   - If `Identity` refactors its internal databases, tables, or services, the external contract (`IdentityFacade`) stays stable, and outside modules do not break!
@@ -573,36 +573,23 @@ Responsible for base user identity, authentication, profile lifecycle, disjoint 
 
 | File / Directory | Purpose & Responsibilities |
 |---|---|
-| `src/modules/identity/identity.module.ts` | Top-level Identity module. Aggregates internal sub-modules and exports `IdentityFacade`. |
+| `src/modules/identity/identity.module.ts` | Top-level Identity module. Aggregates `AuthenticationModule`, `UsersModule`, and `AdminModule` and exports `IdentityFacade`. |
 | `src/modules/identity/identity.facade.ts` | Public entry point for cross-module identity checks (`verifyUserExists`, `verifyLandlord`, `getStaff`, `verifyModerator`, `getCampus`, etc.). |
-| `src/modules/identity/public/identity.types.ts` | Public type definitions safe for consumption by external business modules. |
-| **`internal/accounts/`** | **User Account Lifecycle** |
-| `accounts.module.ts` | Registers `AccountsController`, `AccountsService`, `AccountsRepository`. |
-| `accounts.controller.ts` | Controller with route prefix `'identity/accounts'`. |
-| `accounts.service.ts` | Base user registration, status transitions (`pending_verification` default, `incomplete_profile`, `active` requiring `national_id`, `suspended`, `deactivated`). |
-| `accounts.repository.ts` | Persistence layer for `users` database table. |
-| **`internal/authentication/`** | **Authentication & Sessions** |
-| `authentication.module.ts` | Registers `AuthenticationController`, `AuthenticationService`, `AuthenticationRepository`. |
-| `authentication.controller.ts` | Controller with route prefix `'identity/authentication'` (login, logout, refresh). |
-| `authentication.service.ts` | Password hashing, JWT issuance/validation, token rotation, OAuth, and verification OTPs. |
-| `authentication.repository.ts` | Persistence for `user_credentials`, `oauth_accounts`, `user_sessions`, and `verification_tokens`. |
-| **`internal/profiles/`** | **Profiles & Languages** |
-| `profiles.module.ts` | Registers `ProfilesController`, `ProfilesService`, `ProfilesRepository`. |
-| `profiles.controller.ts` | Controller with route prefix `'identity/profiles'`. |
-| `profiles.service.ts` | Public/private profile fields, JSONB `preferences`, and normalized spoken languages. |
-| `profiles.repository.ts` | Persistence for `profiles` and `profile_languages`. |
-| **`internal/roles/`** | **Disjoint Role Subtypes** |
-| `roles.module.ts` | Registers `RolesController`, `RolesService`, `RolesRepository`. |
-| `roles.controller.ts` | Controller with route prefix `'identity/roles'`. |
-| `roles.service.ts` | Manages disjoint subtype records (`landlords`, `staff`, `moderators`, `admins`) enforced by `BEFORE INSERT` triggers. |
-| `roles.repository.ts` | Persistence for `landlords`, `staff`, `moderators`, and `admins`. |
-| **`internal/academics/`** | **University & Campus Directory** |
-| `academics.module.ts` | Registers `AcademicsController`, `AcademicsService`, `AcademicsRepository`. |
-| `academics.controller.ts` | Controller with route prefix `'identity/academics'`. |
-| `academics.service.ts` | Seed/list `universities` and `campuses` reference records. |
-| `academics.repository.ts` | Persistence for `universities` and `campuses` tables. |
-| **`internal/authorization/`** | **RBAC & Guards** |
-| `authorization.module.ts` | Access control guards, ownership checks, and moderator permission enforcement. |
+| **`internal/auth/`** | **Authentication, Sessions & Authorization** |
+| `auth.module.ts` | Registers `AuthenticationController`, `AuthenticationService`, `AuthenticationRepository`, JWT config, and verification email port. |
+| `auth.controller.ts` | Controller with route prefix `'auth'` (register, register/landlord, verify-email, login, resend-otp, forgot-password, reset-password). |
+| `auth.service.ts` | Password hashing, JWT/session issuance, OTP & reset workflows, and credential verification. |
+| `auth.repository.ts` | Persistence for `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`, and auth signup writes. |
+| **`internal/users/`** | **End-User Accounts, Profiles & Landlord Self-Service** |
+| `users.module.ts` | Registers `UsersController`, `UsersService`, `UsersRepository`. |
+| `users.controller.ts` | Controller for `/me`, `/users/*`, profiles, housemates, and `/users/:id/landlord` (scaffold). |
+| `users.service.ts` | User lifecycle (`pending_verification` -> `incomplete_profile` -> `active`), profile visibility/preferences/languages, and landlord self-service. |
+| `users.repository.ts` | Persistence for `users`, `profiles`, `profile_languages`, and `landlords`. |
+| **`internal/admin/`** | **Back-Office Roles, Moderation & Academic Directory** |
+| `admin.module.ts` | Registers `AdminController`, `AdminService`, `AdminRepository`. |
+| `admin.controller.ts` | Controller for `/admin/users/*`, `/staff/*`, `/moderators/*`, and `/universities/*` (scaffold). |
+| `admin.service.ts` | Staff/moderator provisioning (`enforce_subtype_disjointness()`), user status/role moderation, and university/campus directory. |
+| `admin.repository.ts` | Persistence for `staff`, `moderators`, `admins`, `universities`, `campuses`, and admin moderation on `users`. |
 
 ---
 

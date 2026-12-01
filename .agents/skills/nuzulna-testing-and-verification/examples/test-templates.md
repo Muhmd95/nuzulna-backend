@@ -5,7 +5,6 @@
 ```ts
 import { describe, expect, it, vi } from 'vitest';
 import type { Logger } from 'nestjs-pino';
-import { TracingService } from '../../../../platform/telemetry/tracing.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type { ExampleRepository } from './example.repository.js';
 import { ExampleService } from './example.service.js';
@@ -18,24 +17,18 @@ describe('ExampleService', () => {
       created_at: new Date('2026-11-28T10:00:00.000Z'),
     });
     const repository = { createExample } as unknown as ExampleRepository;
-    const tracing = new TracingService();
-    const withSpanSpy = vi.spyOn(tracing, 'withSpan');
     const logSpy = vi.fn();
     const logger = { log: logSpy } as unknown as Logger;
 
-    const service = new ExampleService(repository, tracing, logger);
-    return { service, createExample, withSpanSpy, logSpy };
+    const service = new ExampleService(repository, logger);
+    return { service, createExample, logSpy };
   }
 
-  it('creates an example, traces, and logs safely', async () => {
-    const { service, createExample, withSpanSpy, logSpy } = createSut();
+  it('creates an example and logs safely', async () => {
+    const { service, createExample, logSpy } = createSut();
 
     const result = await service.create({ title: 'Sample' });
 
-    expect(withSpanSpy).toHaveBeenCalledWith(
-      'ExampleService.create',
-      expect.any(Function),
-    );
     expect(createExample).toHaveBeenCalledWith({ title: 'Sample' });
     expect(logSpy).toHaveBeenCalledWith({ exampleId: '1' }, 'Example created');
     expect(result).toEqual({

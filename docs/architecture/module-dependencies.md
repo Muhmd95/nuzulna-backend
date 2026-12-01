@@ -73,12 +73,9 @@ graph TD
 
 ### 2. Identity
 - **Sub-modules**:
-  - `accounts`: Base `users` entity, `/me`, account status (`pending_verification` default, `incomplete_profile`, `active` requiring `national_id`, `suspended`, `deactivated`).
-  - `authentication`: `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`; login, logout, refresh tokens, password hashing, JWT strategy.
-  - `profiles`: `profiles` (with `preferences` JSONB + GIN index, `rating_value`) and normalized `profile_languages` (`0010`).
-  - `roles`: Disjoint subtype records (`landlords`, `staff`, `moderators`, `admins` — `admins.permissions` and `students` dropped in `0010`), enforced by `BEFORE INSERT` triggers (`enforce_subtype_disjointness()`).
-  - `academics`: `universities` and `campuses` reference directory.
-  - `authorization`: Guards, decorators, and RBAC.
+  - `auth`: `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`; registration, login, logout, refresh tokens, password reset, email verification, OAuth, JWT strategy, guards, decorators, and RBAC.
+  - `users`: Base `users` entity (`/me`, `/users/*`, `account_status` lifecycle where `'active'` requires `national_id`), `profiles` (`preferences` JSONB + GIN index, `rating_value`), normalized `profile_languages` (`0010`), and `landlords` self-service.
+  - `admin`: Back-office role subtypes (`staff`, `moderators`, `admins` — `admins.permissions` and `students` dropped in `0010`) enforced by `BEFORE INSERT` triggers (`enforce_subtype_disjointness()`), admin user moderation (`/admin/users/*`), and `universities` + `campuses` reference directory.
 - **PostgreSQL Tables Owned (13)**:
   - `users`, `profiles`, `profile_languages`, `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`, `universities`, `campuses`, `landlords`, `staff`, `moderators`, `admins`.
 - **Dependencies**: **None**.

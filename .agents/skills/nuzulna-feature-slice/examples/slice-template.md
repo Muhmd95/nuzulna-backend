@@ -2,7 +2,7 @@
 
 Copy and rename `<feature>`, `<Feature>`, `<operation>`, `<Operation>` when writing a slice by hand. All relative imports must end with `.js`.
 
-## 1. `dto/<operation>.dto.ts`
+## 1. `dto/<feature>.dto.ts`
 
 ```ts
 import { z } from 'zod';
@@ -30,13 +30,9 @@ export class CreateExampleResponseDto extends createZodDto(
 ) {}
 ```
 
-## 2. `<feature>.repository.ts`
+## 2. `<feature>.types.ts`
 
 ```ts
-import { Inject, Injectable } from '@nestjs/common';
-import { PrismaService } from '../../../../platform/database/prisma.service.js';
-import { DomainError } from '../../../../shared/errors/index.js';
-
 export interface CreateExampleInput {
   readonly title: string;
 }
@@ -46,6 +42,19 @@ export interface CreatedExampleRecord {
   readonly title: string;
   readonly created_at: Date;
 }
+```
+
+## 3. `<feature>.repository.ts`
+
+```ts
+import { Inject, Injectable } from '@nestjs/common';
+import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
+import { PrismaService } from '../../../../platform/database/prisma.service.js';
+import { DomainError } from '../../../../shared/errors/index.js';
+import type {
+  CreatedExampleRecord,
+  CreateExampleInput,
+} from './example.types.js';
 
 @Injectable()
 export class ExampleRepository {
@@ -73,81 +82,78 @@ export class ExampleRepository {
 }
 
 function mapExamplePersistenceError(error: unknown): never {
-  if (typeof error === 'object' && error !== null) {
-    const err = error as {
-      code?: string;
-      meta?: {
-        code?: string;
-        driverAdapterError?: {
-          cause?: { code?: string; originalCode?: string };
-        };
-      };
-    };
-    const pgCode =
-      err.meta?.driverAdapterError?.cause?.originalCode ??
-      err.meta?.driverAdapterError?.cause?.code ??
-      err.meta?.code;
-
-    if (err.code === 'P2002' || pgCode === '23505') {
-      throw DomainError.conflict(
-        'EXAMPLE_ALREADY_EXISTS',
-        'A conflicting record already exists.',
-      );
-    }
-    if (pgCode === '23514') {
-      throw DomainError.validation(
-        'EXAMPLE_CONSTRAINT_VIOLATION',
-        'Input violates database constraints.',
-      );
-    }
+  if (error instanceof DomainError) {
+    throw error;
   }
+
+  const dbError = parsePrismaError(error);
+  if (!dbError) {
+    throw error;
+  }
+
+  if (dbError.kind === 'UNIQUE') {
+    throw DomainError.conflict(
+      'EXAMPLE_ALREADY_EXISTS',
+      'A conflicting record already exists.',
+    );
+  }
+
+  if (dbError.kind === 'FOREIGN_KEY' || dbError.kind === 'NOT_FOUND') {
+    throw DomainError.notFound(
+      'EXAMPLE_NOT_FOUND',
+      'Referenced record was not found.',
+    );
+  }
+
+  if (dbError.kind === 'CHECK') {
+    throw DomainError.validation(
+      'CONSTRAINT_VIOLATION',
+      'Input violates database constraints.',
+    );
+  }
+
   throw error;
 }
 ```
 
-## 3. `<feature>.service.ts`
+## 4. `<feature>.service.ts`
 
 ```ts
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
-import { TracingService } from '../../../../platform/telemetry/tracing.service.js';
 import { ExampleRepository } from './example.repository.js';
 import {
   type CreateExampleDto,
   CreateExampleResponseDto,
-} from './dto/create-example.dto.js';
+} from './dto/example.dto.js';
 
 @Injectable()
 export class ExampleService {
   constructor(
     @Inject(ExampleRepository)
     private readonly repository: ExampleRepository,
-    @Inject(TracingService)
-    private readonly tracing: TracingService,
     @Inject(Logger)
     private readonly logger: Logger,
   ) {}
 
   async create(dto: CreateExampleDto): Promise<CreateExampleResponseDto> {
-    return this.tracing.withSpan('ExampleService.create', async () => {
-      const created = await this.repository.createExample({
-        title: dto.title,
-      });
-
-      const exampleId = created.id.toString();
-      this.logger.log({ exampleId }, 'Example created');
-
-      return CreateExampleResponseDto.create({
-        example_id: exampleId,
-        title: created.title,
-        created_at: created.created_at.toISOString(),
-      } satisfies CreateExampleResponseDto);
+    const created = await this.repository.createExample({
+      title: dto.title,
     });
+
+    const exampleId = created.id.toString();
+    this.logger.log({ exampleId }, 'Example created');
+
+    return CreateExampleResponseDto.create({
+      example_id: exampleId,
+      title: created.title,
+      created_at: created.created_at.toISOString(),
+    } satisfies CreateExampleResponseDto);
   }
 }
 ```
 
-## 4. `<feature>.controller.ts`
+## 5. `<feature>.controller.ts`
 
 ```ts
 import { Body, Controller, HttpCode, HttpStatus, Inject, Post } from '@nestjs/common';
@@ -156,7 +162,7 @@ import { ExampleService } from './example.service.js';
 import {
   CreateExampleDto,
   CreateExampleResponseDto,
-} from './dto/create-example.dto.js';
+} from './dto/example.dto.js';
 
 @ApiTags('Module - Example')
 @Controller('module/examples')
@@ -186,7 +192,7 @@ export class ExampleController {
 }
 ```
 
-## 5. `<feature>.module.ts`
+## 6. `<feature>.module.ts`
 
 ```ts
 import { Module } from '@nestjs/common';

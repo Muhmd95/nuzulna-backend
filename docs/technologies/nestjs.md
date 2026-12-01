@@ -59,7 +59,7 @@ Modules decorated with `@Global()` are registered once in `AppModule` and made a
 
 ### 3. Business Facades (`*.facade.ts`)
 To prevent tight coupling between business modules:
-- Internal services (`AccountsService`, `RolesService`) remain private inside their module.
+- Internal services (`AuthenticationService`, `UsersService`, `AdminService`) remain private inside their module.
 - Each business domain exports a single **Facade** class (e.g. `IdentityFacade`, `PropertiesFacade`).
 - External modules only inject the Facade to interact across domain boundaries.
 

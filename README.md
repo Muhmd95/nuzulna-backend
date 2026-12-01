@@ -89,7 +89,7 @@ rolled back, so they do not persist rows in a shared development database.
 
 | Module | Internal modules | Current PostgreSQL tables |
 | --- | --- | --- |
-| Identity | accounts, authentication, profiles, authorization, roles, academics | `users`, `profiles`, `profile_languages`, `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`, `universities`, `campuses`, `landlords`, `staff`, `moderators`, `admins` |
+| Identity | auth, users, admin | `users`, `profiles`, `profile_languages`, `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`, `universities`, `campuses`, `landlords`, `staff`, `moderators`, `admins` |
 | Operations | assignments, schedules | `staff_assignments`, `assignment_events` |
 | Properties | inventory, listings, verification | `apartments`, `apartment_photos`, `rooms`, `amenities`, `apartment_amenities`, `verification_requests`, `apartment_verifications`, `listings` *(planned in ERD: `NEAR`)* |
 | Rentals | applications, contracts, availability, stays, extensions, landlord-intake | `rental_applications`, `contracts`, `contract_events`, `extension_requests` *(availability & overlaps query `contracts` directly)* |

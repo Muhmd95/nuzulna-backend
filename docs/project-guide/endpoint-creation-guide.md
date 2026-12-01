@@ -2,7 +2,7 @@
 
 This guide explains how to build any new HTTP endpoint in **Nuzulna Backend** so it integrates cleanly with all existing platform setups: **Routing & DTO Validation**, **Global Error Handling**, **Pino Structured Logging**, **OpenTelemetry Tracing**, **Swagger / OpenAPI**, **Prisma + PostgreSQL**, and **Modular Monolith Boundaries**.
 
-For a working reference implementation, see `src/modules/identity/internal/authentication/` (`POST /api/v1/auth/register`).
+For a working reference implementation, see `src/modules/identity/internal/auth/` (`POST /api/v1/auth/register`).
 
 ---
 
@@ -44,23 +44,23 @@ flowchart TD
 Every feature belongs inside its owning domain module under `src/modules/<domain>/internal/<feature>/`:
 
 ```text
-src/modules/identity/internal/authentication/
-├── authentication.module.ts
-├── authentication.controller.ts
-├── authentication.service.ts
-├── authentication.repository.ts
+src/modules/identity/internal/auth/
+├── auth.module.ts
+├── auth.controller.ts
+├── auth.service.ts
+├── auth.repository.ts
 ├── dto/
 │   ├── register.dto.ts
 │   └── register.dto.spec.ts
 ├── domain/          # Optional pure helpers (crypto, state rules, no Nest imports)
 ├── ports/           # Optional interface + DI token for external adapters (mailer, storage)
-└── *.spec.ts        # Unit tests alongside the classes they test
+└── specs/           # Unit tests alongside the classes they test
 ```
 
 ### Mandatory TypeScript, ESM & DI Conventions
 1. **Explicit `.js` on ALL relative imports** (NodeNext ESM):
    ```typescript
-   import { AuthenticationService } from './authentication.service.js';
+   import { AuthenticationService } from './auth.service.js';
    import { DomainError } from '../../../../shared/errors/index.js';
    ```
 2. **Explicit `@Inject(Token)` on EVERY constructor parameter**:
@@ -166,16 +166,16 @@ Inject **`PrismaService`** (exported globally by `DatabaseModule`).
 
 - **Typed Prisma queries** work directly for standard CRUD and nested writes (`this.prisma.users.create`, `this.prisma.$transaction`).
 - **Raw parameterized SQL** (`this.prisma.$queryRaw` / `this.prisma.$executeRaw`) is available whenever you need PostgreSQL-specific SQL (keyset pagination, JSONB merge patch, complex joins). Never concatenate strings into SQL.
-- **Map database constraint errors to `DomainError`** inside the repository so PostgreSQL / Prisma error codes never leak to callers:
+- **Map database constraint errors to `DomainError`** inside one small inline `map<Feature>PersistenceError(error)` helper in `<feature>.repository.ts` using `parsePrismaError(error)` (`src/platform/database/prisma-error.mapper.js`). Keep it as plain `if` checks—do not split out `*-error.policies.ts` files or declarative policy objects:
 
-| Error Type / Code | Meaning | Map To |
+| `parsePrismaError(error).kind` | Underlying Code(s) | Map To |
 | --- | --- | --- |
-| `P2002` / SQLSTATE `23505` | Unique constraint violation (`uq_users_email`, `uq_users_user_name`) | `DomainError.conflict('EMAIL_ALREADY_EXISTS', '...', { field: 'email' })` |
-| `P2003` / SQLSTATE `23503` | Foreign key violation | `DomainError.validation(...)` or `DomainError.notFound(...)` |
-| `P2025` | Record not found in update/delete | `DomainError.notFound(...)` |
-| SQLSTATE `23514` | PostgreSQL `CHECK` constraint violation | `DomainError.validation(...)` |
+| `'UNIQUE'` | `P2002` / SQLSTATE `23505` | `DomainError.conflict(...)` (check `dbError.target` only when distinguishing fields like `email` vs `user_name`) |
+| `'FOREIGN_KEY'` | `P2003` / SQLSTATE `23503` | `DomainError.notFound(...)` or `DomainError.validation(...)` |
+| `'NOT_FOUND'` | `P2025` | `DomainError.notFound(...)` |
+| `'CHECK'` | SQLSTATE `23514` | `DomainError.validation(...)` |
 
-> **Tip for `PrismaPg` (`@prisma/adapter-pg`):** In Prisma 7 with driver adapters, inspect both `error.meta?.target` and `error.meta?.driverAdapterError?.cause` (or `constraint` name) when distinguishing which unique index fired (`uq_users_email` vs `uq_users_user_name`).
+> **Rule of thumb:** Any error where `parsePrismaError(error)` returns `null` (connection issues, unexpected runtime failures) should simply be rethrown (`throw error`) so `GlobalExceptionFilter` logs it and returns a safe `500 INTERNAL_SERVER_ERROR`. For a live reference, see `mapAuthPersistenceError` in `src/modules/identity/internal/auth/auth.repository.ts`.
 
 ---
 
@@ -235,7 +235,7 @@ Controllers only define HTTP routing, status codes, DTO binding, and Swagger met
 ```typescript
 import { Body, Controller, HttpCode, HttpStatus, Inject, Post } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { AuthenticationService } from './authentication.service.js';
+import { AuthenticationService } from './auth.service.js';
 import { RegisterDto, RegisterResponseDto } from './dto/register.dto.js';
 
 @ApiTags('Identity - Authentication')

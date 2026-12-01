@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AuthenticationRepository } from '../../src/modules/identity/internal/authentication/authentication.repository.js';
+import { AuthenticationRepository } from '../../src/modules/identity/internal/auth/auth.repository.js';
 import {
   hashPassword,
   hashSha256Hex,
-} from '../../src/modules/identity/internal/authentication/domain/auth-crypto.js';
+} from '../../src/modules/identity/internal/auth/domain/auth-crypto.js';
 import type { ConfigurationService } from '../../src/platform/configuration/configuration.service.js';
 import { PrismaService } from '../../src/platform/database/prisma.service.js';
 

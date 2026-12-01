@@ -9,37 +9,39 @@ description: >-
 
 # Nuzulna Feature Slice
 
-Follow this exact 5-step sequence for every feature slice so code written by hand and code written by agents stay identical. For copy-pasteable starter code, read [slice-template.md](./examples/slice-template.md).
+Follow this exact 5-step sequence for every feature slice so code stays simple, compact, and easy for one developer to maintain. For copy-pasteable starter code, read [slice-template.md](./examples/slice-template.md).
 
 ## Target Structure
 
 Work inside the existing internal slice folder `src/modules/<module>/internal/<feature>/`:
 
-- `dto/<operation>.dto.ts` — request and response Zod schemas + `createZodDto(...)` classes
-- `<feature>.repository.ts` — `PrismaService` queries + `Input`/`Record` interfaces + DB error mapping
-- `<feature>.service.ts` — business rules, `TracingService.withSpan`, `Logger`, `DomainError`
+- `dto/<resource>.dto.ts` — grouped request and response Zod schemas + `createZodDto(...)` classes (e.g., `dto/users.dto.ts`; do not create one file per endpoint)
+- `<feature>.types.ts` — repository `Input`/`Record` and service workflow interfaces (keeps `*.service.ts` and `*.repository.ts` compact)
+- `<feature>.repository.ts` — `PrismaService` queries + inline DB error mapping
+- `<feature>.service.ts` — business rules, `Logger`, `DomainError` (skip `TracingService.withSpan` on simple endpoints)
 - `<feature>.controller.ts` — thin HTTP handlers + `@nestjs/swagger` decorators
 - `<feature>.module.ts` — module providers, port bindings, exports
 
-Add `<feature>.types.ts` when a slice has multiple repository/service interfaces to keep `*.repository.ts` and `*.service.ts` clean. Add `domain/*.ts` only for pure, framework-agnostic functions (zero `@nestjs/*` imports). Add `ports/*.port.ts` only for external side effects (e.g., email, payment, storage). Do **not** add `use-cases/`, `mappers/`, `helpers/`, `factories/`, or `validators/`.
+Add `domain/*.ts` only when a slice has substantial pure, framework-agnostic functions (zero `@nestjs/*` imports), and `ports/*.port.ts` only for external side effects (e.g., email, storage). Do **not** add `use-cases/`, `mappers/`, `helpers/`, `factories/`, `validators/`, `.gitkeep` placeholders, or extra files when code fits cleanly in the core slice files.
 
 ## Implementation Steps (In Order)
 
-### 1. Define DTOs (`dto/<operation>.dto.ts`)
+### 1. Define DTOs (`dto/<resource>.dto.ts`)
+- Group related schemas/DTOs into a shared resource file (e.g., `dto/users.dto.ts`) instead of one file per endpoint.
 - Define `<Operation>Schema = z.object({ ... })` and `export class <Operation>Dto extends createZodDto(<Operation>Schema) {}`.
 - Define `<Operation>ResponseSchema` and `<Operation>ResponseDto` in the same file.
 - Use `snake_case` field names for JSON request/response payloads, clear validation messages, and `.describe(...)` on every field for OpenAPI generation.
 - Never use `class-validator` or `class-transformer`.
 
-### 2. Implement Repository (`<feature>.repository.ts`)
-- Define explicit `readonly` TypeScript interfaces for inputs and selected output records (`<Op>Input`, `<Op>Record`).
+### 2. Define Types & Implement Repository (`<feature>.types.ts` + `<feature>.repository.ts`)
+- Put explicit `readonly` TypeScript interfaces for inputs and selected output records (`<Op>Input`, `<Op>Record`) in `<feature>.types.ts` so `<feature>.repository.ts` and `<feature>.service.ts` remain compact.
 - Inject `PrismaService` explicitly: `@Inject(PrismaService) private readonly prisma: PrismaService`.
 - Always specify `select: { ... }` on Prisma queries; never return unprojected full table rows by accident.
-- Wrap persistence errors in a local `map<Feature>PersistenceError(error: unknown): never` helper that maps Prisma (`P2002`, `P2003`, `P2025`) and PostgreSQL (`23505`, `23514`, `23503`) codes to `DomainError.conflict`, `DomainError.validation`, or `DomainError.notFound`, and rethrows unknown errors.
+- Wrap persistence errors in one inline `map<Feature>PersistenceError(error: unknown): never` helper inside `<feature>.repository.ts` using `parsePrismaError(error)` (`../../../../platform/database/prisma-error.mapper.js`). Use plain `if` checks over `dbError.kind` (`UNIQUE`, `FOREIGN_KEY`, `CHECK`, `NOT_FOUND`) and `dbError.target` to throw `DomainError.conflict`, `DomainError.validation`, or `DomainError.notFound`, and rethrow unknown errors unchanged (`throw error`). Never create `*-error.policies.ts` files or policy DSL objects.
 
 ### 3. Implement Service (`<feature>.service.ts`)
-- Inject dependencies explicitly with `@Inject(...)` (`Repository`, `ConfigurationService`, `TracingService`, `Logger`, and any `PORT_TOKEN`).
-- Wrap each public method in `this.tracing.withSpan('<Feature>Service.<method>', async () => { ... })` and set non-sensitive span attributes via `this.tracing.setAttributes(...)`.
+- Inject only needed dependencies explicitly with `@Inject(...)` (`Repository`, `Logger`, and any `ConfigurationService` or `PORT_TOKEN`).
+- Do **not** wrap simple CRUD or single-step methods in `TracingService.withSpan(...)` (OpenTelemetry HTTP auto-instrumentation already traces requests). Use `TracingService.withSpan` only for complex multi-step workflows that benefit from child spans.
 - Throw `DomainError.*` for all business-rule failures; never import or throw `HttpException`.
 - Log lifecycle outcomes via `this.logger.log({ ... }, '...')` and never include passwords, OTPs, raw tokens, or secrets in logs or trace attributes.
 
@@ -51,7 +53,7 @@ Add `<feature>.types.ts` when a slice has multiple repository/service interfaces
 ### 5. Wire Module & Cross-Module Facade
 - Register `<Feature>Controller`, `<Feature>Service`, `<Feature>Repository`, and any `{ provide: TOKEN, useClass: Adapter }` in `<feature>.module.ts`.
 - Ensure `<module>.module.ts` imports `<Feature>Module`.
-- If another business module needs this functionality, check `test/support/module-boundaries.ts` for allowed dependency direction and expose a typed method on `src/modules/<module>/<module>.facade.ts` using types from `src/modules/<module>/public/<module>.types.ts`. Never import across `internal/`.
+- If another business module needs this functionality, check `test/support/module-boundaries.ts` for allowed dependency direction and expose a typed method on `src/modules/<module>/<module>.facade.ts` (exporting any small cross-module types directly from `*.facade.ts`, or `public/<module>.types.ts` only when needed). Never import across `internal/`.
 
 ## Verification
 
