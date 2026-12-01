@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../../generated/prisma/client.js';
-import { mapPrismaPersistenceError } from '../../../../platform/database/prisma-error.mapper.js';
+import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type {
@@ -27,13 +27,6 @@ import type {
   VerifyUserEmailInput,
 } from './auth.types.js';
 import { verifyOtp } from './domain/auth-crypto.js';
-import {
-  CREATE_USER_ERROR_POLICY,
-  REISSUE_TOKEN_ERROR_POLICY,
-  RESET_PASSWORD_ERROR_POLICY,
-  SESSION_ERROR_POLICY,
-  VERIFY_EMAIL_ERROR_POLICY,
-} from './domain/auth-error.policies.js';
 import {
   AccountStatus,
   UserRoleType,
@@ -83,7 +76,7 @@ export class AuthenticationRepository {
         },
       });
     } catch (error: unknown) {
-      mapPrismaPersistenceError(error, CREATE_USER_ERROR_POLICY);
+      mapAuthPersistenceError(error);
     }
   }
 
@@ -143,7 +136,7 @@ export class AuthenticationRepository {
         };
       });
     } catch (error: unknown) {
-      mapPrismaPersistenceError(error, CREATE_USER_ERROR_POLICY);
+      mapAuthPersistenceError(error);
     }
   }
 
@@ -200,7 +193,7 @@ export class AuthenticationRepository {
         };
       });
     } catch (error: unknown) {
-      mapPrismaPersistenceError(error, VERIFY_EMAIL_ERROR_POLICY);
+      mapAuthPersistenceError(error);
     }
   }
 
@@ -238,7 +231,7 @@ export class AuthenticationRepository {
         return session;
       });
     } catch (error: unknown) {
-      mapPrismaPersistenceError(error, SESSION_ERROR_POLICY);
+      mapAuthPersistenceError(error);
     }
   }
 
@@ -283,7 +276,7 @@ export class AuthenticationRepository {
 
       return rotated;
     } catch (error: unknown) {
-      mapPrismaPersistenceError(error, SESSION_ERROR_POLICY);
+      mapAuthPersistenceError(error);
     }
   }
 
@@ -313,7 +306,7 @@ export class AuthenticationRepository {
 
       return revoked;
     } catch (error: unknown) {
-      mapPrismaPersistenceError(error, SESSION_ERROR_POLICY);
+      mapAuthPersistenceError(error);
     }
   }
 
@@ -364,7 +357,7 @@ export class AuthenticationRepository {
         };
       });
     } catch (error: unknown) {
-      mapPrismaPersistenceError(error, REISSUE_TOKEN_ERROR_POLICY);
+      mapAuthPersistenceError(error);
     }
   }
 
@@ -462,7 +455,7 @@ export class AuthenticationRepository {
         };
       });
     } catch (error: unknown) {
-      mapPrismaPersistenceError(error, REISSUE_TOKEN_ERROR_POLICY);
+      mapAuthPersistenceError(error);
     }
   }
 
@@ -508,7 +501,7 @@ export class AuthenticationRepository {
         return { user_id };
       });
     } catch (error: unknown) {
-      mapPrismaPersistenceError(error, RESET_PASSWORD_ERROR_POLICY);
+      mapAuthPersistenceError(error);
     }
   }
 
@@ -612,4 +605,56 @@ export class AuthenticationRepository {
       },
     });
   }
+}
+
+function mapAuthPersistenceError(error: unknown): never {
+  if (error instanceof DomainError) {
+    throw error;
+  }
+
+  const dbError = parsePrismaError(error);
+  if (!dbError) {
+    throw error;
+  }
+
+  if (dbError.kind === 'UNIQUE') {
+    if (dbError.target.includes('email')) {
+      throw DomainError.conflict(
+        'EMAIL_ALREADY_EXISTS',
+        'An account with this email already exists.',
+        { field: 'email' },
+      );
+    }
+    if (dbError.target.includes('user_name')) {
+      throw DomainError.conflict(
+        'USERNAME_ALREADY_EXISTS',
+        'This username is already taken.',
+        { field: 'user_name' },
+      );
+    }
+    if (dbError.target.includes('registration_no')) {
+      throw DomainError.conflict(
+        'REGISTRATION_NO_ALREADY_EXISTS',
+        'A landlord with this registration number already exists.',
+        { field: 'registration_no' },
+      );
+    }
+    throw DomainError.conflict(
+      'CONFLICT',
+      'A conflicting record already exists.',
+    );
+  }
+
+  if (dbError.kind === 'FOREIGN_KEY') {
+    throw DomainError.notFound('USER_NOT_FOUND', 'User account not found.');
+  }
+
+  if (dbError.kind === 'CHECK') {
+    throw DomainError.validation(
+      'CONSTRAINT_VIOLATION',
+      'Input violates database constraints.',
+    );
+  }
+
+  throw error;
 }
