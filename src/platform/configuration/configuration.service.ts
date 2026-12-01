@@ -83,6 +83,38 @@ export class ConfigurationService {
     return this.get('FRONTEND_URL');
   }
 
+  get cloudinaryCloudName(): EnvConfig['CLOUDINARY_CLOUD_NAME'] {
+    return this.get('CLOUDINARY_CLOUD_NAME');
+  }
+
+  get cloudinaryApiKey(): EnvConfig['CLOUDINARY_API_KEY'] {
+    return this.get('CLOUDINARY_API_KEY');
+  }
+
+  get cloudinaryApiSecret(): EnvConfig['CLOUDINARY_API_SECRET'] {
+    return this.get('CLOUDINARY_API_SECRET');
+  }
+
+  get cloudinaryBaseFolder(): EnvConfig['CLOUDINARY_BASE_FOLDER'] {
+    return this.get('CLOUDINARY_BASE_FOLDER');
+  }
+
+  get uploadMaxFileSizeMb(): EnvConfig['UPLOAD_MAX_FILE_SIZE_MB'] {
+    return this.get('UPLOAD_MAX_FILE_SIZE_MB');
+  }
+
+  get uploadMaxFileSizeBytes(): number {
+    return this.uploadMaxFileSizeMb * 1024 * 1024;
+  }
+
+  get isCloudinaryConfigured(): boolean {
+    return Boolean(
+      this.cloudinaryCloudName &&
+      this.cloudinaryApiKey &&
+      this.cloudinaryApiSecret,
+    );
+  }
+
   get isProduction(): boolean {
     return this.nodeEnv === 'production';
   }

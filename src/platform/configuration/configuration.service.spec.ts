@@ -21,6 +21,11 @@ describe('ConfigurationService', () => {
     LOGIN_MAX_FAILED_ATTEMPTS: 5,
     LOGIN_LOCK_MINUTES: 15,
     FRONTEND_URL: 'http://localhost:5173',
+    CLOUDINARY_CLOUD_NAME: undefined,
+    CLOUDINARY_API_KEY: undefined,
+    CLOUDINARY_API_SECRET: undefined,
+    CLOUDINARY_BASE_FOLDER: 'nuzulna',
+    UPLOAD_MAX_FILE_SIZE_MB: 5,
   };
 
   const mockConfigService = {
