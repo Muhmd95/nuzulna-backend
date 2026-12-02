@@ -12,6 +12,7 @@ const EXPECTED_MIGRATIONS = [
   '20261126000009_flat_reviews',
   '20261127000010_normalize_schema',
   '20261128000011_subtype_pk_user_id',
+  '20261202000012_verification_token_indexes',
 ];
 
 const EXPECTED_TABLES = [

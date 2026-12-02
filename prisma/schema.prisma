@@ -460,6 +460,8 @@ model verification_tokens {
   users        users                @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_tokens_users")
 
   @@index([user_id, purpose, expires_at], map: "idx_verification_pending", where: raw("(consumed_at IS NULL)"))
+  @@index([target_email, purpose, created_at(sort: Desc)], map: "idx_verification_tokens_pending_email", where: raw("(consumed_at IS NULL)"))
+  @@index([code_hash, purpose], map: "idx_verification_tokens_pending_code_hash", where: raw("(consumed_at IS NULL)"))
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
