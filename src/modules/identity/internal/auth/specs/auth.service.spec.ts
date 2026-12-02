@@ -23,11 +23,17 @@ describe('AuthenticationService', () => {
     const rotateUserSession = vi.fn();
     const revokeUserSession = vi.fn();
     const resetPasswordWithToken = vi.fn();
+    const findActiveUserSessions = vi.fn();
+    const revokeUserSessionById = vi.fn();
+    const revokeAllUserSessions = vi.fn();
     const repository = {
       createRegisteredUser,
       rotateUserSession,
       revokeUserSession,
       resetPasswordWithToken,
+      findActiveUserSessions,
+      revokeUserSessionById,
+      revokeAllUserSessions,
     } as unknown as AuthenticationRepository;
 
     const config = {
@@ -70,6 +76,9 @@ describe('AuthenticationService', () => {
       rotateUserSession,
       revokeUserSession,
       resetPasswordWithToken,
+      findActiveUserSessions,
+      revokeUserSessionById,
+      revokeAllUserSessions,
       signAsync,
       withSpanSpy,
       setAttributesSpy,
@@ -205,6 +214,7 @@ describe('AuthenticationService', () => {
     expect(signAsync).toHaveBeenCalledWith({
       sub: '101',
       user_id: '101',
+      session_id: sessionId,
       roles: ['standard'],
     });
     expect(result.response).toMatchObject({
@@ -304,6 +314,111 @@ describe('AuthenticationService', () => {
     );
     expect(JSON.stringify(logSpy.mock.calls[0]?.[0])).not.toContain(
       'NewPassword123!',
+    );
+  });
+
+  it('lists active sessions and flags the current session matching JWT sessionId', async () => {
+    const { service, findActiveUserSessions } = createSut();
+    const currentSessionId = '11111111-1111-4111-8111-111111111111';
+    const otherSessionId = '22222222-2222-4222-8222-222222222222';
+
+    findActiveUserSessions.mockResolvedValue([
+      {
+        session_id: currentSessionId,
+        user_agent: 'Chrome',
+        ip_address: '127.0.0.1',
+        expires_at: new Date('2026-12-30T10:00:00.000Z'),
+        created_at: new Date('2026-12-01T10:00:00.000Z'),
+      },
+      {
+        session_id: otherSessionId,
+        user_agent: null,
+        ip_address: null,
+        expires_at: new Date('2026-12-29T10:00:00.000Z'),
+        created_at: new Date('2026-11-30T10:00:00.000Z'),
+      },
+    ]);
+
+    const result = await service.listActiveSessions({
+      userId: '101',
+      sessionId: currentSessionId,
+      roleType: 'standard',
+      roles: ['standard'],
+    });
+
+    expect(findActiveUserSessions).toHaveBeenCalledWith(101n);
+    expect(result).toEqual({
+      sessions: [
+        {
+          session_id: currentSessionId,
+          user_agent: 'Chrome',
+          ip_address: '127.0.0.1',
+          is_current: true,
+          expires_at: '2026-12-30T10:00:00.000Z',
+          created_at: '2026-12-01T10:00:00.000Z',
+        },
+        {
+          session_id: otherSessionId,
+          user_agent: null,
+          ip_address: null,
+          is_current: false,
+          expires_at: '2026-12-29T10:00:00.000Z',
+          created_at: '2026-11-30T10:00:00.000Z',
+        },
+      ],
+    });
+  });
+
+  it('revokes a specific owned session and returns clearCookieOptions only when revoking the current session', async () => {
+    const { service, revokeUserSessionById, logSpy } = createSut();
+    const currentSessionId = '11111111-1111-4111-8111-111111111111';
+    const otherSessionId = '22222222-2222-4222-8222-222222222222';
+    revokeUserSessionById.mockResolvedValue(undefined);
+
+    const otherResult = await service.revokeOwnSessionById({
+      userId: '101',
+      currentSessionId,
+      targetSessionId: otherSessionId,
+    });
+    expect(revokeUserSessionById).toHaveBeenCalledWith({
+      userId: 101n,
+      sessionId: otherSessionId,
+    });
+    expect(otherResult).toEqual({ revokedCurrentSession: false });
+
+    const currentResult = await service.revokeOwnSessionById({
+      userId: '101',
+      currentSessionId,
+      targetSessionId: currentSessionId,
+    });
+    expect(currentResult).toEqual({
+      revokedCurrentSession: true,
+      clearCookieOptions: {
+        httpOnly: true,
+        secure: false,
+        sameSite: 'lax',
+        path: '/api/v1/auth',
+      },
+    });
+    expect(logSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('revokes all active sessions for the user and returns clearCookieOptions', async () => {
+    const { service, revokeAllUserSessions, logSpy } = createSut();
+    revokeAllUserSessions.mockResolvedValue(2);
+
+    const clearOptions = await service.revokeAllOwnSessions('101');
+
+    expect(revokeAllUserSessions).toHaveBeenCalledWith(101n);
+    expect(clearOptions).toEqual({
+      httpOnly: true,
+      secure: false,
+      sameSite: 'lax',
+      path: '/api/v1/auth',
+    });
+    expect(logSpy).toHaveBeenCalledWith(
+      { userId: '101', revokedCount: 2 },
+      'All active user sessions revoked',
     );
   });
 });

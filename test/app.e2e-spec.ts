@@ -1,9 +1,32 @@
+import { Controller, Get, type INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
-import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { vi } from 'vitest';
 import { AppModule } from './../src/app.module.js';
+import { AuthenticationRepository } from '../src/modules/identity/internal/auth/auth.repository.js';
+import {
+  CurrentUser,
+  Public,
+} from '../src/modules/identity/public/auth.decorators.js';
+import type { AuthenticatedUser } from '../src/modules/identity/public/auth.types.js';
 import { configureHttp } from '../src/platform/http/configure-http.js';
+import { DomainError } from '../src/shared/errors/index.js';
+
+@Controller('test-auth-guard')
+class TestAuthGuardController {
+  @Get('protected')
+  getProtected(@CurrentUser() user: AuthenticatedUser) {
+    return user;
+  }
+
+  @Public()
+  @Get('open')
+  getOpen() {
+    return { open: true };
+  }
+}
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -138,5 +161,253 @@ describe('AppController (e2e)', () => {
 
   afterEach(async () => {
     await app.close();
+  });
+});
+
+describe('JwtAuthGuard (e2e)', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+
+  beforeEach(async () => {
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+      controllers: [TestAuthGuardController],
+    }).compile();
+
+    app = moduleFixture.createNestApplication();
+    configureHttp(app);
+    await app.init();
+    jwtService = app.get(JwtService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('rejects protected routes without Authorization header with 401 MISSING_ACCESS_TOKEN', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/test-auth-guard/protected')
+      .expect(401);
+
+    expect(res.headers['x-request-id']).toBeDefined();
+    expect(res.body).toMatchObject({
+      statusCode: 401,
+      errorCode: 'MISSING_ACCESS_TOKEN',
+      path: '/api/v1/test-auth-guard/protected',
+    });
+  });
+
+  it('rejects malformed or invalid Bearer tokens with 401', async () => {
+    const malformedRes = await request(app.getHttpServer())
+      .get('/api/v1/test-auth-guard/protected')
+      .set('Authorization', 'Basic abc')
+      .expect(401);
+
+    expect(malformedRes.body).toMatchObject({
+      statusCode: 401,
+      errorCode: 'INVALID_ACCESS_TOKEN',
+    });
+
+    const invalidRes = await request(app.getHttpServer())
+      .get('/api/v1/test-auth-guard/protected')
+      .set('Authorization', 'Bearer not.a.valid.jwt')
+      .expect(401);
+
+    expect(invalidRes.body).toMatchObject({
+      statusCode: 401,
+      errorCode: 'INVALID_OR_EXPIRED_ACCESS_TOKEN',
+    });
+  });
+
+  it('allows protected routes with a valid JWT and injects @CurrentUser()', async () => {
+    const sessionId = '11111111-1111-4111-8111-111111111111';
+    const token = await jwtService.signAsync({
+      sub: '42',
+      user_id: '42',
+      session_id: sessionId,
+      roles: ['landlord'],
+    });
+
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/test-auth-guard/protected')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    expect(res.body).toEqual({
+      userId: '42',
+      sessionId,
+      roleType: 'landlord',
+      roles: ['landlord'],
+    });
+  });
+
+  it('allows @Public() routes without an Authorization header', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/test-auth-guard/open')
+      .expect(200)
+      .expect({ open: true });
+  });
+});
+
+describe('Me Sessions (e2e)', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+  const findActiveUserSessionsMock = vi.fn();
+  const revokeUserSessionByIdMock = vi.fn();
+  const revokeAllUserSessionsMock = vi.fn();
+
+  beforeEach(async () => {
+    findActiveUserSessionsMock.mockReset();
+    revokeUserSessionByIdMock.mockReset();
+    revokeAllUserSessionsMock.mockReset();
+
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(AuthenticationRepository)
+      .useValue({
+        findActiveUserSessions: findActiveUserSessionsMock,
+        revokeUserSessionById: revokeUserSessionByIdMock,
+        revokeAllUserSessions: revokeAllUserSessionsMock,
+      })
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    configureHttp(app);
+    await app.init();
+    jwtService = app.get(JwtService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('rejects /api/v1/me/sessions routes without a valid Bearer token', async () => {
+    await request(app.getHttpServer()).get('/api/v1/me/sessions').expect(401);
+    await request(app.getHttpServer())
+      .delete('/api/v1/me/sessions/11111111-1111-4111-8111-111111111111')
+      .expect(401);
+    await request(app.getHttpServer())
+      .delete('/api/v1/me/sessions')
+      .expect(401);
+  });
+
+  it('lists active sessions and flags is_current from the JWT session_id', async () => {
+    const currentSessionId = '11111111-1111-4111-8111-111111111111';
+    const otherSessionId = '22222222-2222-4222-8222-222222222222';
+    findActiveUserSessionsMock.mockResolvedValue([
+      {
+        session_id: currentSessionId,
+        user_agent: 'Mozilla/5.0',
+        ip_address: '127.0.0.1',
+        expires_at: new Date('2026-12-30T10:00:00.000Z'),
+        created_at: new Date('2026-12-01T10:00:00.000Z'),
+      },
+      {
+        session_id: otherSessionId,
+        user_agent: null,
+        ip_address: null,
+        expires_at: new Date('2026-12-29T10:00:00.000Z'),
+        created_at: new Date('2026-11-30T10:00:00.000Z'),
+      },
+    ]);
+
+    const token = await jwtService.signAsync({
+      sub: '42',
+      user_id: '42',
+      session_id: currentSessionId,
+      roles: ['standard'],
+    });
+
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/me/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    expect(findActiveUserSessionsMock).toHaveBeenCalledWith(42n);
+    expect(res.body).toEqual({
+      sessions: [
+        {
+          session_id: currentSessionId,
+          user_agent: 'Mozilla/5.0',
+          ip_address: '127.0.0.1',
+          is_current: true,
+          expires_at: '2026-12-30T10:00:00.000Z',
+          created_at: '2026-12-01T10:00:00.000Z',
+        },
+        {
+          session_id: otherSessionId,
+          user_agent: null,
+          ip_address: null,
+          is_current: false,
+          expires_at: '2026-12-29T10:00:00.000Z',
+          created_at: '2026-11-30T10:00:00.000Z',
+        },
+      ],
+    });
+  });
+
+  it('validates sessionId UUID, maps 404 SESSION_NOT_FOUND, and revokes specific/all sessions', async () => {
+    const currentSessionId = '11111111-1111-4111-8111-111111111111';
+    const otherSessionId = '22222222-2222-4222-8222-222222222222';
+    const token = await jwtService.signAsync({
+      sub: '42',
+      user_id: '42',
+      session_id: currentSessionId,
+      roles: ['standard'],
+    });
+
+    const invalidParamRes = await request(app.getHttpServer())
+      .delete('/api/v1/me/sessions/not-a-uuid')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(400);
+    expect(invalidParamRes.body).toMatchObject({
+      statusCode: 400,
+      errorCode: 'VALIDATION_ERROR',
+    });
+
+    revokeUserSessionByIdMock.mockRejectedValueOnce(
+      DomainError.notFound('SESSION_NOT_FOUND', 'Active session not found.'),
+    );
+    const notFoundRes = await request(app.getHttpServer())
+      .delete(`/api/v1/me/sessions/${otherSessionId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(404);
+    expect(notFoundRes.body).toMatchObject({
+      statusCode: 404,
+      errorCode: 'SESSION_NOT_FOUND',
+    });
+
+    revokeUserSessionByIdMock.mockResolvedValueOnce(undefined);
+    const revokeOtherRes = await request(app.getHttpServer())
+      .delete(`/api/v1/me/sessions/${otherSessionId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(204);
+    expect(revokeOtherRes.headers['set-cookie']).toBeUndefined();
+
+    revokeUserSessionByIdMock.mockResolvedValueOnce(undefined);
+    const revokeCurrentRes = await request(app.getHttpServer())
+      .delete(`/api/v1/me/sessions/${currentSessionId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(204);
+    const revokeCurrentCookies = revokeCurrentRes.headers['set-cookie'];
+    expect(
+      Array.isArray(revokeCurrentCookies)
+        ? revokeCurrentCookies.join(';')
+        : (revokeCurrentCookies ?? ''),
+    ).toContain('session_id=;');
+
+    revokeAllUserSessionsMock.mockResolvedValueOnce(2);
+    const revokeAllRes = await request(app.getHttpServer())
+      .delete('/api/v1/me/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(204);
+    expect(revokeAllUserSessionsMock).toHaveBeenCalledWith(42n);
+    const revokeAllCookies = revokeAllRes.headers['set-cookie'];
+    expect(
+      Array.isArray(revokeAllCookies)
+        ? revokeAllCookies.join(';')
+        : (revokeAllCookies ?? ''),
+    ).toContain('refresh_token=;');
   });
 });

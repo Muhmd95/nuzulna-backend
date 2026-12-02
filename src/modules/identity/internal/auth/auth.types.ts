@@ -165,6 +165,19 @@ export interface RevokedUserSessionRecord {
   readonly user_id: string;
 }
 
+export interface ActiveUserSessionRecord {
+  readonly session_id: string;
+  readonly user_agent: string | null;
+  readonly ip_address: string | null;
+  readonly expires_at: Date;
+  readonly created_at: Date;
+}
+
+export interface RevokeUserSessionByIdInput {
+  readonly userId: bigint;
+  readonly sessionId: string;
+}
+
 // =========================================================
 // Service Workflow & Session Contracts
 // =========================================================
@@ -184,6 +197,17 @@ export interface LogoutSessionInput {
   readonly sessionId?: string | undefined;
 }
 
+export interface RevokeMySessionInput {
+  readonly userId: string;
+  readonly currentSessionId: string;
+  readonly targetSessionId: string;
+}
+
+export interface RevokeMySessionResult {
+  readonly revokedCurrentSession: boolean;
+  readonly clearCookieOptions?: ClearSessionCookieOptions | undefined;
+}
+
 export interface IssueLoginSessionInput {
   readonly userId: bigint;
   readonly roleType: UserRoleType;
@@ -199,9 +223,11 @@ export interface IssuedLoginSession {
   readonly cookieOptions: RefreshTokenCookieOptions;
 }
 
+/** Claims encoded inside each signed JWT access token (`session_id` enables current-session tracking). */
 export interface JwtAccessClaims {
   readonly sub: string;
   readonly user_id: string;
+  readonly session_id: string;
   readonly roles: readonly UserRoleType[];
 }
 

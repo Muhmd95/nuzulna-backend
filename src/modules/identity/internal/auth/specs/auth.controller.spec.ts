@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from 'express';
 import { DomainError } from '../../../../../shared/errors/index.js';
+import type { AuthenticatedUser } from '../../../public/auth.types.js';
 import { AuthenticationController } from '../auth.controller.js';
 import type { AuthenticationService } from '../auth.service.js';
 
@@ -204,5 +205,110 @@ describe('AuthenticationController', () => {
       code: 'INVALID_OR_EXPIRED_RESET_TOKEN',
     });
     expect(clearCookieSpy).not.toHaveBeenCalled();
+  });
+
+  it('delegates listMySessions to AuthenticationService', async () => {
+    const currentUser: AuthenticatedUser = {
+      userId: '1',
+      sessionId: '11111111-1111-4111-8111-111111111111',
+      roleType: 'standard',
+      roles: ['standard'],
+    };
+    const expected = {
+      sessions: [
+        {
+          session_id: currentUser.sessionId,
+          user_agent: 'vitest',
+          ip_address: '127.0.0.1',
+          is_current: true,
+          expires_at: '2026-12-30T00:00:00.000Z',
+          created_at: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+    };
+    const listActiveSessionsMock = vi.fn().mockResolvedValue(expected);
+    const controller = new AuthenticationController({
+      listActiveSessions: listActiveSessionsMock,
+    } as unknown as AuthenticationService);
+
+    await expect(controller.listMySessions(currentUser)).resolves.toEqual(
+      expected,
+    );
+    expect(listActiveSessionsMock).toHaveBeenCalledWith(currentUser);
+  });
+
+  it('delegates revokeMySession and clears cookies only when revoking current session', async () => {
+    const clearOptions = {
+      httpOnly: true as const,
+      secure: false,
+      sameSite: 'lax' as const,
+      path: '/api/v1/auth',
+    };
+    const currentUser: AuthenticatedUser = {
+      userId: '1',
+      sessionId: '11111111-1111-4111-8111-111111111111',
+      roleType: 'standard',
+      roles: ['standard'],
+    };
+    const otherSessionId = '22222222-2222-4222-8222-222222222222';
+    const revokeOwnSessionByIdMock = vi
+      .fn()
+      .mockResolvedValueOnce({ revokedCurrentSession: false })
+      .mockResolvedValueOnce({
+        revokedCurrentSession: true,
+        clearCookieOptions: clearOptions,
+      });
+    const controller = new AuthenticationController({
+      revokeOwnSessionById: revokeOwnSessionByIdMock,
+    } as unknown as AuthenticationService);
+    const clearCookieSpy = vi.fn();
+    const res = { clearCookie: clearCookieSpy } as unknown as Response;
+
+    await expect(
+      controller.revokeMySession(
+        currentUser,
+        { sessionId: otherSessionId },
+        res,
+      ),
+    ).resolves.toBeUndefined();
+    expect(clearCookieSpy).not.toHaveBeenCalled();
+
+    await expect(
+      controller.revokeMySession(
+        currentUser,
+        { sessionId: currentUser.sessionId },
+        res,
+      ),
+    ).resolves.toBeUndefined();
+    expect(clearCookieSpy).toHaveBeenCalledWith('session_id', clearOptions);
+    expect(clearCookieSpy).toHaveBeenCalledWith('refresh_token', clearOptions);
+  });
+
+  it('delegates revokeAllMySessions and clears authentication cookies', async () => {
+    const clearOptions = {
+      httpOnly: true as const,
+      secure: false,
+      sameSite: 'lax' as const,
+      path: '/api/v1/auth',
+    };
+    const currentUser: AuthenticatedUser = {
+      userId: '1',
+      sessionId: '11111111-1111-4111-8111-111111111111',
+      roleType: 'standard',
+      roles: ['standard'],
+    };
+    const revokeAllOwnSessionsMock = vi.fn().mockResolvedValue(clearOptions);
+    const controller = new AuthenticationController({
+      revokeAllOwnSessions: revokeAllOwnSessionsMock,
+    } as unknown as AuthenticationService);
+    const clearCookieSpy = vi.fn();
+    const res = { clearCookie: clearCookieSpy } as unknown as Response;
+
+    await expect(
+      controller.revokeAllMySessions(currentUser, res),
+    ).resolves.toBeUndefined();
+    expect(revokeAllOwnSessionsMock).toHaveBeenCalledWith('1');
+    expect(clearCookieSpy).toHaveBeenCalledWith('session_id', clearOptions);
+    expect(clearCookieSpy).toHaveBeenCalledWith('refresh_token', clearOptions);
   });
 });

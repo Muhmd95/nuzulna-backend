@@ -5,6 +5,7 @@ import { parsePrismaError } from '../../../../platform/database/prisma-error.map
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type {
+  ActiveUserSessionRecord,
   CreatedRegisteredLandlordRecord,
   CreatedRegisteredUserRecord,
   CreatedUserSessionRecord,
@@ -20,6 +21,7 @@ import type {
   ResetPasswordRecord,
   ResetPasswordWithTokenInput,
   RevokedUserSessionRecord,
+  RevokeUserSessionByIdInput,
   RevokeUserSessionInput,
   RotatedUserSessionRecord,
   RotateUserSessionInput,
@@ -305,6 +307,74 @@ export class AuthenticationRepository {
       }
 
       return revoked;
+    } catch (error: unknown) {
+      mapAuthPersistenceError(error);
+    }
+  }
+
+  async findActiveUserSessions(
+    userId: bigint,
+  ): Promise<readonly ActiveUserSessionRecord[]> {
+    return this.prisma.user_sessions.findMany({
+      where: {
+        user_id: userId,
+        revoked_at: null,
+        expires_at: { gt: new Date() },
+      },
+      orderBy: { created_at: 'desc' },
+      select: {
+        session_id: true,
+        user_agent: true,
+        ip_address: true,
+        expires_at: true,
+        created_at: true,
+      },
+    });
+  }
+
+  async revokeUserSessionById(
+    input: RevokeUserSessionByIdInput,
+  ): Promise<void> {
+    try {
+      const now = new Date();
+      const result = await this.prisma.user_sessions.updateMany({
+        where: {
+          session_id: input.sessionId,
+          user_id: input.userId,
+          revoked_at: null,
+          expires_at: { gt: now },
+        },
+        data: {
+          revoked_at: now,
+        },
+      });
+
+      if (result.count !== 1) {
+        throw DomainError.notFound(
+          'SESSION_NOT_FOUND',
+          'Active session not found.',
+        );
+      }
+    } catch (error: unknown) {
+      mapAuthPersistenceError(error);
+    }
+  }
+
+  async revokeAllUserSessions(userId: bigint): Promise<number> {
+    try {
+      const now = new Date();
+      const result = await this.prisma.user_sessions.updateMany({
+        where: {
+          user_id: userId,
+          revoked_at: null,
+          expires_at: { gt: now },
+        },
+        data: {
+          revoked_at: now,
+        },
+      });
+
+      return result.count;
     } catch (error: unknown) {
       mapAuthPersistenceError(error);
     }

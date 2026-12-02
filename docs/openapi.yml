@@ -224,6 +224,69 @@ paths:
       summary: Revoke the active session and clear authentication cookies
       tags:
         - Identity - Authentication
+  /api/v1/me/sessions:
+    get:
+      operationId: AuthenticationController_listMySessions
+      parameters: []
+      responses:
+        "200":
+          description: Active non-revoked sessions for the authenticated user ordered
+            newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSessionsResponseDto"
+        "401":
+          description: Missing, invalid, or expired Bearer access token
+      security:
+        - JWT-auth: []
+      summary: List all active sessions for the authenticated user
+      tags:
+        - Identity - Authentication
+    delete:
+      description: Logs the user out of all devices and clears HttpOnly authentication
+        cookies on the current response.
+      operationId: AuthenticationController_revokeAllMySessions
+      parameters: []
+      responses:
+        "204":
+          description: All active sessions revoked and authentication cookies cleared
+        "401":
+          description: Missing, invalid, or expired Bearer access token
+      security:
+        - JWT-auth: []
+      summary: Revoke all active sessions for the authenticated user
+      tags:
+        - Identity - Authentication
+  /api/v1/me/sessions/{sessionId}:
+    delete:
+      description: Revokes the specified active session. Clears HttpOnly
+        authentication cookies if the target session matches the caller current
+        session.
+      operationId: AuthenticationController_revokeMySession
+      parameters:
+        - name: sessionId
+          required: true
+          in: path
+          description: Target session UUID to revoke
+          schema:
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+            type: string
+      responses:
+        "204":
+          description: Session revoked
+        "400":
+          description: Invalid sessionId UUID format
+        "401":
+          description: Missing, invalid, or expired Bearer access token
+        "404":
+          description: Active session not found for this user
+      security:
+        - JWT-auth: []
+      summary: Revoke a specific active session belonging to the authenticated user
+      tags:
+        - Identity - Authentication
 info:
   title: Nuzulna Backend API
   description: Modular Monolith API Specification
@@ -436,7 +499,7 @@ components:
       properties:
         access_token:
           type: string
-          description: JWT access token containing user_id and roles
+          description: JWT access token containing user_id, session_id, and roles
         user:
           type: object
           properties:
@@ -508,7 +571,7 @@ components:
       properties:
         access_token:
           type: string
-          description: JWT access token containing user_id and roles
+          description: JWT access token containing user_id, session_id, and roles
         user:
           type: object
           properties:
@@ -616,7 +679,7 @@ components:
       properties:
         access_token:
           type: string
-          description: Fresh JWT access token containing user_id and roles
+          description: Fresh JWT access token containing user_id, session_id, and roles
         user:
           type: object
           properties:
@@ -666,3 +729,49 @@ components:
         - access_token
         - user
         - refreshed_at
+    ListSessionsResponseDto:
+      type: object
+      properties:
+        sessions:
+          type: array
+          items:
+            type: object
+            properties:
+              session_id:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                description: Session UUID
+              user_agent:
+                description: Client User-Agent captured when the session was created or
+                  refreshed
+                type: string
+                nullable: true
+              ip_address:
+                description: Client IP address captured when the session was created or
+                  refreshed
+                type: string
+                nullable: true
+              is_current:
+                type: boolean
+                description: Whether this session matches the caller's current access token
+              expires_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC session expiration timestamp
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC session creation timestamp
+            required:
+              - session_id
+              - user_agent
+              - ip_address
+              - is_current
+              - expires_at
+              - created_at
+          description: Active non-revoked sessions for the authenticated user
+      required:
+        - sessions
