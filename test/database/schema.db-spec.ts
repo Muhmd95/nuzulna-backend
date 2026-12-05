@@ -13,6 +13,10 @@ const EXPECTED_MIGRATIONS = [
   '20261127000010_normalize_schema',
   '20261128000011_subtype_pk_user_id',
   '20261202000012_verification_token_indexes',
+  '20261205000013_users_national_id_not_null',
+  '20261205000014_profiles_edit',
+  '20261205000015_profiles_picture_public_id',
+  '20261205000016_profiles_activation',
 ];
 
 const EXPECTED_TABLES = [

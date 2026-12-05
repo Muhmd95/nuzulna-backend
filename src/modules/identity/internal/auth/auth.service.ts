@@ -80,7 +80,9 @@ export class AuthenticationService {
       const { passwordHash, otp, verificationCodeHash, verificationExpiresAt } =
         await this.prepareRegistrationCredentials(dto.password);
 
-      const { birthDate, gender} = extractEgyptianNationalIdDetails(dto.national_id);
+      const { birthDate, gender } = extractEgyptianNationalIdDetails(
+        dto.national_id,
+      );
 
       const created = await this.repository.createRegisteredUser({
         userName: dto.user_name,
@@ -141,7 +143,9 @@ export class AuthenticationService {
           verificationExpiresAt,
         } = await this.prepareRegistrationCredentials(dto.password);
 
-        const { birthDate, gender} = extractEgyptianNationalIdDetails(dto.national_id);
+        const { birthDate, gender } = extractEgyptianNationalIdDetails(
+          dto.national_id,
+        );
 
         const created = await this.repository.createRegisteredLandlord({
           userName: dto.user_name,

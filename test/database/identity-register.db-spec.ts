@@ -170,7 +170,9 @@ describe('AuthenticationRepository (Neon PostgreSQL)', () => {
               category: 'CONFLICT',
               metadata: { field: 'national_id' },
             });
-            await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT dup_national_id_sp');
+            await tx.$executeRawUnsafe(
+              'ROLLBACK TO SAVEPOINT dup_national_id_sp',
+            );
 
             throw new RollbackTransactionSignal();
           } catch (error: unknown) {
