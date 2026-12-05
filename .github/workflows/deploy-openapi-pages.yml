@@ -3,7 +3,7 @@ name: Deploy OpenAPI to GitHub Pages
 on:
   push:
     branches:
-      - main
+      - trunk
   workflow_dispatch:
 
 permissions:

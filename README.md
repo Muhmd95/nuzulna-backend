@@ -67,7 +67,7 @@ Unimplemented business endpoints return HTTP 404.
 | npm run check | Run the complete local verification sequence |
 
 The `Deploy OpenAPI to GitHub Pages` workflow regenerates and publishes the
-OpenAPI contract whenever `main` changes. After the first successful deployment,
+OpenAPI contract whenever `trunk` changes. After the first successful deployment,
 the frontend can fetch the current contract from:
 
 `https://muhmd95.github.io/nuzulna-backend/openapi.yml`
