@@ -6,6 +6,7 @@ import type { App } from 'supertest/types.js';
 import { vi } from 'vitest';
 import { AppModule } from './../src/app.module.js';
 import { AuthenticationRepository } from '../src/modules/identity/internal/auth/auth.repository.js';
+import { UsersRepository } from '../src/modules/identity/internal/users/users.repository.js';
 import {
   CurrentUser,
   Public,
@@ -96,6 +97,7 @@ describe('AppController (e2e)', () => {
       expect.arrayContaining([
         expect.objectContaining({ field: 'user_name' }),
         expect.objectContaining({ field: 'email' }),
+        expect.objectContaining({ field: 'national_id' }),
         expect.objectContaining({ field: 'password' }),
       ]),
     );
@@ -409,5 +411,143 @@ describe('Me Sessions (e2e)', () => {
         ? revokeAllCookies.join(';')
         : (revokeAllCookies ?? ''),
     ).toContain('refresh_token=;');
+  });
+});
+
+describe('Me Profile (e2e)', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+  const findProfileByUserIdMock = vi.fn();
+  const upsertProfileMock = vi.fn();
+  const updateProfileMock = vi.fn();
+  const mergeProfilePreferencesMock = vi.fn();
+
+  const profile = {
+    user_id: 42n,
+    display_name: 'Nour',
+    first_name: null,
+    second_name: null,
+    about: null,
+    location: null,
+    is_public: true,
+    profile_picture_url: null,
+    open_to_housemates: false,
+    workplace: null,
+    preferences: {},
+    rating_value: null,
+    created_at: new Date('2026-12-01T10:00:00.000Z'),
+    updated_at: new Date('2026-12-02T10:00:00.000Z'),
+    profile_languages: [],
+  };
+
+  beforeEach(async () => {
+    findProfileByUserIdMock.mockReset();
+    upsertProfileMock.mockReset();
+    updateProfileMock.mockReset();
+    mergeProfilePreferencesMock.mockReset();
+
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(UsersRepository)
+      .useValue({
+        findProfileByUserId: findProfileByUserIdMock,
+        upsertProfile: upsertProfileMock,
+        updateProfile: updateProfileMock,
+        mergeProfilePreferences: mergeProfilePreferencesMock,
+      })
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    configureHttp(app);
+    await app.init();
+    jwtService = app.get(JwtService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  async function accessToken(): Promise<string> {
+    return jwtService.signAsync({
+      sub: '42',
+      user_id: '42',
+      session_id: '11111111-1111-4111-8111-111111111111',
+      roles: ['standard'],
+    });
+  }
+
+  it('requires a Bearer token for profile routes', async () => {
+    await request(app.getHttpServer()).get('/api/v1/me/profile').expect(401);
+    await request(app.getHttpServer())
+      .patch('/api/v1/me/profile/preferences')
+      .send({})
+      .expect(401);
+  });
+
+  it('returns the profile for the authenticated user', async () => {
+    findProfileByUserIdMock.mockResolvedValue(profile);
+
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/me/profile')
+      .set('Authorization', `Bearer ${await accessToken()}`)
+      .expect(200);
+
+    expect(findProfileByUserIdMock).toHaveBeenCalledWith(42n);
+    expect(res.body).toMatchObject({
+      user_id: '42',
+      display_name: 'Nour',
+      profile_languages: [],
+    });
+  });
+
+  it('maps a missing profile to 404 PROFILE_NOT_FOUND', async () => {
+    findProfileByUserIdMock.mockResolvedValue(null);
+
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/me/profile')
+      .set('Authorization', `Bearer ${await accessToken()}`)
+      .expect(404);
+
+    expect(res.body).toMatchObject({
+      statusCode: 404,
+      errorCode: 'PROFILE_NOT_FOUND',
+    });
+  });
+
+  it('validates PUT /me/profile through ZodValidationPipe', async () => {
+    const res = await request(app.getHttpServer())
+      .put('/api/v1/me/profile')
+      .set('Authorization', `Bearer ${await accessToken()}`)
+      .send({})
+      .expect(400);
+
+    expect(res.body).toMatchObject({
+      statusCode: 400,
+      errorCode: 'VALIDATION_ERROR',
+    });
+  });
+
+  it('accepts application/merge-patch+json for preferences', async () => {
+    mergeProfilePreferencesMock.mockResolvedValue({
+      preferences: { budget: 6000, location: { city: 'Cairo' } },
+      updated_at: new Date('2026-12-02T10:00:00.000Z'),
+    });
+
+    const res = await request(app.getHttpServer())
+      .patch('/api/v1/me/profile/preferences')
+      .set('Authorization', `Bearer ${await accessToken()}`)
+      .set('Content-Type', 'application/merge-patch+json')
+      .send({ budget: 6000, location: { area: 'Maadi' } })
+      .expect(200);
+
+    expect(mergeProfilePreferencesMock).toHaveBeenCalledWith({
+      userId: 42n,
+      patch: { budget: 6000, location: { area: 'Maadi' } },
+    });
+    expect(res.body).toMatchObject({
+      preferences: { budget: 6000, location: { city: 'Cairo' } },
+      updated_at: '2026-12-02T10:00:00.000Z',
+    });
   });
 });

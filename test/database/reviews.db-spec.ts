@@ -3,6 +3,7 @@ import {
   firstRow,
   inRollbackTransaction,
   unique,
+  uniqueNationalId,
 } from './support/db.js';
 import { createContractGraph } from './support/fixtures.js';
 
@@ -89,9 +90,9 @@ describe('review tables', () => {
       const suffix = unique('reviewed');
       const reviewed = firstRow(
         await db.query<{ user_id: string }>(
-          `INSERT INTO users (user_name, email) VALUES ($1, $2)
+          `INSERT INTO users (user_name, email, national_id) VALUES ($1, $2, $3)
            RETURNING user_id::text`,
-          [suffix, `${suffix}@example.test`],
+          [suffix, `${suffix}@example.test`, uniqueNationalId()],
         ),
       );
 
@@ -146,9 +147,9 @@ describe('review tables', () => {
       const suffix = unique('deleted_reviewer');
       const reviewer = firstRow(
         await db.query<{ user_id: string }>(
-          `INSERT INTO users (user_name, email) VALUES ($1, $2)
+          `INSERT INTO users (user_name, email, national_id) VALUES ($1, $2, $3)
            RETURNING user_id::text`,
-          [suffix, `${suffix}@example.test`],
+          [suffix, `${suffix}@example.test`, uniqueNationalId()],
         ),
       );
 

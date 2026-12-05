@@ -5,9 +5,16 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 import * as argon2 from 'argon2';
+import { DomainError } from '../../../../../shared/errors/index.js';
+import { GenderType } from './identity.enums.js';
 
 export const REFRESH_TOKEN_COOKIE_NAME = 'refresh_token';
 export const SESSION_ID_COOKIE_NAME = 'session_id';
+
+export interface EgyptianNationalIdDetails {
+  readonly birthDate: Date;
+  readonly gender: GenderType;
+}
 
 export interface RefreshTokenCookieOptions {
   readonly httpOnly: true;
@@ -125,4 +132,58 @@ export function generateNumericOtp(digits = 6): string {
 /** Returns a 64-character lowercase SHA-256 hex digest (fits CHAR(64)). */
 export function hashSha256Hex(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+/**
+ * Parses a 14-digit Egyptian national ID and extracts UTC birth date and gender.
+ * Returns `null` when the format, embedded calendar date, or future-date check fails.
+ */
+export function parseEgyptianNationalId(
+  nationalId: string,
+): EgyptianNationalIdDetails | null {
+  const normalized = nationalId.trim();
+  if (!/^[23]\d{13}$/.test(normalized)) {
+    return null;
+  }
+
+  const century = normalized[0] === '2' ? 1900 : 2000;
+  const year = century + Number(normalized.slice(1, 3));
+  const month = Number(normalized.slice(3, 5));
+  const day = Number(normalized.slice(5, 7));
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+
+  const birthDate = new Date(Date.UTC(year, month - 1, day));
+  const isExactCalendarDate =
+    birthDate.getUTCFullYear() === year &&
+    birthDate.getUTCMonth() === month - 1 &&
+    birthDate.getUTCDate() === day;
+
+  if (!isExactCalendarDate || birthDate.getTime() > Date.now()) {
+    return null;
+  }
+
+  const genderDigit = Number(normalized[12]);
+  const gender = genderDigit % 2 === 1 ? GenderType.MALE : GenderType.FEMALE;
+
+  return { birthDate, gender };
+}
+
+/**
+ * Extracts UTC birth date and gender from a 14-digit Egyptian national ID,
+ * throwing `DomainError.validation` if the ID is invalid.
+ */
+export function extractEgyptianNationalIdDetails(
+  nationalId: string,
+): EgyptianNationalIdDetails {
+  const details = parseEgyptianNationalId(nationalId);
+  if (!details) {
+    throw DomainError.validation(
+      'INVALID_NATIONAL_ID',
+      'National ID must be a valid 14-digit Egyptian national ID.',
+    );
+  }
+  return details;
 }

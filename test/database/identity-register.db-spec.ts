@@ -7,6 +7,7 @@ import {
 } from '../../src/modules/identity/internal/auth/domain/auth-crypto.js';
 import type { ConfigurationService } from '../../src/platform/configuration/configuration.service.js';
 import { PrismaService } from '../../src/platform/database/prisma.service.js';
+import { uniqueNationalId } from './support/db.js';
 
 class RollbackTransactionSignal extends Error {
   constructor() {
@@ -65,6 +66,9 @@ describe('AuthenticationRepository (Neon PostgreSQL)', () => {
     await inRolledBackPrismaTx(async (repo) => {
       const created = await repo.createRegisteredUser({
         userName: suffix,
+        nationalId: uniqueNationalId(),
+        birthDate: new Date('1999-01-01T00:00:00.000Z'),
+        gender: 'female',
         email: `${suffix}@example.test`,
         passwordHash,
         verificationTokenId: randomUUID(),
@@ -82,8 +86,10 @@ describe('AuthenticationRepository (Neon PostgreSQL)', () => {
     });
   });
 
-  it('maps real PostgreSQL unique_violation (citext email & username) to DomainError.conflict', async () => {
+  it('maps real PostgreSQL unique_violation (citext email, username & national_id) to DomainError.conflict', async () => {
     const suffix = `dup_${Date.now()}`;
+    const nationalId = uniqueNationalId();
+    const birthDate = new Date('1999-01-01T00:00:00.000Z');
     const passwordHash = await hashPassword('Password123!');
     const codeHash = hashSha256Hex('654321');
 
@@ -96,6 +102,9 @@ describe('AuthenticationRepository (Neon PostgreSQL)', () => {
             );
             await repo.createRegisteredUser({
               userName: suffix,
+              nationalId,
+              birthDate,
+              gender: 'female',
               email: `${suffix}@Example.test`,
               passwordHash,
               verificationTokenId: randomUUID(),
@@ -107,6 +116,9 @@ describe('AuthenticationRepository (Neon PostgreSQL)', () => {
             await expect(
               repo.createRegisteredUser({
                 userName: `${suffix}_other`,
+                nationalId: uniqueNationalId(),
+                birthDate,
+                gender: 'female',
                 email: `${suffix}@example.TEST`,
                 passwordHash,
                 verificationTokenId: randomUUID(),
@@ -124,6 +136,9 @@ describe('AuthenticationRepository (Neon PostgreSQL)', () => {
             await expect(
               repo.createRegisteredUser({
                 userName: suffix.toUpperCase(),
+                nationalId: uniqueNationalId(),
+                birthDate,
+                gender: 'female',
                 email: `${suffix}_other@example.test`,
                 passwordHash,
                 verificationTokenId: randomUUID(),
@@ -136,6 +151,28 @@ describe('AuthenticationRepository (Neon PostgreSQL)', () => {
               metadata: { field: 'user_name' },
             });
             await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT dup_user_sp');
+
+            await tx.$executeRawUnsafe('SAVEPOINT dup_national_id_sp');
+            await expect(
+              repo.createRegisteredUser({
+                userName: `${suffix}_nid_other`,
+                nationalId,
+                birthDate,
+                gender: 'female',
+                email: `${suffix}_nid_other@example.test`,
+                passwordHash,
+                verificationTokenId: randomUUID(),
+                verificationCodeHash: codeHash,
+                verificationExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
+              }),
+            ).rejects.toMatchObject({
+              code: 'NATIONAL_ID_ALREADY_EXISTS',
+              category: 'CONFLICT',
+              metadata: { field: 'national_id' },
+            });
+            await tx.$executeRawUnsafe(
+              'ROLLBACK TO SAVEPOINT dup_national_id_sp',
+            );
 
             throw new RollbackTransactionSignal();
           } catch (error: unknown) {
