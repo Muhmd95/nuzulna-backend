@@ -8,22 +8,29 @@ import type {
 } from '../../../identity/public/auth.types.js';
 import {
   AmenityResponseDto,
+  ApartmentDetailResponseDto,
   ApartmentPhotoResponseDto,
   ApartmentResponseDto,
   CreateAmenityDto,
+  CreateApartmentDto,
   ListAmenitiesQueryDto,
   ListAmenitiesResponseDto,
+  ListApartmentsQueryDto,
+  ListApartmentsResponseDto,
+  ListMyApartmentsQueryDto,
   RoomResponseDto,
   UpdateAmenityDto,
+  UpdateApartmentDto,
 } from './dto/inventory.dto.js';
 import { InventoryRepository } from './inventory.repository.js';
 import type {
   AmenityRecord,
+  ApartmentAccessMode,
   ApartmentAmenityWithCatalogRecord,
+  ApartmentDetailRecord,
   ApartmentPhotoRecord,
   ApartmentRecord,
   KeysetCursorInput,
-  ListAmenitiesInput,
   RoomRecord,
 } from './inventory.types.js';
 
@@ -39,13 +46,7 @@ export class InventoryService {
   async listAmenities(
     query: ListAmenitiesQueryDto,
   ): Promise<ListAmenitiesResponseDto> {
-    const cursor =
-      query.after_created_at && query.after_id
-        ? {
-            afterCreatedAt: new Date(query.after_created_at),
-            afterId: parseBigIntId(query.after_id, 'afterId'),
-          }
-        : undefined;
+    const cursor = parseKeysetCursor(query);
 
     const page = await this.repository.findAmenities({
       name: query.name,
@@ -119,6 +120,200 @@ export class InventoryService {
       'Catalog amenity deleted',
     );
   }
+
+  // =========================================================
+  // Apartments
+  // =========================================================
+
+  async createApartment(
+    user: AuthenticatedUser,
+    dto: CreateApartmentDto,
+  ): Promise<ApartmentResponseDto> {
+    const landlordId = assertRole(user, ['landlord']);
+    const created = await this.repository.createApartment({
+      landlordId,
+      neighborhood: dto.neighborhood,
+      city: dto.city,
+      streetAddress: dto.street_address,
+      latitude: dto.latitude,
+      longitude: dto.longitude,
+      floorNumber: dto.floor_number,
+      totalAreaM2: dto.total_area_m2,
+      bedroomCount: dto.bedroom_count,
+      bathroomCount: dto.bathroom_count,
+      furnished: dto.furnished,
+    });
+
+    this.logger.log(
+      {
+        landlordId: landlordId.toString(),
+        apartmentId: created.id.toString(),
+      },
+      'Apartment created',
+    );
+    return toApartmentDto(created);
+  }
+
+  async listMyApartments(
+    user: AuthenticatedUser,
+    query: ListMyApartmentsQueryDto,
+  ): Promise<ListApartmentsResponseDto> {
+    const landlordId = assertRole(user, ['landlord']);
+    const cursor = parseKeysetCursor(query);
+
+    const page = await this.repository.findLandlordApartmentsKeyset({
+      landlordId,
+      city: query.city,
+      neighborhood: query.neighborhood,
+      furnished: query.furnished,
+      cursor,
+      limit: query.limit,
+    });
+
+    return ListApartmentsResponseDto.create({
+      items: page.items.map(toApartmentDto),
+      next_cursor: toNextCursorDto(page.nextCursor),
+    } satisfies ListApartmentsResponseDto);
+  }
+
+  async listAllApartments(
+    user: AuthenticatedUser,
+    query: ListApartmentsQueryDto,
+  ): Promise<ListApartmentsResponseDto> {
+    assertRole(user, ['staff', 'moderator', 'admin']);
+    const cursor = parseKeysetCursor(query);
+    const landlordId =
+      query.landlord_id !== undefined
+        ? parseBigIntId(query.landlord_id, 'landlord_id')
+        : undefined;
+
+    const page = await this.repository.findAllApartmentsKeyset({
+      landlordId,
+      city: query.city,
+      neighborhood: query.neighborhood,
+      furnished: query.furnished,
+      createdFrom:
+        query.created_from !== undefined
+          ? new Date(query.created_from)
+          : undefined,
+      createdTo:
+        query.created_to !== undefined ? new Date(query.created_to) : undefined,
+      cursor,
+      limit: query.limit,
+    });
+
+    return ListApartmentsResponseDto.create({
+      items: page.items.map(toApartmentDto),
+      next_cursor: toNextCursorDto(page.nextCursor),
+    } satisfies ListApartmentsResponseDto);
+  }
+
+  async getApartmentById(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+  ): Promise<ApartmentDetailResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    await this.assertApartmentAccess(apartmentId, user, 'read');
+
+    const apartment =
+      await this.repository.findApartmentDetailById(apartmentId);
+    if (!apartment) {
+      throw DomainError.notFound('APARTMENT_NOT_FOUND', 'Apartment not found.');
+    }
+
+    return toApartmentDetailDto(apartment);
+  }
+
+  async updateApartment(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+    dto: UpdateApartmentDto,
+  ): Promise<ApartmentResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const actorId = await this.assertApartmentAccess(
+      apartmentId,
+      user,
+      'write',
+    );
+
+    if (dto.bedroom_count !== undefined) {
+      const existingRoomsCount =
+        await this.repository.countApartmentRooms(apartmentId);
+      if (dto.bedroom_count < existingRoomsCount) {
+        throw DomainError.unprocessable(
+          'BEDROOM_COUNT_BELOW_EXISTING_ROOMS',
+          `bedroom_count (${dto.bedroom_count}) cannot be less than existing rooms count (${existingRoomsCount}).`,
+          { existing_rooms_count: existingRoomsCount },
+        );
+      }
+    }
+
+    const updated = await this.repository.updateApartment({
+      apartmentId,
+      neighborhood: dto.neighborhood,
+      city: dto.city,
+      streetAddress: dto.street_address,
+      latitude: dto.latitude,
+      longitude: dto.longitude,
+      floorNumber: dto.floor_number,
+      totalAreaM2: dto.total_area_m2,
+      bedroomCount: dto.bedroom_count,
+      bathroomCount: dto.bathroom_count,
+      furnished: dto.furnished,
+    });
+
+    this.logger.log(
+      { actorId: actorId.toString(), apartmentId: apartmentIdRaw },
+      'Apartment updated',
+    );
+    return toApartmentDto(updated);
+  }
+
+  async deleteApartment(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+  ): Promise<void> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const actorId = await this.assertApartmentAccess(
+      apartmentId,
+      user,
+      'write',
+    );
+
+    await this.repository.deleteApartment(apartmentId);
+
+    this.logger.log(
+      { actorId: actorId.toString(), apartmentId: apartmentIdRaw },
+      'Apartment deleted',
+    );
+  }
+
+  private async assertApartmentAccess(
+    apartmentId: bigint,
+    user: AuthenticatedUser,
+    mode: ApartmentAccessMode,
+  ): Promise<bigint> {
+    const callerId = parseBigIntUserId(user.userId);
+    const apartment =
+      await this.repository.findApartmentAccessInfo(apartmentId);
+
+    if (!apartment) {
+      throw DomainError.notFound('APARTMENT_NOT_FOUND', 'Apartment not found.');
+    }
+
+    const isOwner = apartment.landlord_id === callerId;
+    const allowedRoles: readonly AuthUserRole[] =
+      mode === 'read' ? ['staff', 'moderator', 'admin'] : ['admin'];
+
+    if (!isOwner && !hasAnyRole(user, allowedRoles)) {
+      throw DomainError.forbidden(
+        'APARTMENT_ACCESS_DENIED',
+        'You do not have permission to access this apartment.',
+      );
+    }
+
+    return callerId;
+  }
 }
 
 function parseBigIntUserId(userId: string): bigint {
@@ -142,13 +337,23 @@ function parseBigIntId(raw: string, fieldName: string): bigint {
   return BigInt(raw);
 }
 
+function hasAnyRole(
+  user: AuthenticatedUser,
+  allowedRoles: readonly AuthUserRole[],
+): boolean {
+  return (
+    allowedRoles.includes(user.roleType) ||
+    user.roles.some((role) => allowedRoles.includes(role))
+  );
+}
+
 function assertRole(
   user: AuthenticatedUser,
   allowedRoles: readonly AuthUserRole[],
 ): bigint {
   const callerId = parseBigIntUserId(user.userId);
 
-  if (!allowedRoles.includes(user.roleType)) {
+  if (!hasAnyRole(user, allowedRoles)) {
     throw DomainError.forbidden(
       'INSUFFICIENT_ROLE',
       'You do not have permission to perform this action.',
@@ -156,6 +361,19 @@ function assertRole(
   }
 
   return callerId;
+}
+
+function parseKeysetCursor(query: {
+  readonly after_created_at?: string | undefined;
+  readonly after_id?: string | undefined;
+}): KeysetCursorInput | undefined {
+  if (query.after_created_at === undefined || query.after_id === undefined) {
+    return undefined;
+  }
+  return {
+    afterCreatedAt: new Date(query.after_created_at),
+    afterId: parseBigIntId(query.after_id, 'after_id'),
+  };
 }
 
 function toNullableNumber(value: Prisma.Decimal | null): number | null {
@@ -231,6 +449,31 @@ function toRoomDto(record: RoomRecord): RoomResponseDto {
     created_at: record.created_at.toISOString(),
     updated_at: record.updated_at.toISOString(),
   } satisfies RoomResponseDto);
+}
+
+function toApartmentDetailDto(
+  record: ApartmentDetailRecord,
+): ApartmentDetailResponseDto {
+  return ApartmentDetailResponseDto.create({
+    apartment_id: record.id.toString(),
+    landlord_id: record.landlord_id.toString(),
+    neighborhood: record.neighborhood,
+    city: record.city,
+    street_address: record.street_address,
+    latitude: Number(record.latitude),
+    longitude: Number(record.longitude),
+    floor_number: record.floor_number,
+    total_area_m2: Number(record.total_area_m2),
+    bedroom_count: record.bedroom_count,
+    bathroom_count: record.bathroom_count,
+    furnished: record.furnished,
+    rating: toNullableNumber(record.rating),
+    created_at: record.created_at.toISOString(),
+    updated_at: record.updated_at.toISOString(),
+    photos: record.apartment_photos.map(toApartmentPhotoDto),
+    rooms: record.rooms.map(toRoomDto),
+    amenities: record.apartment_amenities.map(toApartmentAmenityItem),
+  } satisfies ApartmentDetailResponseDto);
 }
 
 function toApartmentAmenityItem(record: ApartmentAmenityWithCatalogRecord): {
