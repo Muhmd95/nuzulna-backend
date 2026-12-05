@@ -287,6 +287,136 @@ paths:
       summary: Revoke a specific active session belonging to the authenticated user
       tags:
         - Identity - Authentication
+  /api/v1/me/profile:
+    get:
+      operationId: UsersController_getMyProfile
+      parameters: []
+      responses:
+        "200":
+          description: Profile with spoken languages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponseDto"
+        "401":
+          description: Missing, invalid, or expired Bearer access token
+        "404":
+          description: Profile has not been created yet
+      security:
+        - JWT-auth: []
+      summary: Get the authenticated user profile
+      tags:
+        - Identity - Profiles
+    put:
+      description: The first successful save creates the profile; a database trigger
+        moves an incomplete account to active.
+      operationId: UsersController_putMyProfile
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutMyProfileDto"
+      responses:
+        "200":
+          description: Saved profile with spoken languages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing, invalid, or expired Bearer access token
+      security:
+        - JWT-auth: []
+      summary: Create or fully replace the authenticated user profile
+      tags:
+        - Identity - Profiles
+    patch:
+      operationId: UsersController_patchMyProfile
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchMyProfileDto"
+      responses:
+        "200":
+          description: Updated profile with spoken languages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing, invalid, or expired Bearer access token
+        "404":
+          description: Profile has not been created yet
+      security:
+        - JWT-auth: []
+      summary: Partially update the authenticated user profile
+      tags:
+        - Identity - Profiles
+  /api/v1/me/profile/picture:
+    patch:
+      description: Accepts a multipart image under the `file` field, stores it in
+        Cloudinary, and removes the previous asset.
+      operationId: UsersController_updateMyProfilePicture
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Profile picture image
+      responses:
+        "200":
+          description: Profile picture stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfilePictureResponseDto"
+        "400":
+          description: Missing or unsupported image file
+        "401":
+          description: Missing, invalid, or expired Bearer access token
+        "404":
+          description: Profile has not been created yet
+        "413":
+          description: Image exceeds the configured upload size limit
+      security:
+        - JWT-auth: []
+      summary: Upload or replace the authenticated user profile picture
+      tags:
+        - Identity - Profiles
+    delete:
+      description: Clears the stored URL and Cloudinary asset key, then removes the
+        remote asset when possible.
+      operationId: UsersController_deleteMyProfilePicture
+      parameters: []
+      responses:
+        "204":
+          description: Profile picture cleared
+        "401":
+          description: Missing, invalid, or expired Bearer access token
+        "404":
+          description: Profile has not been created yet
+      security:
+        - JWT-auth: []
+      summary: Delete the authenticated user profile picture
+      tags:
+        - Identity - Profiles
 info:
   title: Nuzulna Backend API
   description: Modular Monolith API Specification
@@ -317,6 +447,10 @@ components:
           format: email
           pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
           description: User email address
+        national_id:
+          type: string
+          pattern: ^[23]\d{13}$
+          description: 14-digit Egyptian national ID
         password:
           type: string
           minLength: 8
@@ -325,6 +459,7 @@ components:
       required:
         - user_name
         - email
+        - national_id
         - password
     RegisterResponseDto:
       type: object
@@ -386,6 +521,10 @@ components:
           format: email
           pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
           description: User email address
+        national_id:
+          type: string
+          pattern: ^[23]\d{13}$
+          description: 14-digit Egyptian national ID
         password:
           type: string
           minLength: 8
@@ -419,6 +558,7 @@ components:
       required:
         - user_name
         - email
+        - national_id
         - password
         - owner_type
         - business_phone
@@ -775,3 +915,253 @@ components:
           description: Active non-revoked sessions for the authenticated user
       required:
         - sessions
+    ProfileResponseDto:
+      type: object
+      properties:
+        user_id:
+          type: string
+          description: User ID owning the profile
+        display_name:
+          type: string
+          description: Name shown on the profile
+        first_name:
+          description: First name
+          type: string
+          nullable: true
+        second_name:
+          description: Second name
+          type: string
+          nullable: true
+        about:
+          description: Profile bio
+          type: string
+          nullable: true
+        location:
+          description: City or area
+          type: string
+          nullable: true
+        is_public:
+          type: boolean
+          description: Whether other users may see the full profile
+        profile_picture_url:
+          description: Cloudinary HTTPS URL for the profile picture
+          type: string
+          nullable: true
+        open_to_housemates:
+          type: boolean
+          description: Whether the user is open to housemate discovery
+        ok_with_smoking:
+          description: Okay with smoking indoors; null = not answered
+          type: boolean
+          nullable: true
+        ok_with_pets:
+          description: Okay with pets in the apartment; null = not answered
+          type: boolean
+          nullable: true
+        ok_with_guests:
+          description: Okay with frequent visitors; null = not answered
+          type: boolean
+          nullable: true
+        ok_with_late_hours:
+          description: Okay with late hours; null = not answered
+          type: boolean
+          nullable: true
+        workplace:
+          description: Workplace or university
+          type: string
+          nullable: true
+        rating_value:
+          type: number
+          minimum: 0
+          maximum: 5
+          description: Cached person rating (0.00 to 5.00)
+          nullable: true
+        profile_languages:
+          type: array
+          items:
+            type: string
+            enum:
+              - english
+              - arabic
+            description: Spoken language code (english or arabic)
+          description: Spoken languages
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last-update timestamp
+      required:
+        - user_id
+        - display_name
+        - first_name
+        - second_name
+        - about
+        - location
+        - is_public
+        - profile_picture_url
+        - open_to_housemates
+        - ok_with_smoking
+        - ok_with_pets
+        - ok_with_guests
+        - ok_with_late_hours
+        - workplace
+        - rating_value
+        - profile_languages
+        - created_at
+        - updated_at
+    PutMyProfileDto:
+      type: object
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Name shown on the profile; required to complete the profile
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Optional first name
+          nullable: true
+        second_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Optional second name
+          nullable: true
+        about:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Optional profile bio
+          nullable: true
+        location:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Optional city or area
+          nullable: true
+        workplace:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Optional workplace or university
+          nullable: true
+        is_public:
+          description: Whether other users may see the full profile
+          type: boolean
+        ok_with_smoking:
+          description: Okay with smoking indoors; null means the user has not answered
+          type: boolean
+          nullable: true
+        ok_with_pets:
+          description: Okay with pets in the apartment; null means the user has not answered
+          type: boolean
+          nullable: true
+        ok_with_guests:
+          description: Okay with frequent visitors; null means the user has not answered
+          type: boolean
+          nullable: true
+        ok_with_late_hours:
+          description: Okay with late hours; null means the user has not answered
+          type: boolean
+          nullable: true
+        profile_languages:
+          description: Spoken languages; omitted means an empty set on PUT
+          maxItems: 2
+          type: array
+          items:
+            type: string
+            enum:
+              - english
+              - arabic
+            description: Spoken language code (english or arabic)
+      required:
+        - display_name
+    PatchMyProfileDto:
+      type: object
+      properties:
+        display_name:
+          description: Name shown on the profile
+          type: string
+          minLength: 1
+          maxLength: 100
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Optional first name
+          nullable: true
+        second_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Optional second name
+          nullable: true
+        about:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Optional profile bio
+          nullable: true
+        location:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Optional city or area
+          nullable: true
+        workplace:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Optional workplace or university
+          nullable: true
+        is_public:
+          description: Whether other users may see the full profile
+          type: boolean
+        ok_with_smoking:
+          description: Okay with smoking indoors; null means the user has not answered
+          type: boolean
+          nullable: true
+        ok_with_pets:
+          description: Okay with pets in the apartment; null means the user has not answered
+          type: boolean
+          nullable: true
+        ok_with_guests:
+          description: Okay with frequent visitors; null means the user has not answered
+          type: boolean
+          nullable: true
+        ok_with_late_hours:
+          description: Okay with late hours; null means the user has not answered
+          type: boolean
+          nullable: true
+        profile_languages:
+          description: Spoken languages; when provided, replaces the previous set
+          maxItems: 2
+          type: array
+          items:
+            type: string
+            enum:
+              - english
+              - arabic
+            description: Spoken language code (english or arabic)
+    ProfilePictureResponseDto:
+      type: object
+      properties:
+        profile_picture_url:
+          description: Cloudinary HTTPS URL for the stored profile picture
+          type: string
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last-update timestamp
+      required:
+        - profile_picture_url
+        - updated_at
