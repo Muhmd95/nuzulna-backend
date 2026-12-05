@@ -187,6 +187,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         return HttpStatus.NOT_FOUND;
       case 'VALIDATION':
         return HttpStatus.BAD_REQUEST;
+      case 'UNPROCESSABLE':
+        return HttpStatus.UNPROCESSABLE_ENTITY;
       case 'CONFLICT':
         return HttpStatus.CONFLICT;
       case 'UNAUTHORIZED':
