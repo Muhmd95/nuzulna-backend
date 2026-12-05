@@ -10,7 +10,11 @@ import {
   AmenityResponseDto,
   ApartmentPhotoResponseDto,
   ApartmentResponseDto,
+  CreateAmenityDto,
+  ListAmenitiesQueryDto,
+  ListAmenitiesResponseDto,
   RoomResponseDto,
+  UpdateAmenityDto,
 } from './dto/inventory.dto.js';
 import { InventoryRepository } from './inventory.repository.js';
 import type {
@@ -19,6 +23,7 @@ import type {
   ApartmentPhotoRecord,
   ApartmentRecord,
   KeysetCursorInput,
+  ListAmenitiesInput,
   RoomRecord,
 } from './inventory.types.js';
 
@@ -30,6 +35,90 @@ export class InventoryService {
     @Inject(Logger)
     private readonly logger: Logger,
   ) {}
+
+  async listAmenities(
+    query: ListAmenitiesQueryDto,
+  ): Promise<ListAmenitiesResponseDto> {
+    const cursor =
+      query.after_created_at && query.after_id
+        ? {
+            afterCreatedAt: new Date(query.after_created_at),
+            afterId: parseBigIntId(query.after_id, 'afterId'),
+          }
+        : undefined;
+
+    const page = await this.repository.findAmenities({
+      name: query.name,
+      category: query.category,
+      cursor,
+      limit: query.limit,
+    });
+
+    return ListAmenitiesResponseDto.create({
+      items: page.items.map(toAmenityDto),
+      next_cursor: toNextCursorDto(page.nextCursor),
+    } satisfies ListAmenitiesResponseDto);
+  }
+
+  async getAmenityById(amenityIdRaw: string): Promise<AmenityResponseDto> {
+    const amenityId = parseBigIntId(amenityIdRaw, 'amenityId');
+    const amenity = await this.repository.findAmenityById(amenityId);
+    if (!amenity) {
+      throw DomainError.notFound('AMENITY_NOT_FOUND', 'Amenity not found.');
+    }
+    return toAmenityDto(amenity);
+  }
+
+  async createAmenity(
+    user: AuthenticatedUser,
+    dto: CreateAmenityDto,
+  ): Promise<AmenityResponseDto> {
+    const adminId = assertRole(user, ['admin']);
+    const created = await this.repository.createAmenity({
+      name: dto.name,
+      category: dto.category,
+    });
+
+    this.logger.log(
+      { adminId: adminId.toString(), amenityId: created.id.toString() },
+      'Catalog amenity created',
+    );
+    return toAmenityDto(created);
+  }
+
+  async updateAmenity(
+    user: AuthenticatedUser,
+    amenityIdRaw: string,
+    dto: UpdateAmenityDto,
+  ): Promise<AmenityResponseDto> {
+    const adminId = assertRole(user, ['admin']);
+    const amenityId = parseBigIntId(amenityIdRaw, 'amenityId');
+    const updated = await this.repository.updateAmenity({
+      amenityId,
+      name: dto.name,
+      category: dto.category,
+    });
+
+    this.logger.log(
+      { adminId: adminId.toString(), amenityId: updated.id.toString() },
+      'Catalog amenity updated',
+    );
+    return toAmenityDto(updated);
+  }
+
+  async deleteAmenity(
+    user: AuthenticatedUser,
+    amenityIdRaw: string,
+  ): Promise<void> {
+    const adminId = assertRole(user, ['admin']);
+    const amenityId = parseBigIntId(amenityIdRaw, 'amenityId');
+    await this.repository.deleteAmenity(amenityId);
+
+    this.logger.log(
+      { adminId: adminId.toString(), amenityId: amenityIdRaw },
+      'Catalog amenity deleted',
+    );
+  }
 }
 
 function parseBigIntUserId(userId: string): bigint {
