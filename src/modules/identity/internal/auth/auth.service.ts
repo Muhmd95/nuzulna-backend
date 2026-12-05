@@ -29,6 +29,7 @@ import {
   hashPassword,
   hashSha256Hex,
   verifyPassword,
+  extractEgyptianNationalIdDetails,
 } from './domain/auth-crypto.js';
 import { AccountStatus, UserRoleType } from './domain/identity.enums.js';
 import {
@@ -79,8 +80,13 @@ export class AuthenticationService {
       const { passwordHash, otp, verificationCodeHash, verificationExpiresAt } =
         await this.prepareRegistrationCredentials(dto.password);
 
+      const { birthDate, gender} = extractEgyptianNationalIdDetails(dto.national_id);
+
       const created = await this.repository.createRegisteredUser({
         userName: dto.user_name,
+        nationalId: dto.national_id,
+        birthDate,
+        gender,
         email: dto.email,
         passwordHash,
         verificationCodeHash,
@@ -134,8 +140,14 @@ export class AuthenticationService {
           verificationCodeHash,
           verificationExpiresAt,
         } = await this.prepareRegistrationCredentials(dto.password);
+
+        const { birthDate, gender} = extractEgyptianNationalIdDetails(dto.national_id);
+
         const created = await this.repository.createRegisteredLandlord({
           userName: dto.user_name,
+          nationalId: dto.national_id,
+          birthDate,
+          gender,
           email: dto.email,
           passwordHash,
           verificationCodeHash,

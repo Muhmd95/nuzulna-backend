@@ -11,6 +11,7 @@ describe('Auth DTO schemas', () => {
       const result = RegisterSchema.safeParse({
         user_name: '  mohamed_95  ',
         email: '  Mohamed@Example.com  ',
+        national_id: '  29901011234567  ',
         password: 'Password123!',
       });
 
@@ -19,15 +20,17 @@ describe('Auth DTO schemas', () => {
         expect(result.data).toEqual({
           user_name: 'mohamed_95',
           email: 'mohamed@example.com',
+          national_id: '29901011234567',
           password: 'Password123!',
         });
       }
     });
 
-    it('rejects invalid username, email, and short password', () => {
+    it('rejects invalid username, email, national_id, and short password', () => {
       const result = RegisterSchema.safeParse({
         user_name: 'ab',
         email: 'not-an-email',
+        national_id: '19901011234567',
         password: 'short',
       });
 
@@ -35,7 +38,12 @@ describe('Auth DTO schemas', () => {
       if (!result.success) {
         const fields = result.error.issues.map((issue) => issue.path.join('.'));
         expect(fields).toEqual(
-          expect.arrayContaining(['user_name', 'email', 'password']),
+          expect.arrayContaining([
+            'user_name',
+            'email',
+            'national_id',
+            'password',
+          ]),
         );
       }
     });
@@ -44,10 +52,37 @@ describe('Auth DTO schemas', () => {
       const result = RegisterSchema.safeParse({
         user_name: 'mohamed ali',
         email: 'mohamed@example.com',
+        national_id: '29901011234567',
         password: 'Password123!',
       });
 
       expect(result.success).toBe(false);
+    });
+
+    it('rejects national_id with invalid calendar date or future date', () => {
+      const invalidMonth = RegisterSchema.safeParse({
+        user_name: 'mohamed_95',
+        email: 'mohamed@example.com',
+        national_id: '29913011234567',
+        password: 'Password123!',
+      });
+      expect(invalidMonth.success).toBe(false);
+
+      const invalidDay = RegisterSchema.safeParse({
+        user_name: 'mohamed_95',
+        email: 'mohamed@example.com',
+        national_id: '29902301234567',
+        password: 'Password123!',
+      });
+      expect(invalidDay.success).toBe(false);
+
+      const futureDate = RegisterSchema.safeParse({
+        user_name: 'mohamed_95',
+        email: 'mohamed@example.com',
+        national_id: '39901011234567',
+        password: 'Password123!',
+      });
+      expect(futureDate.success).toBe(false);
     });
   });
 

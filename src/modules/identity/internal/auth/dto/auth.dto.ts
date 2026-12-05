@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
+import { parseEgyptianNationalId } from '../domain/auth-crypto.js';
 import {
   AccountStatus,
   LandlordOwnerType,
@@ -37,6 +38,18 @@ export const RegisterSchema = z.object({
     .email('Please enter a valid email address.')
     .max(255, 'Email must be at most 255 characters.')
     .describe('User email address'),
+  national_id: z
+    .string()
+    .trim()
+    .regex(
+      /^[23]\d{13}$/,
+      'National ID must be 14 digits starting with 2 or 3.',
+    )
+    .refine(
+      (value) => parseEgyptianNationalId(value) !== null,
+      'National ID contains an invalid or future birth date.',
+    )
+    .describe('14-digit Egyptian national ID'),
   password: z
     .string()
     .min(8, 'Password must be at least 8 characters.')

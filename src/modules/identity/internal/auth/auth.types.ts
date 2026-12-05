@@ -8,6 +8,7 @@ import type {
   RefreshTokenCookieOptions,
 } from './domain/auth-crypto.js';
 import type {
+  GenderType,
   LandlordOwnerType,
   UserRoleType,
 } from './domain/identity.enums.js';
@@ -23,6 +24,9 @@ import type {
 
 export interface CreateRegisteredUserInput {
   readonly userName: string;
+  readonly nationalId: string;
+  readonly birthDate: Date;
+  readonly gender: GenderType;
   readonly email: string;
   readonly passwordHash: string;
   readonly verificationTokenId?: string | undefined;

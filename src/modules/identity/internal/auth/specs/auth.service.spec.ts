@@ -101,6 +101,7 @@ describe('AuthenticationService', () => {
     const response = await service.register({
       user_name: 'mohamed95',
       email: 'mohamed@example.com',
+      national_id: '29901011234567',
       password: 'Password123!',
     });
     const after = Date.now();
@@ -117,6 +118,9 @@ describe('AuthenticationService', () => {
     expect(createRegisteredUser).toHaveBeenCalledTimes(1);
     const repoArg = createRegisteredUser.mock.calls[0]?.[0];
     expect(repoArg.userName).toBe('mohamed95');
+    expect(repoArg.nationalId).toBe('29901011234567');
+    expect(repoArg.birthDate.toISOString()).toBe('1999-01-01T00:00:00.000Z');
+    expect(repoArg.gender).toBe('female');
     expect(repoArg.email).toBe('mohamed@example.com');
     expect(repoArg.passwordHash).not.toBe('Password123!');
     await expect(
@@ -170,6 +174,7 @@ describe('AuthenticationService', () => {
       service.register({
         user_name: 'mohamed95',
         email: 'mohamed@example.com',
+        national_id: '29901011234567',
         password: 'Password123!',
       }),
     ).rejects.toMatchObject({

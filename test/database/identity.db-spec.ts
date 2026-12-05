@@ -3,6 +3,7 @@ import {
   firstRow,
   inRollbackTransaction,
   unique,
+  uniqueNationalId,
 } from './support/db.js';
 
 describe('identity tables', () => {
@@ -38,10 +39,10 @@ describe('identity tables', () => {
       const suffix = unique('identity');
       const user = firstRow(
         await db.query<{ user_id: string }>(
-          `INSERT INTO users (user_name, email, phone_number, gender, birth_date)
-           VALUES ($1, $2, '0791234567', 'female', DATE '2002-05-10')
+          `INSERT INTO users (user_name, email, national_id, phone_number, gender, birth_date)
+           VALUES ($1, $2, $3, '0791234567', 'female', DATE '2002-05-10')
            RETURNING user_id::text`,
-          [suffix, `${suffix}@example.test`],
+          [suffix, `${suffix}@example.test`, uniqueNationalId()],
         ),
       );
 
@@ -79,16 +80,16 @@ describe('identity tables', () => {
   it('treats emails as case-insensitive duplicates (citext)', async () => {
     await inRollbackTransaction(async (db) => {
       const suffix = unique('citext');
-      await db.query(`INSERT INTO users (user_name, email) VALUES ($1, $2)`, [
-        suffix,
-        `${suffix}@Example.test`,
-      ]);
+      await db.query(
+        `INSERT INTO users (user_name, email, national_id) VALUES ($1, $2, $3)`,
+        [suffix, `${suffix}@Example.test`, uniqueNationalId()],
+      );
 
       await expectSqlError(
         db,
         '23505',
-        `INSERT INTO users (user_name, email) VALUES ($1, $2)`,
-        [unique('citext2'), `${suffix}@example.TEST`],
+        `INSERT INTO users (user_name, email, national_id) VALUES ($1, $2, $3)`,
+        [unique('citext2'), `${suffix}@example.TEST`, uniqueNationalId()],
       );
     });
   });
@@ -98,8 +99,8 @@ describe('identity tables', () => {
       await expectSqlError(
         db,
         '23514',
-        `INSERT INTO users (user_name, email) VALUES ('ab', $1)`,
-        [`${unique('short')}@example.test`],
+        `INSERT INTO users (user_name, email, national_id) VALUES ('ab', $1, $2)`,
+        [`${unique('short')}@example.test`, uniqueNationalId()],
       );
     });
   });
@@ -109,9 +110,9 @@ describe('identity tables', () => {
       const suffix = unique('standard');
       const user = firstRow(
         await db.query<{ user_id: string }>(
-          `INSERT INTO users (user_name, email) VALUES ($1, $2)
+          `INSERT INTO users (user_name, email, national_id) VALUES ($1, $2, $3)
            RETURNING user_id::text`,
-          [suffix, `${suffix}@example.test`],
+          [suffix, `${suffix}@example.test`, uniqueNationalId()],
         ),
       );
 
@@ -131,10 +132,10 @@ describe('identity tables', () => {
       const suffix = unique('admin');
       const user = firstRow(
         await db.query<{ user_id: string }>(
-          `INSERT INTO users (user_name, email, role_type)
-           VALUES ($1, $2, 'admin')
+          `INSERT INTO users (user_name, email, national_id, role_type)
+           VALUES ($1, $2, $3, 'admin')
            RETURNING user_id::text`,
-          [suffix, `${suffix}@example.test`],
+          [suffix, `${suffix}@example.test`, uniqueNationalId()],
         ),
       );
 

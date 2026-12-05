@@ -96,6 +96,7 @@ describe('AppController (e2e)', () => {
       expect.arrayContaining([
         expect.objectContaining({ field: 'user_name' }),
         expect.objectContaining({ field: 'email' }),
+        expect.objectContaining({ field: 'national_id' }),
         expect.objectContaining({ field: 'password' }),
       ]),
     );

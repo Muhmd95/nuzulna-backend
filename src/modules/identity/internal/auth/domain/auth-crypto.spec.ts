@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildClearSessionCookieOptions,
+  extractEgyptianNationalIdDetails,
   generateNumericOtp,
   hashPassword,
   hashSha256Hex,
   parseCookies,
+  parseEgyptianNationalId,
   verifyPassword,
 } from './auth-crypto.js';
+import { GenderType } from './identity.enums.js';
 
 describe('auth-crypto', () => {
   it('hashes and verifies passwords with Argon2id within VARCHAR(128)', async () => {
@@ -53,5 +56,34 @@ describe('auth-crypto', () => {
       path: '/api/v1/auth',
     });
     expect(buildClearSessionCookieOptions(true).secure).toBe(true);
+  });
+
+  it('extracts UTC birthDate and gender from valid Egyptian national IDs', () => {
+    const female1900s = extractEgyptianNationalIdDetails(' 29901011234567 ');
+    expect(female1900s.birthDate.toISOString()).toBe(
+      '1999-01-01T00:00:00.000Z',
+    );
+    expect(female1900s.gender).toBe(GenderType.FEMALE);
+
+    const male2000s = extractEgyptianNationalIdDetails('30205100101234');
+    expect(male2000s.birthDate.toISOString()).toBe('2002-05-10T00:00:00.000Z');
+    expect(male2000s.gender).toBe(GenderType.MALE);
+  });
+
+  it('returns null or throws DomainError.validation for invalid Egyptian national IDs', () => {
+    expect(parseEgyptianNationalId('19901011234567')).toBeNull();
+    expect(parseEgyptianNationalId('29913011234567')).toBeNull();
+    expect(parseEgyptianNationalId('29902301234567')).toBeNull();
+    expect(parseEgyptianNationalId('39901011234567')).toBeNull();
+
+    expect(() =>
+      extractEgyptianNationalIdDetails('29902301234567'),
+    ).toThrowError(
+      expect.objectContaining({
+        name: 'DomainError',
+        code: 'INVALID_NATIONAL_ID',
+        category: 'VALIDATION',
+      }),
+    );
   });
 });
