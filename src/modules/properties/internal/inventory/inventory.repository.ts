@@ -2,16 +2,22 @@ import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
 import { DomainError } from '../../../../shared/errors/index.js';
-import {
+import type { Prisma } from '../../../../generated/prisma/client.js';
+import type {
   AmenityRecord,
+  ApartmentAccessRecord,
+  ApartmentDetailRecord,
+  ApartmentRecord,
   CreateAmenityInput,
+  CreateApartmentInput,
+  KeysetCursorInput,
   KeysetPageResult,
   ListAmenitiesInput,
+  ListApartmentsInput,
+  ListMyApartmentsInput,
   UpdateAmenityInput,
+  UpdateApartmentInput,
 } from './inventory.types.js';
-import { Prisma } from '../../../../generated/prisma/client.js';
-import { input } from 'zod';
-import { lstat } from 'fs';
 
 const AMENITY_SELECT = {
   id: true,
@@ -91,17 +97,7 @@ export class InventoryRepository {
       ...(input.category !== undefined
         ? { category: { equals: input.category, mode: 'insensitive' } }
         : {}),
-      ...(input.cursor
-        ? {
-            OR: [
-              { created_at: { lt: input.cursor.afterCreatedAt } },
-              {
-                created_at: input.cursor.afterCreatedAt,
-                id: { lt: input.cursor.afterId },
-              },
-            ],
-          }
-        : {}),
+      ...(input.cursor ? buildKeysetCursorWhere(input.cursor) : {}),
     };
 
     const rows = await this.prisma.amenities.findMany({
@@ -111,17 +107,7 @@ export class InventoryRepository {
       select: AMENITY_SELECT,
     });
 
-    const hasMore = rows.length > input.limit;
-    const items = hasMore ? rows.slice(0, input.limit) : rows;
-    const lastItem = items[items.length - 1];
-
-    return {
-      items,
-      nextCursor:
-        hasMore && lastItem
-          ? { afterCreatedAt: lastItem.created_at, afterId: lastItem.id }
-          : null,
-    };
+    return toKeysetPageResult(rows, input.limit);
   }
 
   async findAmenityById(amenityId: bigint): Promise<AmenityRecord | null> {
@@ -178,6 +164,211 @@ export class InventoryRepository {
       mapInventoryPersistenceError(error);
     }
   }
+
+  async createApartment(input: CreateApartmentInput): Promise<ApartmentRecord> {
+    try {
+      return await this.prisma.apartments.create({
+        data: {
+          landlord_id: input.landlordId,
+          neighborhood: input.neighborhood,
+          city: input.city,
+          street_address: input.streetAddress,
+          latitude: input.latitude,
+          longitude: input.longitude,
+          floor_number: input.floorNumber,
+          total_area_m2: input.totalAreaM2,
+          bedroom_count: input.bedroomCount,
+          bathroom_count: input.bathroomCount,
+          furnished: input.furnished,
+        },
+        select: APARTMENT_SELECT,
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  async findLandlordApartmentsKeyset(
+    input: ListMyApartmentsInput,
+  ): Promise<KeysetPageResult<ApartmentRecord>> {
+    return this.findApartmentsPage({
+      landlordId: input.landlordId,
+      city: input.city,
+      neighborhood: input.neighborhood,
+      furnished: input.furnished,
+      cursor: input.cursor,
+      limit: input.limit,
+    });
+  }
+
+  async findAllApartmentsKeyset(
+    input: ListApartmentsInput,
+  ): Promise<KeysetPageResult<ApartmentRecord>> {
+    return this.findApartmentsPage(input);
+  }
+
+  private async findApartmentsPage(
+    input: ListApartmentsInput,
+  ): Promise<KeysetPageResult<ApartmentRecord>> {
+    const createdAtFilter: Prisma.DateTimeFilter<'apartments'> = {
+      ...(input.createdFrom !== undefined ? { gte: input.createdFrom } : {}),
+      ...(input.createdTo !== undefined ? { lte: input.createdTo } : {}),
+    };
+
+    const where: Prisma.apartmentsWhereInput = {
+      ...(input.landlordId !== undefined
+        ? { landlord_id: input.landlordId }
+        : {}),
+      ...(input.city !== undefined
+        ? { city: { contains: input.city, mode: 'insensitive' } }
+        : {}),
+      ...(input.neighborhood !== undefined
+        ? {
+            neighborhood: {
+              contains: input.neighborhood,
+              mode: 'insensitive',
+            },
+          }
+        : {}),
+      ...(input.furnished !== undefined ? { furnished: input.furnished } : {}),
+      ...(input.createdFrom !== undefined || input.createdTo !== undefined
+        ? { created_at: createdAtFilter }
+        : {}),
+      ...(input.cursor ? buildKeysetCursorWhere(input.cursor) : {}),
+    };
+
+    const rows = await this.prisma.apartments.findMany({
+      where,
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      take: input.limit + 1,
+      select: APARTMENT_SELECT,
+    });
+
+    return toKeysetPageResult(rows, input.limit);
+  }
+
+  async findApartmentAccessInfo(
+    apartmentId: bigint,
+  ): Promise<ApartmentAccessRecord | null> {
+    return this.prisma.apartments.findUnique({
+      where: { id: apartmentId },
+      select: {
+        id: true,
+        landlord_id: true,
+      },
+    });
+  }
+
+  async findApartmentDetailById(
+    apartmentId: bigint,
+  ): Promise<ApartmentDetailRecord | null> {
+    return this.prisma.apartments.findUnique({
+      where: { id: apartmentId },
+      select: {
+        ...APARTMENT_SELECT,
+        apartment_photos: {
+          orderBy: [{ display_order: 'asc' }, { id: 'asc' }],
+          select: APARTMENT_PHOTO_SELECT,
+        },
+        rooms: {
+          orderBy: { room_number: 'asc' },
+          select: ROOM_SELECT,
+        },
+        apartment_amenities: {
+          orderBy: { amenity_id: 'asc' },
+          select: APARTMENT_AMENITY_SELECT,
+        },
+      },
+    });
+  }
+
+  async countApartmentRooms(apartmentId: bigint): Promise<number> {
+    return this.prisma.rooms.count({
+      where: { apartment_id: apartmentId },
+    });
+  }
+
+  async updateApartment(input: UpdateApartmentInput): Promise<ApartmentRecord> {
+    try {
+      return await this.prisma.apartments.update({
+        where: { id: input.apartmentId },
+        data: {
+          ...(input.neighborhood !== undefined
+            ? { neighborhood: input.neighborhood }
+            : {}),
+          ...(input.city !== undefined ? { city: input.city } : {}),
+          ...(input.streetAddress !== undefined
+            ? { street_address: input.streetAddress }
+            : {}),
+          ...(input.latitude !== undefined ? { latitude: input.latitude } : {}),
+          ...(input.longitude !== undefined
+            ? { longitude: input.longitude }
+            : {}),
+          ...(input.floorNumber !== undefined
+            ? { floor_number: input.floorNumber }
+            : {}),
+          ...(input.totalAreaM2 !== undefined
+            ? { total_area_m2: input.totalAreaM2 }
+            : {}),
+          ...(input.bedroomCount !== undefined
+            ? { bedroom_count: input.bedroomCount }
+            : {}),
+          ...(input.bathroomCount !== undefined
+            ? { bathroom_count: input.bathroomCount }
+            : {}),
+          ...(input.furnished !== undefined
+            ? { furnished: input.furnished }
+            : {}),
+        },
+        select: APARTMENT_SELECT,
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  async deleteApartment(apartmentId: bigint): Promise<void> {
+    try {
+      await this.prisma.apartments.delete({
+        where: { id: apartmentId },
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+}
+
+function buildKeysetCursorWhere(cursor: KeysetCursorInput): {
+  readonly OR: [
+    { readonly created_at: { readonly lt: Date } },
+    { readonly created_at: Date; readonly id: { readonly lt: bigint } },
+  ];
+} {
+  return {
+    OR: [
+      { created_at: { lt: cursor.afterCreatedAt } },
+      {
+        created_at: cursor.afterCreatedAt,
+        id: { lt: cursor.afterId },
+      },
+    ],
+  };
+}
+
+function toKeysetPageResult<
+  TRecord extends { readonly created_at: Date; readonly id: bigint },
+>(rows: readonly TRecord[], limit: number): KeysetPageResult<TRecord> {
+  const hasMore = rows.length > limit;
+  const items = hasMore ? rows.slice(0, limit) : rows;
+  const lastItem = items[items.length - 1];
+
+  return {
+    items,
+    nextCursor:
+      hasMore && lastItem
+        ? { afterCreatedAt: lastItem.created_at, afterId: lastItem.id }
+        : null,
+  };
 }
 function mapInventoryPersistenceError(error: unknown): never {
   // 1. Keep DomainErrors thrown inside $transaction blocks intact
