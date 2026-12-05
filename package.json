@@ -23,7 +23,7 @@
     "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"*.ts\" \"*.json\"",
     "test:architecture": "vitest run test/architecture",
     "test:db": "prisma migrate deploy && vitest run --config ./vitest.config.db.ts",
-    "openapi:generate": "nest build && node dist/generate-openapi.js",
+    "openapi:generate": "prisma generate && nest build && node dist/generate-openapi.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:deploy": "prisma migrate deploy",
