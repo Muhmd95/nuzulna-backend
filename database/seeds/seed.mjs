@@ -14,9 +14,9 @@ const client = new Client({ connectionString });
 await client.connect();
 try {
   const result = await client.query(
-    `INSERT INTO users (user_id, user_name, email, role_type, account_status)
+    `INSERT INTO users (user_id, user_name, email, national_id, role_type, account_status)
      OVERRIDING SYSTEM VALUE
-     VALUES (-1, 'deleted_user', 'deleted@nuzulna.invalid', 'standard', 'deactivated')
+     VALUES (-1, 'deleted_user', 'deleted@nuzulna.invalid', '20001018800011', 'standard', 'deactivated')
      ON CONFLICT (user_id) DO NOTHING`,
   );
 

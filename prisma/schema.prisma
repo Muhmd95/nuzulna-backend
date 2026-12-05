@@ -408,7 +408,7 @@ model users {
   email               String                @unique(map: "uq_users_email") @db.Citext
   email_verified_at   DateTime?             @db.Timestamptz(6)
   phone_number        String?               @unique(map: "uq_users_phone_number") @db.VarChar(20)
-  national_id         String?               @unique(map: "uq_users_national_id") @db.VarChar(14)
+  national_id         String                @unique(map: "uq_users_national_id") @db.VarChar(14)
   gender              gender_type?
   birth_date          DateTime?             @db.Date
   role_type           user_role_type        @default(standard)
