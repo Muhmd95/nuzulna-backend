@@ -1,7 +1,8 @@
 import { Controller, Inject } from '@nestjs/common';
 import { InventoryService } from './inventory.service.js';
+import { ApiTags } from '@nestjs/swagger';
 
-/** Route handlers are added with implemented operations and permission checks. */
+@ApiTags('Properties - Inventory')
 @Controller()
 export class InventoryController {
   constructor(

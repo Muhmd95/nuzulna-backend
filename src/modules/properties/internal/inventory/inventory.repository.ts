@@ -2,6 +2,16 @@ import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import {
+  AmenityRecord,
+  CreateAmenityInput,
+  KeysetPageResult,
+  ListAmenitiesInput,
+  UpdateAmenityInput,
+} from './inventory.types.js';
+import { Prisma } from '../../../../generated/prisma/client.js';
+import { input } from 'zod';
+import { lstat } from 'fs';
 
 const AMENITY_SELECT = {
   id: true,
@@ -70,8 +80,105 @@ export class InventoryRepository {
     @Inject(PrismaService)
     private readonly prisma: PrismaService,
   ) {}
-}
 
+  async findAmenities(
+    input: ListAmenitiesInput,
+  ): Promise<KeysetPageResult<AmenityRecord>> {
+    const where: Prisma.amenitiesWhereInput = {
+      ...(input.name !== undefined
+        ? { name: { contains: input.name, mode: 'insensitive' } }
+        : {}),
+      ...(input.category !== undefined
+        ? { category: { equals: input.category, mode: 'insensitive' } }
+        : {}),
+      ...(input.cursor
+        ? {
+            OR: [
+              { created_at: { lt: input.cursor.afterCreatedAt } },
+              {
+                created_at: input.cursor.afterCreatedAt,
+                id: { lt: input.cursor.afterId },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    const rows = await this.prisma.amenities.findMany({
+      where,
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      take: input.limit + 1,
+      select: AMENITY_SELECT,
+    });
+
+    const hasMore = rows.length > input.limit;
+    const items = hasMore ? rows.slice(0, input.limit) : rows;
+    const lastItem = items[items.length - 1];
+
+    return {
+      items,
+      nextCursor:
+        hasMore && lastItem
+          ? { afterCreatedAt: lastItem.created_at, afterId: lastItem.id }
+          : null,
+    };
+  }
+
+  async findAmenityById(amenityId: bigint): Promise<AmenityRecord | null> {
+    return this.prisma.amenities.findUnique({
+      where: { id: amenityId },
+      select: AMENITY_SELECT,
+    });
+  }
+
+  async createAmenity(input: CreateAmenityInput): Promise<AmenityRecord> {
+    try {
+      return await this.prisma.amenities.create({
+        data: {
+          name: input.name,
+          category: input.category ?? null,
+        },
+        select: AMENITY_SELECT,
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+  async updateAmenity(input: UpdateAmenityInput): Promise<AmenityRecord> {
+    try {
+      return await this.prisma.amenities.update({
+        where: { id: input.amenityId },
+        data: {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.category !== undefined ? { category: input.category } : {}),
+        },
+        select: AMENITY_SELECT,
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  async deleteAmenity(amenityId: bigint): Promise<void> {
+    try {
+      await this.prisma.amenities.delete({
+        where: { id: amenityId },
+      });
+    } catch (error: unknown) {
+      const dbError = parsePrismaError(error);
+      if (
+        dbError?.kind === 'FOREIGN_KEY' &&
+        dbError.target.includes('fk_apartment_amenities_amenity')
+      ) {
+        throw DomainError.conflict(
+          'AMENITY_IN_USE',
+          'Cannot delete amenity while apartments still reference it.',
+        );
+      }
+      mapInventoryPersistenceError(error);
+    }
+  }
+}
 function mapInventoryPersistenceError(error: unknown): never {
   // 1. Keep DomainErrors thrown inside $transaction blocks intact
   if (error instanceof DomainError) {
