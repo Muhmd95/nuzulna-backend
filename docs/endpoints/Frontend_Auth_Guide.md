@@ -1,6 +1,6 @@
 # Frontend Authentication Integration Guide
 
-This guide explains how the frontend team should integrate with the **Nuzulna Backend** registration, email verification, login, password reset, token refresh, and logout endpoints alongside [openapi.yml](../openapi.yml).
+This guide explains how the frontend team should integrate with the **Nuzulna Backend** registration, email verification, login, password reset, token refresh, logout, and active session management endpoints alongside [openapi.yml](../openapi.yml).
 
 ---
 
@@ -15,8 +15,8 @@ This guide explains how the frontend team should integrate with the **Nuzulna Ba
 | **Cookie Scope** | `Path=/api/v1/auth`, `HttpOnly`, `SameSite=Lax` | `Secure` is enabled automatically when `NODE_ENV=production` |
 
 > [!IMPORTANT]
-> **Always send `credentials: 'include'` (Fetch) / `withCredentials: true` (Axios) on auth calls that set, read, or clear cookies:**
-> `POST /auth/verify-email`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, and `POST /auth/reset-password` set or clear `HttpOnly` cookies (`session_id` and `refresh_token`). Without `credentials: 'include'`, the browser ignores `Set-Cookie` and omits cookies on refresh/logout.
+> **Always send `credentials: 'include'` (Fetch) / `withCredentials: true` (Axios) on auth and session-revocation calls that set, read, or clear cookies:**
+> `POST /auth/verify-email`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/reset-password`, `DELETE /me/sessions/:sessionId`, and `DELETE /me/sessions` set or clear `HttpOnly` cookies (`session_id` and `refresh_token`). Without `credentials: 'include'`, the browser ignores `Set-Cookie` and omits cookies on refresh/logout.
 
 > [!NOTE]
 > **Production Hosting (`SameSite=Lax`):** Deploy the frontend and API under the **same site** (for example `app.nuzulna.com` + `api.nuzulna.com`, or proxy `/api/*` under the frontend origin). Hosting them on completely different root domains will cause browsers to withhold `SameSite=Lax` cookies on `POST /auth/refresh`.
@@ -29,8 +29,9 @@ The backend uses a **two-token hybrid model**:
 
 1. **Short-lived JWT `access_token` (`15` min default):**
    - Returned in the JSON response body of `verify-email`, `login`, and `refresh`.
+   - Embeds `{ sub, user_id, session_id, roles }` so the backend can identify the active session (`is_current` in `GET /me/sessions`) and the frontend can read `roles` to decide which UI tabs to show.
    - **Store in JavaScript memory only** (React state / Zustand / memory variable) — **do not** store it in `localStorage` or `sessionStorage`.
-   - Attach it on protected API calls with:
+   - Enforced globally by `JwtAuthGuard` on all non-public endpoints. Attach it on protected API calls with:
      ```http
      Authorization: Bearer <access_token>
      ```
@@ -233,6 +234,51 @@ Revokes the active session in PostgreSQL and sends `Set-Cookie` headers clearing
 
 ---
 
+### 4.10 `GET /api/v1/me/sessions`
+Lists all active (non-revoked, non-expired) sessions for the authenticated user, ordered newest first. Uses `session_id` from the caller's Bearer JWT to flag the current device (`is_current: true`).
+
+- **Auth required:** **Yes (`Authorization: Bearer <access_token>`)**
+- **Credentials cookie needed:** No
+- **Response (`200 OK`):**
+  ```json
+  {
+    "sessions": [
+      {
+        "session_id": "11111111-1111-4111-8111-111111111111",
+        "user_agent": "Mozilla/5.0 ...",
+        "ip_address": "127.0.0.1",
+        "is_current": true,
+        "expires_at": "2026-12-31T12:00:00.000Z",
+        "created_at": "2026-12-01T12:00:00.000Z"
+      }
+    ]
+  }
+  ```
+- **Errors:** `401 MISSING_ACCESS_TOKEN`, `401 INVALID_ACCESS_TOKEN`, `401 INVALID_OR_EXPIRED_ACCESS_TOKEN`
+
+---
+
+### 4.11 `DELETE /api/v1/me/sessions/:sessionId`
+Revokes a single active session belonging to the authenticated user (for example, signing out another device from the sessions list).
+
+- **Auth required:** **Yes (`Authorization: Bearer <access_token>`)**
+- **Credentials cookie needed:** **Yes (`credentials: 'include'`)** — if `sessionId` matches the caller's current session, the backend also clears `session_id` and `refresh_token` cookies.
+- **Path Param:** `sessionId` (UUID)
+- **Response (`204 No Content`)** — if the revoked session had `is_current: true`, clear in-memory `access_token` and `user` and redirect to login.
+- **Errors:** `400 VALIDATION_ERROR`, `401 MISSING_ACCESS_TOKEN`, `401 INVALID_ACCESS_TOKEN`, `401 INVALID_OR_EXPIRED_ACCESS_TOKEN`, `404 SESSION_NOT_FOUND`
+
+---
+
+### 4.12 `DELETE /api/v1/me/sessions`
+Revokes **all** active sessions belonging to the authenticated user ("log out of all devices") and clears `session_id` and `refresh_token` cookies on the current response.
+
+- **Auth required:** **Yes (`Authorization: Bearer <access_token>`)**
+- **Credentials cookie needed:** **Yes (`credentials: 'include'`)**
+- **Response (`204 No Content`)** — clear in-memory `access_token` and `user` and redirect to login.
+- **Errors:** `401 MISSING_ACCESS_TOKEN`, `401 INVALID_ACCESS_TOKEN`, `401 INVALID_OR_EXPIRED_ACCESS_TOKEN`
+
+---
+
 ## 5. Standard Error Envelope & Error Codes
 
 All error responses from `GlobalExceptionFilter` follow this JSON structure:
@@ -270,11 +316,15 @@ For `400 VALIDATION_ERROR`, `details` is an array of field issues:
 | `401` | `INVALID_OR_EXPIRED_OTP` | `/verify-email` | Show OTP error and allow clicking **Resend OTP** |
 | `401` | `INVALID_OR_EXPIRED_RESET_TOKEN` | `/reset-password` | Show expired-link screen with link back to **Forgot Password** |
 | `401` | `INVALID_OR_EXPIRED_SESSION` | `/refresh`, `/logout` | Clear in-memory auth state and redirect to `/login` (silent on app boot) |
+| `401` | `MISSING_ACCESS_TOKEN` | Protected routes (`/me/sessions`, etc.) | Trigger single-flight `POST /auth/refresh` (or redirect to `/login` if unauthenticated) |
+| `401` | `INVALID_ACCESS_TOKEN` | Protected routes | Ensure `Authorization: Bearer <token>` header is formatted properly |
+| `401` | `INVALID_OR_EXPIRED_ACCESS_TOKEN` | Protected routes | Run single-flight `POST /auth/refresh` and retry once; redirect to `/login` if refresh fails |
 | `403` | `EMAIL_NOT_VERIFIED` | `/login` | Redirect to OTP verification screen with the user's email and offer **Resend OTP** |
 | `403` | `ACCOUNT_LOCKED` | `/login` | Inform user their account is temporarily locked due to failed attempts |
 | `403` | `ACCOUNT_UNAVAILABLE` | `/login` | Show account suspended/deactivated message |
 | `403` | `PASSWORD_RESET_UNAVAILABLE` | `/reset-password` | Show password reset unavailable message |
 | `404` | `USER_NOT_FOUND` | `/verify-email`, `/resend-otp` | Prompt user to check their email or register |
+| `404` | `SESSION_NOT_FOUND` | `DELETE /me/sessions/:sessionId` | Refresh the sessions list (session already revoked/expired) |
 | `409` | `EMAIL_ALREADY_EXISTS` | `/register`, `/register/landlord` | Highlight `email` field (`details.field === "email"`) |
 | `409` | `USERNAME_ALREADY_EXISTS` | `/register`, `/register/landlord` | Highlight `user_name` field (`details.field === "user_name"`) |
 | `409` | `REGISTRATION_NO_ALREADY_EXISTS` | `/register/landlord` | Highlight `registration_no` field (`details.field === "registration_no"`) |
@@ -344,4 +394,5 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
 Keep these current implementation boundaries in mind during integration:
 
 1. **Temporary Fixed OTP (`"123456"`) & Dev Email Delivery:** Until a real SMTP/email provider is wired behind `VERIFICATION_EMAIL_PORT`, registration (`/auth/register`, `/auth/register/landlord`) and OTP resend (`/auth/resend-otp`) use the fixed testing OTP `"123456"`. In `NODE_ENV=development`, `DevVerificationEmailAdapter` also prints password reset URLs (`resetUrl` from `/auth/forgot-password`) to the **backend server logs** instead of sending a real email.
-2. **Post-Login Endpoints Pending:** `verify-email` transitions `account_status` to `'incomplete_profile'`. The profile-completion, `/me`, national ID, username/email availability (`GET /users/check`), Google OAuth, and `JwtAuthGuard` enforcement slices are not implemented yet.
+2. **Global JWT Auth & Session Endpoints Active:** Global `JwtAuthGuard` enforcement (`@Public()`, `@CurrentUser()`, `session_id` in JWT claims) and `/me/sessions` (`GET`, `DELETE /:sessionId`, `DELETE`) are active.
+3. **Remaining Pending Endpoints:** Profile-completion, `/me`, national ID, username/email availability (`GET /users/check`), `PATCH /auth/password`, `PATCH /auth/email`, Google OAuth (`/auth/oauth/google`, `/me/oauth/*`), and role/status authorization guards (`RolesGuard`, DB subtype checks, `AccountStatusGuard`) are not implemented yet.

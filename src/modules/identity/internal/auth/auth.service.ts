@@ -5,6 +5,7 @@ import { Logger } from 'nestjs-pino';
 import { ConfigurationService } from '../../../../platform/configuration/configuration.service.js';
 import { TracingService } from '../../../../platform/telemetry/tracing.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import type { AuthenticatedUser } from '../../public/auth.types.js';
 import { AuthenticationRepository } from './auth.repository.js';
 import type {
   ClearSessionCookieOptions,
@@ -17,6 +18,8 @@ import type {
   RefreshResult,
   RefreshSessionInput,
   RequestSessionContext,
+  RevokeMySessionInput,
+  RevokeMySessionResult,
   VerifyEmailResult,
 } from './auth.types.js';
 import {
@@ -30,6 +33,7 @@ import {
 import { AccountStatus, UserRoleType } from './domain/identity.enums.js';
 import {
   type ForgotPasswordDto,
+  ListSessionsResponseDto,
   type LoginDto,
   LoginResponseDto,
   RefreshResponseDto,
@@ -298,6 +302,75 @@ export class AuthenticationService {
     return buildClearSessionCookieOptions(this.config.isProduction);
   }
 
+  /** Lists active non-revoked sessions and flags whichever matches the caller access token. */
+  async listActiveSessions(
+    user: AuthenticatedUser,
+  ): Promise<ListSessionsResponseDto> {
+    const userId = parseBigIntUserId(user.userId);
+    const sessions = await this.repository.findActiveUserSessions(userId);
+
+    return ListSessionsResponseDto.create({
+      sessions: sessions.map((session) => ({
+        session_id: session.session_id,
+        user_agent: session.user_agent,
+        ip_address: session.ip_address,
+        is_current: session.session_id === user.sessionId,
+        expires_at: session.expires_at.toISOString(),
+        created_at: session.created_at.toISOString(),
+      })),
+    } satisfies ListSessionsResponseDto);
+  }
+
+  /** Revokes one owned session by ID and reports whether the caller revoked their current session. */
+  async revokeOwnSessionById(
+    input: RevokeMySessionInput,
+  ): Promise<RevokeMySessionResult> {
+    const userId = parseBigIntUserId(input.userId);
+    await this.repository.revokeUserSessionById({
+      userId,
+      sessionId: input.targetSessionId,
+    });
+
+    const revokedCurrentSession =
+      input.targetSessionId === input.currentSessionId;
+
+    this.logger.log(
+      {
+        userId: input.userId,
+        targetSessionId: input.targetSessionId,
+        revokedCurrentSession,
+      },
+      'User session revoked by owner',
+    );
+
+    if (revokedCurrentSession) {
+      return {
+        revokedCurrentSession: true,
+        clearCookieOptions: this.getClearSessionCookieOptions(),
+      };
+    }
+
+    return { revokedCurrentSession: false };
+  }
+
+  /** Revokes every active session belonging to the authenticated user. */
+  async revokeAllOwnSessions(
+    userIdRaw: string,
+  ): Promise<ClearSessionCookieOptions> {
+    const userId = parseBigIntUserId(userIdRaw);
+    const revokedCount = await this.repository.revokeAllUserSessions(userId);
+
+    this.logger.log(
+      {
+        userId: userIdRaw,
+        revokedCount,
+      },
+      'All active user sessions revoked',
+    );
+
+    return this.getClearSessionCookieOptions();
+  }
+
   private computeSessionExpiresAt(): Date {
     return new Date(
       Date.now() + this.config.sessionTtlDays * 24 * 60 * 60 * 1000,
@@ -314,6 +387,7 @@ export class AuthenticationService {
     const claims: JwtAccessClaims = {
       sub: input.userId,
       user_id: input.userId,
+      session_id: input.sessionId,
       roles: [input.roleType],
     };
     const accessToken = await this.jwtService.signAsync(claims);
@@ -574,4 +648,14 @@ export class AuthenticationService {
     );
     return this.getClearSessionCookieOptions();
   }
+}
+
+function parseBigIntUserId(userId: string): bigint {
+  if (!/^\d+$/.test(userId)) {
+    throw DomainError.unauthorized(
+      'INVALID_OR_EXPIRED_ACCESS_TOKEN',
+      'Access token is invalid or has expired.',
+    );
+  }
+  return BigInt(userId);
 }

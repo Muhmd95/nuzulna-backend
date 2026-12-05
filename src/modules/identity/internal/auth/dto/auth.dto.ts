@@ -136,7 +136,7 @@ export const VerifiedUserSchema = AuthUserSchema;
 export const VerifyEmailResponseSchema = z.object({
   access_token: z
     .string()
-    .describe('JWT access token containing user_id and roles'),
+    .describe('JWT access token containing user_id, session_id, and roles'),
   user: VerifiedUserSchema.describe('Verified user details'),
   verified_at: z.string().datetime().describe('UTC verification timestamp'),
 });
@@ -183,7 +183,7 @@ export const LoginUserSchema = AuthUserSchema;
 export const LoginResponseSchema = z.object({
   access_token: z
     .string()
-    .describe('JWT access token containing user_id and roles'),
+    .describe('JWT access token containing user_id, session_id, and roles'),
   user: LoginUserSchema.describe('Authenticated user details'),
   logged_in_at: z.string().datetime().describe('UTC login timestamp'),
 });
@@ -214,7 +214,9 @@ export const OptionalSessionBodySchema = SessionCredentialsSchema.partial();
 export const RefreshResponseSchema = z.object({
   access_token: z
     .string()
-    .describe('Fresh JWT access token containing user_id and roles'),
+    .describe(
+      'Fresh JWT access token containing user_id, session_id, and roles',
+    ),
   user: LoginUserSchema.describe('Authenticated user details'),
   refreshed_at: z.string().datetime().describe('UTC session refresh timestamp'),
 });
@@ -252,3 +254,51 @@ export const ResetPasswordSchema = z.object({
 });
 
 export class ResetPasswordDto extends createZodDto(ResetPasswordSchema) {}
+
+// =========================================================
+// Active Session Management DTOs
+// =========================================================
+
+export const SessionIdParamSchema = z.object({
+  sessionId: z
+    .string()
+    .trim()
+    .uuid('Invalid session ID.')
+    .describe('Target session UUID'),
+});
+
+export class SessionIdParamDto extends createZodDto(SessionIdParamSchema) {}
+
+export const ActiveSessionItemSchema = z.object({
+  session_id: z.string().uuid().describe('Session UUID'),
+  user_agent: z
+    .string()
+    .nullable()
+    .describe(
+      'Client User-Agent captured when the session was created or refreshed',
+    ),
+  ip_address: z
+    .string()
+    .nullable()
+    .describe(
+      'Client IP address captured when the session was created or refreshed',
+    ),
+  is_current: z
+    .boolean()
+    .describe("Whether this session matches the caller's current access token"),
+  expires_at: z
+    .string()
+    .datetime()
+    .describe('UTC session expiration timestamp'),
+  created_at: z.string().datetime().describe('UTC session creation timestamp'),
+});
+
+export const ListSessionsResponseSchema = z.object({
+  sessions: z
+    .array(ActiveSessionItemSchema)
+    .describe('Active non-revoked sessions for the authenticated user'),
+});
+
+export class ListSessionsResponseDto extends createZodDto(
+  ListSessionsResponseSchema,
+) {}

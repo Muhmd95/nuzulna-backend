@@ -1,15 +1,27 @@
 import {
   Body,
   Controller,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
   Inject,
+  Param,
   Post,
   Req,
   Res,
 } from '@nestjs/common';
-import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiOperation,
+  ApiParam,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { CurrentUser, Public } from '../../public/auth.decorators.js';
+import type { AuthenticatedUser } from '../../public/auth.types.js';
 import { AuthenticationService } from './auth.service.js';
 import type {
   ClearSessionCookieOptions,
@@ -22,6 +34,7 @@ import {
 } from './domain/auth-crypto.js';
 import {
   ForgotPasswordDto,
+  ListSessionsResponseDto,
   LoginDto,
   LoginResponseDto,
   OptionalSessionBodySchema,
@@ -33,19 +46,21 @@ import {
   ResendOtpDto,
   ResetPasswordDto,
   SessionCredentialsDto,
+  SessionIdParamDto,
   VerifyEmailDto,
   VerifyEmailResponseDto,
 } from './dto/auth.dto.js';
 
 @ApiTags('Identity - Authentication')
-@Controller('auth')
+@Controller()
 export class AuthenticationController {
   constructor(
     @Inject(AuthenticationService)
     private readonly service: AuthenticationService,
   ) {}
 
-  @Post('register')
+  @Public()
+  @Post('auth/register')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Register a new standard user with email and password',
@@ -67,7 +82,8 @@ export class AuthenticationController {
     return this.service.register(dto);
   }
 
-  @Post('register/landlord')
+  @Public()
+  @Post('auth/register/landlord')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
@@ -92,7 +108,8 @@ export class AuthenticationController {
     return this.service.registerLandlord(dto);
   }
 
-  @Post('verify-email')
+  @Public()
+  @Post('auth/verify-email')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Verify a user email with the OTP sent to their email',
@@ -125,7 +142,8 @@ export class AuthenticationController {
     return result.response;
   }
 
-  @Post('login')
+  @Public()
+  @Post('auth/login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Authenticate a user with email and password',
@@ -162,7 +180,8 @@ export class AuthenticationController {
     return result.response;
   }
 
-  @Post('resend-otp')
+  @Public()
+  @Post('auth/resend-otp')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary:
@@ -188,7 +207,8 @@ export class AuthenticationController {
     await this.service.resendOtp(dto);
   }
 
-  @Post('forgot-password')
+  @Public()
+  @Post('auth/forgot-password')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Send a password reset link if an eligible account exists',
@@ -205,7 +225,8 @@ export class AuthenticationController {
     await this.service.requestPasswordReset(dto);
   }
 
-  @Post('reset-password')
+  @Public()
+  @Post('auth/reset-password')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Reset user password using the reset token from the email link',
@@ -235,7 +256,9 @@ export class AuthenticationController {
     this.clearSessionCookies(res, clearOptions);
   }
 
-  @Post('refresh')
+  // Uses HttpOnly refresh/session credentials rather than a short-lived Bearer access token.
+  @Public()
+  @Post('auth/refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Rotate the refresh token and issue a new JWT access token',
@@ -273,7 +296,9 @@ export class AuthenticationController {
     return result.response;
   }
 
-  @Post('logout')
+  // Uses HttpOnly refresh/session credentials so expired access tokens can still revoke sessions and clear cookies.
+  @Public()
+  @Post('auth/logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Revoke the active session and clear authentication cookies',
@@ -311,6 +336,98 @@ export class AuthenticationController {
       }
       throw error;
     }
+  }
+
+  @Get('me/sessions')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'List all active sessions for the authenticated user',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ListSessionsResponseDto,
+    description:
+      'Active non-revoked sessions for the authenticated user ordered newest first',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing, invalid, or expired Bearer access token',
+  })
+  async listMySessions(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ListSessionsResponseDto> {
+    return this.service.listActiveSessions(user);
+  }
+
+  @Delete('me/sessions/:sessionId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary:
+      'Revoke a specific active session belonging to the authenticated user',
+    description:
+      'Revokes the specified active session. Clears HttpOnly authentication cookies if the target session matches the caller current session.',
+  })
+  @ApiParam({
+    name: 'sessionId',
+    format: 'uuid',
+    description: 'Target session UUID to revoke',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Session revoked',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid sessionId UUID format',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing, invalid, or expired Bearer access token',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Active session not found for this user',
+  })
+  async revokeMySession(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: SessionIdParamDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const result = await this.service.revokeOwnSessionById({
+      userId: user.userId,
+      currentSessionId: user.sessionId,
+      targetSessionId: params.sessionId,
+    });
+    if (result.revokedCurrentSession && result.clearCookieOptions) {
+      this.clearSessionCookies(res, result.clearCookieOptions);
+    }
+  }
+
+  @Delete('me/sessions')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Revoke all active sessions for the authenticated user',
+    description:
+      'Logs the user out of all devices and clears HttpOnly authentication cookies on the current response.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description:
+      'All active sessions revoked and authentication cookies cleared',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing, invalid, or expired Bearer access token',
+  })
+  async revokeAllMySessions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const clearOptions = await this.service.revokeAllOwnSessions(user.userId);
+    this.clearSessionCookies(res, clearOptions);
   }
 
   private hasSessionCookies(req: Request): boolean {

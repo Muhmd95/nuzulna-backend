@@ -4,6 +4,7 @@ import { ConfigurationService } from '../../../../platform/configuration/configu
 import { AuthenticationController } from './auth.controller.js';
 import { AuthenticationService } from './auth.service.js';
 import { AuthenticationRepository } from './auth.repository.js';
+import { JwtAuthGuard } from './jwt-auth.guard.js';
 import {
   DevVerificationEmailAdapter,
   VERIFICATION_EMAIL_PORT,
@@ -25,11 +26,12 @@ import {
   providers: [
     AuthenticationService,
     AuthenticationRepository,
+    JwtAuthGuard,
     {
       provide: VERIFICATION_EMAIL_PORT,
       useClass: DevVerificationEmailAdapter,
     },
   ],
-  exports: [AuthenticationService],
+  exports: [AuthenticationService, JwtAuthGuard, JwtModule],
 })
 export class AuthenticationModule {}

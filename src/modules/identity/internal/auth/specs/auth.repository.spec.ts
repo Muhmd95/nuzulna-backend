@@ -216,4 +216,88 @@ describe('AuthenticationRepository', () => {
       category: 'UNAUTHORIZED',
     });
   });
+
+  it('lists active non-revoked sessions for a user with explicit select projection', async () => {
+    const activeRows = [
+      {
+        session_id: '11111111-1111-4111-8111-111111111111',
+        user_agent: 'Mozilla/5.0',
+        ip_address: '127.0.0.1',
+        expires_at: new Date('2026-12-30T10:00:00.000Z'),
+        created_at: new Date('2026-12-01T10:00:00.000Z'),
+      },
+    ];
+    const findManyMock = vi.fn().mockResolvedValue(activeRows);
+    const prisma = {
+      user_sessions: { findMany: findManyMock },
+    } as unknown as PrismaService;
+    const repo = new AuthenticationRepository(prisma);
+
+    const result = await repo.findActiveUserSessions(42n);
+
+    expect(result).toEqual(activeRows);
+    expect(findManyMock).toHaveBeenCalledWith({
+      where: {
+        user_id: 42n,
+        revoked_at: null,
+        expires_at: { gt: expect.any(Date) },
+      },
+      orderBy: { created_at: 'desc' },
+      select: {
+        session_id: true,
+        user_agent: true,
+        ip_address: true,
+        expires_at: true,
+        created_at: true,
+      },
+    });
+  });
+
+  it('revokes a single owned active session by ID or throws SESSION_NOT_FOUND', async () => {
+    const updateManyMock = vi
+      .fn()
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    const prisma = {
+      user_sessions: { updateMany: updateManyMock },
+    } as unknown as PrismaService;
+    const repo = new AuthenticationRepository(prisma);
+
+    await expect(
+      repo.revokeUserSessionById({
+        userId: 42n,
+        sessionId: '11111111-1111-4111-8111-111111111111',
+      }),
+    ).resolves.toBeUndefined();
+
+    await expect(
+      repo.revokeUserSessionById({
+        userId: 42n,
+        sessionId: '22222222-2222-4222-8222-222222222222',
+      }),
+    ).rejects.toMatchObject({
+      code: 'SESSION_NOT_FOUND',
+      category: 'NOT_FOUND',
+    });
+  });
+
+  it('revokes all active sessions for a user and returns updated count', async () => {
+    const updateManyMock = vi.fn().mockResolvedValue({ count: 3 });
+    const prisma = {
+      user_sessions: { updateMany: updateManyMock },
+    } as unknown as PrismaService;
+    const repo = new AuthenticationRepository(prisma);
+
+    await expect(repo.revokeAllUserSessions(42n)).resolves.toBe(3);
+    expect(updateManyMock).toHaveBeenCalledWith({
+      where: {
+        user_id: 42n,
+        revoked_at: null,
+        expires_at: { gt: expect.any(Date) },
+      },
+      data: {
+        revoked_at: expect.any(Date),
+      },
+    });
+  });
 });

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { RegisterSchema, SessionCredentialsSchema } from './auth.dto.js';
+import {
+  RegisterSchema,
+  SessionCredentialsSchema,
+  SessionIdParamSchema,
+} from './auth.dto.js';
 
 describe('Auth DTO schemas', () => {
   describe('RegisterSchema', () => {
@@ -76,6 +80,27 @@ describe('Auth DTO schemas', () => {
           refresh_token: 'valid-token',
           session_id: 'not-a-uuid',
         }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe('SessionIdParamSchema', () => {
+    it('accepts and trims a valid UUID sessionId', () => {
+      const result = SessionIdParamSchema.safeParse({
+        sessionId: ' 11111111-1111-4111-8111-111111111111 ',
+      });
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.sessionId).toBe(
+          '11111111-1111-4111-8111-111111111111',
+        );
+      }
+    });
+
+    it('rejects non-UUID sessionId params', () => {
+      expect(
+        SessionIdParamSchema.safeParse({ sessionId: 'not-a-uuid' }).success,
       ).toBe(false);
     });
   });
