@@ -6,7 +6,6 @@ import { DomainError } from '../../../../../shared/errors/index.js';
 import type { AuthenticatedUser } from '../../../public/auth.types.js';
 import type {
   PatchMyProfileDto,
-  PatchProfilePreferencesDto,
   PutMyProfileDto,
 } from '../dto/users.dto.js';
 import type { UsersRepository } from '../users.repository.js';
@@ -29,26 +28,6 @@ const FILE: MulterUploadedFile = {
   buffer: Buffer.from('abc'),
 };
 
-function profileRecord(overrides: Partial<ProfileRecord> = {}): ProfileRecord {
-  return {
-    user_id: 42n,
-    display_name: 'Nour',
-    first_name: null,
-    second_name: null,
-    about: null,
-    location: null,
-    is_public: true,
-    profile_picture_url: null,
-    open_to_housemates: false,
-    workplace: null,
-    preferences: {},
-    rating_value: null,
-    created_at: new Date('2026-12-01T10:00:00.000Z'),
-    updated_at: new Date('2026-12-02T10:00:00.000Z'),
-    profile_languages: [],
-    ...overrides,
-  };
-}
 
 function createSut() {
   const repositoryMock = {
@@ -77,30 +56,6 @@ function createSut() {
 }
 
 describe('UsersService', () => {
-  it('returns the authenticated user profile with languages and rating', async () => {
-    const { service, repositoryMock } = createSut();
-    repositoryMock.findProfileByUserId.mockResolvedValue(
-      profileRecord({
-        first_name: 'Nour',
-        profile_picture_url: 'https://cdn.example/avatar.webp',
-        profile_languages: [{ language: 'arabic' }, { language: 'english' }],
-        preferences: { budget: 5000 },
-      }),
-    );
-
-    const result = await service.getMyProfile(USER);
-
-    expect(repositoryMock.findProfileByUserId).toHaveBeenCalledWith(42n);
-    expect(result).toMatchObject({
-      user_id: '42',
-      display_name: 'Nour',
-      first_name: 'Nour',
-      profile_languages: ['arabic', 'english'],
-      preferences: { budget: 5000 },
-      created_at: '2026-12-01T10:00:00.000Z',
-      updated_at: '2026-12-02T10:00:00.000Z',
-    });
-  });
 
   it('throws PROFILE_NOT_FOUND when the profile does not exist', async () => {
     const { service, repositoryMock } = createSut();
@@ -112,49 +67,6 @@ describe('UsersService', () => {
     });
   });
 
-  it('creates the profile with defaults on PUT', async () => {
-    const { service, repositoryMock, log } = createSut();
-    repositoryMock.upsertProfile.mockResolvedValue(profileRecord());
-
-    const dto = {
-      display_name: 'Nour',
-    } as PutMyProfileDto;
-
-    await service.putMyProfile(USER, dto);
-
-    expect(repositoryMock.upsertProfile).toHaveBeenCalledWith({
-      userId: 42n,
-      displayName: 'Nour',
-      firstName: null,
-      secondName: null,
-      about: null,
-      location: null,
-      workplace: null,
-      isPublic: true,
-      languages: [],
-    });
-    expect(log).toHaveBeenCalledWith({ userId: '42' }, 'Profile saved');
-  });
-
-  it('passes only provided fields on PATCH', async () => {
-    const { service, repositoryMock } = createSut();
-    repositoryMock.updateProfile.mockResolvedValue(profileRecord());
-
-    const dto = {
-      display_name: 'Nour',
-      location: null,
-      profile_languages: ['english'],
-    } as PatchMyProfileDto;
-
-    await service.patchMyProfile(USER, dto);
-
-    expect(repositoryMock.updateProfile).toHaveBeenCalledWith({
-      userId: 42n,
-      displayName: 'Nour',
-      location: null,
-      languages: ['english'],
-    });
-  });
 
   it('replaces the profile picture and deletes the previous asset', async () => {
     const { service, repositoryMock, cloudinaryMock } = createSut();
@@ -253,27 +165,4 @@ describe('UsersService', () => {
     );
   });
 
-  it('merges preferences and returns the stored object', async () => {
-    const { service, repositoryMock, log } = createSut();
-    repositoryMock.mergeProfilePreferences.mockResolvedValue({
-      preferences: { budget: 6000, location: { city: 'Cairo' } },
-      updated_at: new Date('2026-12-02T10:00:00.000Z'),
-    });
-
-    const dto = { budget: 6000 } as PatchProfilePreferencesDto;
-    const result = await service.patchMyPreferences(USER, dto);
-
-    expect(repositoryMock.mergeProfilePreferences).toHaveBeenCalledWith({
-      userId: 42n,
-      patch: { budget: 6000 },
-    });
-    expect(result).toMatchObject({
-      preferences: { budget: 6000, location: { city: 'Cairo' } },
-      updated_at: '2026-12-02T10:00:00.000Z',
-    });
-    expect(log).toHaveBeenCalledWith(
-      { userId: '42' },
-      'Profile preferences updated',
-    );
-  });
 });

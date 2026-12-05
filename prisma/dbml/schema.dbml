@@ -39,6 +39,7 @@ Table apartment_photos {
   display_order Int [not null, default: 0]
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
+  public_id String
   apartments apartments [not null]
 
   Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
@@ -56,7 +57,6 @@ Table apartment_verifications {
 
 Table apartments {
   id BigInt [pk, increment]
-  landlord_id BigInt [not null]
   neighborhood String [not null]
   city String [not null]
   street_address String [not null]
@@ -70,6 +70,7 @@ Table apartments {
   rating Decimal
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
+  landlord_id BigInt [not null]
   apartment_amenities apartment_amenities [not null]
   apartment_photos apartment_photos [not null]
   landlords landlords [not null]
@@ -86,11 +87,11 @@ Table assignment_events {
   event_type assignment_event_type [not null]
   from_status assignment_work_status
   to_status assignment_work_status
+  occurred_at DateTime [default: `now()`, not null]
+  note String
   from_staff_id BigInt
   to_staff_id BigInt
   actor_mod_id BigInt
-  occurred_at DateTime [default: `now()`, not null]
-  note String
   moderators moderators
   staff_assignments staff_assignments [not null]
 
@@ -151,7 +152,6 @@ Table extension_requests {
 }
 
 Table landlords {
-  landlord_id BigInt [pk]
   owner_type landlord_owner_type [not null]
   business_name String
   business_phone String [not null]
@@ -159,6 +159,7 @@ Table landlords {
   about String
   updated_at DateTime [default: `now()`, not null]
   created_at DateTime [default: `now()`, not null]
+  landlord_id BigInt [pk]
   apartments apartments [not null]
   users users [not null]
 
@@ -189,7 +190,6 @@ Table listings {
 }
 
 Table moderators {
-  moderator_id BigInt [pk]
   scope moderation_scope_type [not null, default: 'all']
   can_assign_staff Boolean [not null, default: true]
   can_verify_students Boolean [not null, default: true]
@@ -198,6 +198,7 @@ Table moderators {
   can_moderate_listings Boolean [not null, default: true]
   can_manage_users Boolean [not null, default: true]
   updated_at DateTime [default: `now()`, not null]
+  moderator_id BigInt [pk]
   assignment_events assignment_events [not null]
   users users [not null]
   staff_assignments staff_assignments [not null]
@@ -260,11 +261,15 @@ Table profiles {
   profile_picture_url String
   open_to_housemates Boolean [not null, default: false]
   workplace String
-  additional_info String
   preferences Json [not null, default: '{}']
   rating_value Decimal
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
+  profile_picture_public_id String
+  ok_with_smoking Boolean
+  ok_with_pets Boolean
+  ok_with_guests Boolean
+  ok_with_late_hours Boolean
   profile_languages profile_languages [not null]
   users users [not null]
 
@@ -327,13 +332,13 @@ Table rooms {
 }
 
 Table staff {
-  staff_id BigInt [pk]
   job_title String [not null]
   salary Int [not null]
   hire_date DateTime [not null]
   working_hours Int [not null]
   status staff_status [not null, default: 'active']
   updated_at DateTime [default: `now()`, not null]
+  staff_id BigInt [pk]
   users users [not null]
   staff_assignments staff_assignments [not null]
 
@@ -342,8 +347,6 @@ Table staff {
 
 Table staff_assignments {
   assignment_id BigInt [pk, increment]
-  staff_id BigInt [not null]
-  assigned_by_mod_id BigInt
   concern_code concern_type [not null]
   work_status assignment_work_status [not null, default: 'assigned']
   priority assignment_priority [not null, default: 'normal']
@@ -361,6 +364,8 @@ Table staff_assignments {
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
   row_version Int [not null, default: 1]
+  staff_id BigInt [not null]
+  assigned_by_mod_id BigInt
   assignment_events assignment_events [not null]
   rental_applications rental_applications
   moderators moderators
@@ -413,7 +418,7 @@ Table users {
   email String [unique, not null]
   email_verified_at DateTime
   phone_number String [unique]
-  national_id String [unique]
+  national_id String [unique, not null]
   gender gender_type
   birth_date DateTime
   role_type user_role_type [not null, default: 'standard']
