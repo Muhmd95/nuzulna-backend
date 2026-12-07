@@ -5,13 +5,20 @@ import type { MulterUploadedFile } from '../../../../platform/cloudinary/cloudin
 import { DomainError } from '../../../../shared/errors/index.js';
 import type { AuthenticatedUser } from '../../public/auth.types.js';
 import {
+  LandlordProfileResponseDto,
+  type ListHousematesQueryDto,
+  ListHousematesResponseDto,
+  type PatchMyHousemateDto,
   type PatchMyProfileDto,
   ProfilePictureResponseDto,
   ProfileResponseDto,
   type PutMyProfileDto,
+  ReducedProfileResponseDto,
 } from './dto/users.dto.js';
 import { UsersRepository } from './users.repository.js';
 import type {
+  LandlordProfileRecord,
+  ListHousematesInput,
   ProfilePictureChangeRecord,
   ProfileRecord,
   UpdateProfileInput,
@@ -143,6 +150,106 @@ export class UsersService {
     this.logger.log({ userId: user.userId }, 'Profile picture removed');
   }
 
+  async patchMyHousemate(
+    user: AuthenticatedUser,
+    dto: PatchMyHousemateDto,
+  ): Promise<ProfileResponseDto> {
+    const updated = await this.repository.updateHousemateStatus({
+      userId: toUserId(user),
+      openToHousemates: dto.open_to_housemates,
+    });
+
+    this.logger.log(
+      { userId: user.userId, openToHousemates: updated.open_to_housemates },
+      'Housemate visibility updated',
+    );
+
+    return toProfileResponse(updated);
+  }
+
+  async getUserProfile(
+    caller: AuthenticatedUser,
+    targetUserId: string,
+  ): Promise<ProfileResponseDto | ReducedProfileResponseDto> {
+    const profile = await this.repository.findProfileByUserId(
+      BigInt(targetUserId),
+    );
+    if (!profile) {
+      throw notFoundProfile();
+    }
+
+    if (profile.is_public || caller.userId === targetUserId) {
+      return toProfileResponse(profile);
+    }
+
+    return toReducedProfileResponse(profile);
+  }
+
+  async listHousemates(
+    user: AuthenticatedUser,
+    query: ListHousematesQueryDto,
+  ): Promise<ListHousematesResponseDto> {
+    const input: ListHousematesInput = {
+      excludeUserId: toUserId(user),
+      limit: query.limit,
+      ...(query.ok_with_smoking !== undefined
+        ? { okWithSmoking: query.ok_with_smoking }
+        : {}),
+      ...(query.ok_with_pets !== undefined
+        ? { okWithPets: query.ok_with_pets }
+        : {}),
+      ...(query.ok_with_guests !== undefined
+        ? { okWithGuests: query.ok_with_guests }
+        : {}),
+      ...(query.ok_with_late_hours !== undefined
+        ? { okWithLateHours: query.ok_with_late_hours }
+        : {}),
+      ...(query.language !== undefined ? { language: query.language } : {}),
+      ...(query.location !== undefined ? { location: query.location } : {}),
+      ...(query.after_created_at !== undefined
+        ? { afterCreatedAt: new Date(query.after_created_at) }
+        : {}),
+      ...(query.after_user_id !== undefined
+        ? { afterUserId: BigInt(query.after_user_id) }
+        : {}),
+    };
+
+    const page = await this.repository.findHousemates(input);
+    const lastItem = page.items[page.items.length - 1];
+
+    return ListHousematesResponseDto.create({
+      items: page.items.map(toProfileResponse),
+      next_cursor:
+        page.hasMore && lastItem
+          ? {
+              after_created_at: lastItem.created_at.toISOString(),
+              after_user_id: lastItem.user_id.toString(),
+            }
+          : null,
+      has_more: page.hasMore,
+    } satisfies ListHousematesResponseDto);
+  }
+
+  async getMyLandlordProfile(
+    user: AuthenticatedUser,
+  ): Promise<LandlordProfileResponseDto> {
+    const landlord = await this.repository.findLandlordByUserId(toUserId(user));
+    if (!landlord) {
+      if (!user.roles.includes('landlord')) {
+        throw DomainError.forbidden(
+          'LANDLORD_ROLE_REQUIRED',
+          'Landlord role is required to access this resource.',
+        );
+      }
+      throw DomainError.notFound(
+        'LANDLORD_NOT_FOUND',
+        'Landlord profile not found.',
+      );
+    }
+
+    return toLandlordProfileResponse(landlord);
+  }
+
   private async deleteCloudinaryAsset(
     publicId: string | null,
     skipPublicId: string | null,
@@ -196,4 +303,32 @@ function toProfileResponse(record: ProfileRecord): ProfileResponseDto {
     created_at: record.created_at.toISOString(),
     updated_at: record.updated_at.toISOString(),
   } satisfies ProfileResponseDto);
+}
+
+function toReducedProfileResponse(
+  record: ProfileRecord,
+): ReducedProfileResponseDto {
+  return ReducedProfileResponseDto.create({
+    user_id: record.user_id.toString(),
+    display_name: record.display_name,
+    is_public: false,
+    profile_picture_url: record.profile_picture_url,
+    rating_value:
+      record.rating_value === null ? null : Number(record.rating_value),
+  } satisfies ReducedProfileResponseDto);
+}
+
+function toLandlordProfileResponse(
+  record: LandlordProfileRecord,
+): LandlordProfileResponseDto {
+  return LandlordProfileResponseDto.create({
+    landlord_id: record.landlord_id.toString(),
+    owner_type: record.owner_type,
+    business_name: record.business_name,
+    business_phone: record.business_phone,
+    registration_no: record.registration_no,
+    about: record.about,
+    created_at: record.created_at.toISOString(),
+    updated_at: record.updated_at.toISOString(),
+  } satisfies LandlordProfileResponseDto);
 }

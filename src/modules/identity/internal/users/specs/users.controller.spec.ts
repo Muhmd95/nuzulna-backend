@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../../../public/auth.types.js';
-import type { PatchMyProfileDto, PutMyProfileDto } from '../dto/users.dto.js';
+import type {
+  ListHousematesQueryDto,
+  PatchMyHousemateDto,
+  PatchMyProfileDto,
+  PutMyProfileDto,
+  UserIdParamDto,
+} from '../dto/users.dto.js';
 import { UsersController } from '../users.controller.js';
 import type { UsersService } from '../users.service.js';
 
@@ -18,7 +24,10 @@ function createSut() {
     patchMyProfile: vi.fn(),
     updateMyProfilePicture: vi.fn(),
     deleteMyProfilePicture: vi.fn(),
-    patchMyPreferences: vi.fn(),
+    patchMyHousemate: vi.fn(),
+    listHousemates: vi.fn(),
+    getUserProfile: vi.fn(),
+    getMyLandlordProfile: vi.fn(),
   };
   const controller = new UsersController(
     serviceMock as unknown as UsersService,
@@ -77,5 +86,50 @@ describe('UsersController', () => {
       undefined,
     );
     expect(serviceMock.deleteMyProfilePicture).toHaveBeenCalledWith(USER);
+  });
+
+  it('delegates PATCH /me/profile/housemate', async () => {
+    const { controller, serviceMock } = createSut();
+    const dto = { open_to_housemates: true } as PatchMyHousemateDto;
+    const response = { open_to_housemates: true };
+    serviceMock.patchMyHousemate.mockResolvedValue(response);
+
+    await expect(controller.patchMyHousemate(USER, dto)).resolves.toBe(
+      response,
+    );
+    expect(serviceMock.patchMyHousemate).toHaveBeenCalledWith(USER, dto);
+  });
+
+  it('delegates GET /users/housemates', async () => {
+    const { controller, serviceMock } = createSut();
+    const query = { limit: 10, ok_with_pets: true } as ListHousematesQueryDto;
+    const response = { items: [], next_cursor: null, has_more: false };
+    serviceMock.listHousemates.mockResolvedValue(response);
+
+    await expect(controller.listHousemates(USER, query)).resolves.toBe(
+      response,
+    );
+    expect(serviceMock.listHousemates).toHaveBeenCalledWith(USER, query);
+  });
+
+  it('delegates GET /users/:userId/profile', async () => {
+    const { controller, serviceMock } = createSut();
+    const params = { userId: '99' } as UserIdParamDto;
+    const response = { user_id: '99', is_public: false };
+    serviceMock.getUserProfile.mockResolvedValue(response);
+
+    await expect(controller.getUserProfile(USER, params)).resolves.toBe(
+      response,
+    );
+    expect(serviceMock.getUserProfile).toHaveBeenCalledWith(USER, '99');
+  });
+
+  it('delegates GET /me/landlord', async () => {
+    const { controller, serviceMock } = createSut();
+    const response = { landlord_id: '42', owner_type: 'individual' };
+    serviceMock.getMyLandlordProfile.mockResolvedValue(response);
+
+    await expect(controller.getMyLandlordProfile(USER)).resolves.toBe(response);
+    expect(serviceMock.getMyLandlordProfile).toHaveBeenCalledWith(USER);
   });
 });

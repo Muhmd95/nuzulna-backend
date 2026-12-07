@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
-import { languages } from '../../../../../generated/prisma/enums.js';
+import {
+  landlord_owner_type,
+  languages,
+} from '../../../../../generated/prisma/enums.js';
 
 const ProfileLanguageSchema = z
   .enum(languages)
@@ -189,4 +192,145 @@ export const ProfilePictureResponseSchema = z.object({
 
 export class ProfilePictureResponseDto extends createZodDto(
   ProfilePictureResponseSchema,
+) {}
+
+// =========================================================
+// Housemate visibility & discovery
+// =========================================================
+
+const PositiveNumericIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[1-9]\d*$/, 'ID must be a positive integer string.');
+
+const QueryBooleanSchema = z
+  .enum(['true', 'false'])
+  .transform((value) => value === 'true');
+
+export const PatchMyHousemateSchema = z.object({
+  open_to_housemates: z
+    .boolean()
+    .describe('Explicitly enable or disable housemate discovery'),
+});
+
+export class PatchMyHousemateDto extends createZodDto(PatchMyHousemateSchema) {}
+
+export const UserIdParamSchema = z.object({
+  userId: PositiveNumericIdSchema.describe('Target user ID'),
+});
+
+export class UserIdParamDto extends createZodDto(UserIdParamSchema) {}
+
+export const ReducedProfileResponseSchema = ProfileResponseSchema.pick({
+  user_id: true,
+  display_name: true,
+  is_public: true,
+  profile_picture_url: true,
+  rating_value: true,
+});
+
+export class ReducedProfileResponseDto extends createZodDto(
+  ReducedProfileResponseSchema,
+) {}
+
+export const ListHousematesQuerySchema = z
+  .object({
+    ok_with_smoking: QueryBooleanSchema.optional().describe(
+      'Filter by smoking preference',
+    ),
+    ok_with_pets: QueryBooleanSchema.optional().describe(
+      'Filter by pets preference',
+    ),
+    ok_with_guests: QueryBooleanSchema.optional().describe(
+      'Filter by guests preference',
+    ),
+    ok_with_late_hours: QueryBooleanSchema.optional().describe(
+      'Filter by late hours preference',
+    ),
+    language: ProfileLanguageSchema.optional().describe(
+      'Filter by spoken language',
+    ),
+    location: profileTextSchema(150, 'Location')
+      .optional()
+      .describe('Filter by city or area substring (case-insensitive)'),
+    after_created_at: z
+      .string()
+      .datetime()
+      .optional()
+      .describe('Keyset cursor: created_at of the last item on previous page'),
+    after_user_id: PositiveNumericIdSchema.optional().describe(
+      'Keyset cursor: user_id of the last item on previous page',
+    ),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1, 'Limit must be at least 1.')
+      .max(50, 'Limit must be at most 50.')
+      .default(20)
+      .describe('Maximum number of profiles to return (1-50, default 20)'),
+  })
+  .refine(
+    (data) =>
+      (data.after_created_at === undefined) ===
+      (data.after_user_id === undefined),
+    {
+      message:
+        'after_created_at and after_user_id must be provided together for keyset pagination.',
+      path: ['after_created_at'],
+    },
+  );
+
+export class ListHousematesQueryDto extends createZodDto(
+  ListHousematesQuerySchema,
+) {}
+
+export const HousematesCursorSchema = z.object({
+  after_created_at: z
+    .string()
+    .datetime()
+    .describe('Cursor created_at for the next page'),
+  after_user_id: z.string().describe('Cursor user_id for the next page'),
+});
+
+export const ListHousematesResponseSchema = z.object({
+  items: z
+    .array(ProfileResponseSchema)
+    .describe('Public profiles open to housemate discovery'),
+  next_cursor: HousematesCursorSchema.nullable().describe(
+    'Cursor for fetching the next page, or null when exhausted',
+  ),
+  has_more: z
+    .boolean()
+    .describe('Whether more matching profiles exist beyond this page'),
+});
+
+export class ListHousematesResponseDto extends createZodDto(
+  ListHousematesResponseSchema,
+) {}
+
+// =========================================================
+// Landlord self-service
+// =========================================================
+
+export const LandlordProfileResponseSchema = z.object({
+  landlord_id: z.string().describe('Landlord ID (matches user_id)'),
+  owner_type: z
+    .enum(landlord_owner_type)
+    .describe('Landlord ownership type (individual or agency)'),
+  business_name: z
+    .string()
+    .nullable()
+    .describe('Agency or business name when applicable'),
+  business_phone: z.string().describe('Landlord business contact phone'),
+  registration_no: z
+    .string()
+    .nullable()
+    .describe('Optional commercial registration number'),
+  about: z.string().nullable().describe('Optional landlord bio or description'),
+  created_at: z.string().datetime().describe('UTC creation timestamp'),
+  updated_at: z.string().datetime().describe('UTC last-update timestamp'),
+});
+
+export class LandlordProfileResponseDto extends createZodDto(
+  LandlordProfileResponseSchema,
 ) {}

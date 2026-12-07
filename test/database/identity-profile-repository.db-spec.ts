@@ -10,7 +10,7 @@ class RollbackTransactionSignal extends Error {
   }
 }
 
-describe('UsersRepository profile preferences (PostgreSQL)', () => {
+describe('UsersRepository profiles & housemates (PostgreSQL)', () => {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     throw new Error('DATABASE_URL must be set to run database tests.');
@@ -31,49 +31,93 @@ describe('UsersRepository profile preferences (PostgreSQL)', () => {
     await prisma.onModuleDestroy();
   });
 
-  it('merges preferences with a row lock and activates the account', async () => {
+  it('upserts boolean living preferences, sets housemate visibility, and discovers housemates excluding self', async () => {
     try {
       await prisma.$transaction(
         async (tx) => {
-          const suffix = unique('profile_repo');
-          const user = await tx.users.create({
+          const callerSuffix = unique('housemate_caller');
+          const peerSuffix = unique('housemate_peer');
+
+          const caller = await tx.users.create({
             data: {
-              user_name: suffix,
-              email: `${suffix}@example.test`,
+              user_name: callerSuffix,
+              email: `${callerSuffix}@example.test`,
               national_id: uniqueNationalId(),
               account_status: 'incomplete_profile',
             },
             select: { user_id: true },
           });
 
-          await tx.profiles.create({
+          const peer = await tx.users.create({
             data: {
-              user_id: user.user_id,
-              display_name: 'Nour',
-              preferences: { budget: 5000, location: { city: 'Cairo' } },
+              user_name: peerSuffix,
+              email: `${peerSuffix}@example.test`,
+              national_id: uniqueNationalId(),
+              account_status: 'incomplete_profile',
             },
+            select: { user_id: true },
+          });
+
+          const repository = new UsersRepository(
+            tx as unknown as PrismaService,
+          );
+
+          await repository.upsertProfile({
+            userId: caller.user_id,
+            displayName: 'Caller',
+            firstName: null,
+            secondName: null,
+            about: null,
+            location: 'Maadi',
+            workplace: null,
+            isPublic: true,
+            okWithSmoking: false,
+            okWithPets: true,
+            okWithGuests: null,
+            okWithLateHours: false,
+            languages: ['arabic'],
+          });
+
+          await repository.upsertProfile({
+            userId: peer.user_id,
+            displayName: 'Peer',
+            firstName: null,
+            secondName: null,
+            about: null,
+            location: 'Maadi',
+            workplace: null,
+            isPublic: true,
+            okWithSmoking: false,
+            okWithPets: true,
+            okWithGuests: true,
+            okWithLateHours: false,
+            languages: ['arabic'],
+          });
+
+          await repository.updateHousemateStatus({
+            userId: caller.user_id,
+            openToHousemates: true,
+          });
+          await repository.updateHousemateStatus({
+            userId: peer.user_id,
+            openToHousemates: true,
           });
 
           const activated = await tx.users.findUniqueOrThrow({
-            where: { user_id: user.user_id },
+            where: { user_id: caller.user_id },
             select: { account_status: true },
           });
           expect(activated.account_status).toBe('active');
 
-          const repository = new UsersRepository({
-            $transaction: (fn: (client: typeof tx) => Promise<unknown>) =>
-              fn(tx),
-          } as unknown as PrismaService);
-
-          const merged = await repository.mergeProfilePreferences({
-            userId: user.user_id,
-            patch: { budget: 6000, location: { area: 'Maadi' } },
+          const discovered = await repository.findHousemates({
+            excludeUserId: caller.user_id,
+            okWithPets: true,
+            location: 'maadi',
+            limit: 20,
           });
-
-          expect(merged.preferences).toEqual({
-            budget: 6000,
-            location: { city: 'Cairo', area: 'Maadi' },
-          });
+          const ids = discovered.items.map((item) => item.user_id);
+          expect(ids).toContain(peer.user_id);
+          expect(ids).not.toContain(caller.user_id);
 
           throw new RollbackTransactionSignal();
         },
@@ -112,6 +156,10 @@ describe('UsersRepository profile preferences (PostgreSQL)', () => {
             location: null,
             workplace: null,
             isPublic: true,
+            okWithSmoking: null,
+            okWithPets: null,
+            okWithGuests: null,
+            okWithLateHours: null,
             languages: ['english', 'arabic'],
           });
           expect(
