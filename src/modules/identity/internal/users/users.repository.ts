@@ -6,9 +6,13 @@ import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type {
   ClearProfilePictureRecord,
+  HousematesPageRecord,
+  LandlordProfileRecord,
+  ListHousematesInput,
   ProfilePictureChangeRecord,
   ProfileRecord,
   ReplaceProfilePictureInput,
+  UpdateHousemateStatusInput,
   UpdateProfileInput,
   UpsertProfileInput,
 } from './users.types.js';
@@ -238,6 +242,103 @@ export class UsersRepository {
         previous_public_id: current.profile_picture_public_id,
         previous_url: current.profile_picture_url,
       };
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+
+  /** Explicitly sets `open_to_housemates` (never toggles). */
+  async updateHousemateStatus(
+    input: UpdateHousemateStatusInput,
+  ): Promise<ProfileRecord> {
+    try {
+      return await this.prisma.profiles.update({
+        where: { user_id: input.userId },
+        data: { open_to_housemates: input.openToHousemates },
+        select: PROFILE_SELECT,
+      });
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+
+  /** Lists public profiles open to housemates using keyset pagination on `(created_at, user_id)`. */
+  async findHousemates(
+    input: ListHousematesInput,
+  ): Promise<HousematesPageRecord> {
+    try {
+      const where: Prisma.profilesWhereInput = {
+        is_public: true,
+        open_to_housemates: true,
+        user_id: { not: input.excludeUserId },
+        users: { account_status: 'active' },
+      };
+
+      if (input.okWithSmoking !== undefined) {
+        where.ok_with_smoking = input.okWithSmoking;
+      }
+      if (input.okWithPets !== undefined) {
+        where.ok_with_pets = input.okWithPets;
+      }
+      if (input.okWithGuests !== undefined) {
+        where.ok_with_guests = input.okWithGuests;
+      }
+      if (input.okWithLateHours !== undefined) {
+        where.ok_with_late_hours = input.okWithLateHours;
+      }
+      if (input.language !== undefined) {
+        where.profile_languages = { some: { language: input.language } };
+      }
+      if (input.location !== undefined) {
+        where.location = { contains: input.location, mode: 'insensitive' };
+      }
+      if (
+        input.afterCreatedAt !== undefined &&
+        input.afterUserId !== undefined
+      ) {
+        where.OR = [
+          { created_at: { lt: input.afterCreatedAt } },
+          {
+            created_at: input.afterCreatedAt,
+            user_id: { lt: input.afterUserId },
+          },
+        ];
+      }
+
+      const rows = await this.prisma.profiles.findMany({
+        where,
+        orderBy: [{ created_at: 'desc' }, { user_id: 'desc' }],
+        take: input.limit + 1,
+        select: PROFILE_SELECT,
+      });
+
+      const hasMore = rows.length > input.limit;
+      return {
+        items: hasMore ? rows.slice(0, input.limit) : rows,
+        hasMore,
+      };
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+
+  async findLandlordByUserId(
+    userId: bigint,
+  ): Promise<LandlordProfileRecord | null> {
+    try {
+      return await this.prisma.landlords.findUnique({
+        where: { landlord_id: userId },
+        select: {
+          landlord_id: true,
+          owner_type: true,
+          business_name: true,
+          business_phone: true,
+          registration_no: true,
+          about: true,
+          created_at: true,
+          updated_at: true,
+        },
+      });
     } catch (error: unknown) {
       mapUsersPersistenceError(error);
     }

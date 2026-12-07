@@ -6,8 +6,10 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  Param,
   Patch,
   Put,
+  Query,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -17,6 +19,7 @@ import {
   ApiBody,
   ApiConsumes,
   ApiOperation,
+  ApiParam,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -25,10 +28,16 @@ import { createImageMulterOptions } from '../../../../platform/cloudinary/multer
 import { CurrentUser } from '../../public/auth.decorators.js';
 import type { AuthenticatedUser } from '../../public/auth.types.js';
 import {
+  LandlordProfileResponseDto,
+  ListHousematesQueryDto,
+  ListHousematesResponseDto,
+  PatchMyHousemateDto,
   PatchMyProfileDto,
   ProfilePictureResponseDto,
   ProfileResponseDto,
   PutMyProfileDto,
+  ReducedProfileResponseDto,
+  UserIdParamDto,
 } from './dto/users.dto.js';
 import { UsersService } from './users.service.js';
 
@@ -197,5 +206,122 @@ export class UsersController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<void> {
     await this.service.deleteMyProfilePicture(user);
+  }
+
+  @Patch('me/profile/housemate')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Explicitly set housemate discovery visibility',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ProfileResponseDto,
+    description: 'Updated profile with new housemate visibility',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing, invalid, or expired Bearer access token',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Profile has not been created yet',
+  })
+  async patchMyHousemate(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: PatchMyHousemateDto,
+  ): Promise<ProfileResponseDto> {
+    return this.service.patchMyHousemate(user, dto);
+  }
+
+  @Get('users/housemates')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'List public profiles open to housemates (excluding caller)',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ListHousematesResponseDto,
+    description: 'Keyset-paginated list of housemate profiles',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Query validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing, invalid, or expired Bearer access token',
+  })
+  async listHousemates(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ListHousematesQueryDto,
+  ): Promise<ListHousematesResponseDto> {
+    return this.service.listHousemates(user, query);
+  }
+
+  @Get('users/:userId/profile')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Get a user profile (full or reduced depending on is_public)',
+  })
+  @ApiParam({ name: 'userId', description: 'Target user ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ProfileResponseDto,
+    description:
+      'Full profile when public or owner; reduced public fields when is_public is false',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid user ID parameter',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing, invalid, or expired Bearer access token',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Profile not found',
+  })
+  async getUserProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: UserIdParamDto,
+  ): Promise<ProfileResponseDto | ReducedProfileResponseDto> {
+    return this.service.getUserProfile(user, params.userId);
+  }
+
+  @Get('me/landlord')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Get the authenticated landlord profile verified against database',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: LandlordProfileResponseDto,
+    description: 'Landlord profile details',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing, invalid, or expired Bearer access token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Caller does not hold the landlord role',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Landlord database record not found',
+  })
+  async getMyLandlordProfile(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<LandlordProfileResponseDto> {
+    return this.service.getMyLandlordProfile(user);
   }
 }

@@ -1,5 +1,8 @@
 import type { Prisma } from '../../../../generated/prisma/client.js';
-import type { languages } from '../../../../generated/prisma/enums.js';
+import type {
+  landlord_owner_type,
+  languages,
+} from '../../../../generated/prisma/enums.js';
 
 /** Selected `profiles` row with its normalized spoken languages. */
 export interface ProfileRecord {
@@ -50,11 +53,45 @@ export interface UpdateProfileInput {
   readonly location?: string | null | undefined;
   readonly workplace?: string | null | undefined;
   readonly isPublic?: boolean | undefined;
-  readonly okWithSmoking?: boolean | null;
-  readonly okWithPets?: boolean | null;
-  readonly okWithGuests?: boolean | null;
-  readonly okWithLateHours?: boolean | null;
+  readonly okWithSmoking?: boolean | null | undefined;
+  readonly okWithPets?: boolean | null | undefined;
+  readonly okWithGuests?: boolean | null | undefined;
+  readonly okWithLateHours?: boolean | null | undefined;
   readonly languages?: readonly languages[] | undefined;
+}
+
+export interface UpdateHousemateStatusInput {
+  readonly userId: bigint;
+  readonly openToHousemates: boolean;
+}
+
+export interface ListHousematesInput {
+  readonly excludeUserId: bigint;
+  readonly okWithSmoking?: boolean | undefined;
+  readonly okWithPets?: boolean | undefined;
+  readonly okWithGuests?: boolean | undefined;
+  readonly okWithLateHours?: boolean | undefined;
+  readonly language?: languages | undefined;
+  readonly location?: string | undefined;
+  readonly afterCreatedAt?: Date | undefined;
+  readonly afterUserId?: bigint | undefined;
+  readonly limit: number;
+}
+
+export interface HousematesPageRecord {
+  readonly items: readonly ProfileRecord[];
+  readonly hasMore: boolean;
+}
+
+export interface LandlordProfileRecord {
+  readonly landlord_id: bigint;
+  readonly owner_type: landlord_owner_type;
+  readonly business_name: string | null;
+  readonly business_phone: string;
+  readonly registration_no: string | null;
+  readonly about: string | null;
+  readonly created_at: Date;
+  readonly updated_at: Date;
 }
 
 export interface ReplaceProfilePictureInput {

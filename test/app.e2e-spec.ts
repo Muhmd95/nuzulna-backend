@@ -420,7 +420,9 @@ describe('Me Profile (e2e)', () => {
   const findProfileByUserIdMock = vi.fn();
   const upsertProfileMock = vi.fn();
   const updateProfileMock = vi.fn();
-  const mergeProfilePreferencesMock = vi.fn();
+  const updateHousemateStatusMock = vi.fn();
+  const findHousematesMock = vi.fn();
+  const findLandlordByUserIdMock = vi.fn();
 
   const profile = {
     user_id: 42n,
@@ -432,8 +434,11 @@ describe('Me Profile (e2e)', () => {
     is_public: true,
     profile_picture_url: null,
     open_to_housemates: false,
+    ok_with_smoking: null,
+    ok_with_pets: null,
+    ok_with_guests: null,
+    ok_with_late_hours: null,
     workplace: null,
-    preferences: {},
     rating_value: null,
     created_at: new Date('2026-12-01T10:00:00.000Z'),
     updated_at: new Date('2026-12-02T10:00:00.000Z'),
@@ -444,7 +449,9 @@ describe('Me Profile (e2e)', () => {
     findProfileByUserIdMock.mockReset();
     upsertProfileMock.mockReset();
     updateProfileMock.mockReset();
-    mergeProfilePreferencesMock.mockReset();
+    updateHousemateStatusMock.mockReset();
+    findHousematesMock.mockReset();
+    findLandlordByUserIdMock.mockReset();
 
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
@@ -454,7 +461,9 @@ describe('Me Profile (e2e)', () => {
         findProfileByUserId: findProfileByUserIdMock,
         upsertProfile: upsertProfileMock,
         updateProfile: updateProfileMock,
-        mergeProfilePreferences: mergeProfilePreferencesMock,
+        updateHousemateStatus: updateHousemateStatusMock,
+        findHousemates: findHousematesMock,
+        findLandlordByUserId: findLandlordByUserIdMock,
       })
       .compile();
 
@@ -468,21 +477,23 @@ describe('Me Profile (e2e)', () => {
     await app.close();
   });
 
-  async function accessToken(): Promise<string> {
+  async function accessToken(roles: string[] = ['standard']): Promise<string> {
     return jwtService.signAsync({
       sub: '42',
       user_id: '42',
       session_id: '11111111-1111-4111-8111-111111111111',
-      roles: ['standard'],
+      roles,
     });
   }
 
   it('requires a Bearer token for profile routes', async () => {
     await request(app.getHttpServer()).get('/api/v1/me/profile').expect(401);
     await request(app.getHttpServer())
-      .patch('/api/v1/me/profile/preferences')
-      .send({})
+      .patch('/api/v1/me/profile/housemate')
+      .send({ open_to_housemates: true })
       .expect(401);
+    await request(app.getHttpServer()).get('/api/v1/users/housemates').expect(401);
+    await request(app.getHttpServer()).get('/api/v1/me/landlord').expect(401);
   });
 
   it('returns the profile for the authenticated user', async () => {
@@ -528,26 +539,71 @@ describe('Me Profile (e2e)', () => {
     });
   });
 
-  it('accepts application/merge-patch+json for preferences', async () => {
-    mergeProfilePreferencesMock.mockResolvedValue({
-      preferences: { budget: 6000, location: { city: 'Cairo' } },
-      updated_at: new Date('2026-12-02T10:00:00.000Z'),
+  it('sets open_to_housemates explicitly on PATCH /me/profile/housemate', async () => {
+    updateHousemateStatusMock.mockResolvedValue({
+      ...profile,
+      open_to_housemates: true,
     });
 
     const res = await request(app.getHttpServer())
-      .patch('/api/v1/me/profile/preferences')
+      .patch('/api/v1/me/profile/housemate')
       .set('Authorization', `Bearer ${await accessToken()}`)
-      .set('Content-Type', 'application/merge-patch+json')
-      .send({ budget: 6000, location: { area: 'Maadi' } })
+      .send({ open_to_housemates: true })
       .expect(200);
 
-    expect(mergeProfilePreferencesMock).toHaveBeenCalledWith({
+    expect(updateHousemateStatusMock).toHaveBeenCalledWith({
       userId: 42n,
-      patch: { budget: 6000, location: { area: 'Maadi' } },
+      openToHousemates: true,
     });
     expect(res.body).toMatchObject({
-      preferences: { budget: 6000, location: { city: 'Cairo' } },
-      updated_at: '2026-12-02T10:00:00.000Z',
+      user_id: '42',
+      open_to_housemates: true,
+    });
+  });
+
+  it('routes GET /users/housemates before GET /users/:userId/profile and validates GET /me/landlord', async () => {
+    findHousematesMock.mockResolvedValue({ items: [], hasMore: false });
+
+    const housematesRes = await request(app.getHttpServer())
+      .get('/api/v1/users/housemates?ok_with_pets=true&limit=10')
+      .set('Authorization', `Bearer ${await accessToken()}`)
+      .expect(200);
+
+    expect(findHousematesMock).toHaveBeenCalledWith({
+      excludeUserId: 42n,
+      okWithPets: true,
+      limit: 10,
+    });
+    expect(housematesRes.body).toEqual({
+      items: [],
+      next_cursor: null,
+      has_more: false,
+    });
+
+    findLandlordByUserIdMock.mockResolvedValueOnce(null);
+    await request(app.getHttpServer())
+      .get('/api/v1/me/landlord')
+      .set('Authorization', `Bearer ${await accessToken(['standard'])}`)
+      .expect(403);
+
+    findLandlordByUserIdMock.mockResolvedValueOnce({
+      landlord_id: 42n,
+      owner_type: 'individual',
+      business_name: null,
+      business_phone: '01000000000',
+      registration_no: null,
+      about: null,
+      created_at: new Date('2026-12-01T10:00:00.000Z'),
+      updated_at: new Date('2026-12-02T10:00:00.000Z'),
+    });
+    const landlordRes = await request(app.getHttpServer())
+      .get('/api/v1/me/landlord')
+      .set('Authorization', `Bearer ${await accessToken(['landlord'])}`)
+      .expect(200);
+    expect(landlordRes.body).toMatchObject({
+      landlord_id: '42',
+      owner_type: 'individual',
+      business_phone: '01000000000',
     });
   });
 });

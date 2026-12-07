@@ -30,24 +30,19 @@ function profileRecord(overrides: Partial<ProfileRecord> = {}): ProfileRecord {
 function createSut() {
   const profiles = {
     findUnique: vi.fn(),
+    findMany: vi.fn(),
     update: vi.fn(),
     upsert: vi.fn(),
   };
-  const tx = {
-    profiles: {
-      update: vi.fn(),
-    },
-    $queryRaw: vi.fn(),
+  const landlords = {
+    findUnique: vi.fn(),
   };
-  const transaction = vi.fn(async (fn: (client: unknown) => Promise<unknown>) =>
-    fn(tx),
-  );
   const prisma = {
     profiles,
-    $transaction: transaction,
+    landlords,
   } as unknown as PrismaService;
 
-  return { repository: new UsersRepository(prisma), profiles, tx };
+  return { repository: new UsersRepository(prisma), profiles, landlords };
 }
 
 describe('UsersRepository', () => {
@@ -177,6 +172,101 @@ describe('UsersRepository', () => {
       data: {
         profile_picture_url: null,
         profile_picture_public_id: null,
+      },
+    });
+  });
+
+  it('sets open_to_housemates explicitly and maps missing profile to PROFILE_NOT_FOUND', async () => {
+    const { repository, profiles } = createSut();
+    const record = profileRecord({ open_to_housemates: true });
+    profiles.update.mockResolvedValueOnce(record);
+
+    await expect(
+      repository.updateHousemateStatus({ userId: 42n, openToHousemates: true }),
+    ).resolves.toBe(record);
+
+    expect(profiles.update).toHaveBeenCalledWith({
+      where: { user_id: 42n },
+      data: { open_to_housemates: true },
+      select: expect.objectContaining({
+        open_to_housemates: true,
+        profile_languages: {
+          select: { language: true },
+          orderBy: { language: 'asc' },
+        },
+      }),
+    });
+
+    profiles.update.mockRejectedValueOnce({ code: 'P2025' });
+    await expect(
+      repository.updateHousemateStatus({ userId: 42n, openToHousemates: false }),
+    ).rejects.toMatchObject({ code: 'PROFILE_NOT_FOUND', category: 'NOT_FOUND' });
+  });
+
+  it('queries public housemates excluding caller with keyset cursor and filters', async () => {
+    const { repository, profiles } = createSut();
+    const first = profileRecord({ user_id: 10n });
+    const second = profileRecord({ user_id: 9n });
+    profiles.findMany.mockResolvedValue([first, second]);
+
+    const cursorDate = new Date('2026-12-05T00:00:00.000Z');
+    const result = await repository.findHousemates({
+      excludeUserId: 42n,
+      okWithSmoking: false,
+      language: 'arabic',
+      location: 'Maadi',
+      afterCreatedAt: cursorDate,
+      afterUserId: 20n,
+      limit: 1,
+    });
+
+    expect(result).toEqual({ items: [first], hasMore: true });
+    expect(profiles.findMany).toHaveBeenCalledWith({
+      where: {
+        is_public: true,
+        open_to_housemates: true,
+        user_id: { not: 42n },
+        users: { account_status: 'active' },
+        ok_with_smoking: false,
+        profile_languages: { some: { language: 'arabic' } },
+        location: { contains: 'Maadi', mode: 'insensitive' },
+        OR: [
+          { created_at: { lt: cursorDate } },
+          { created_at: cursorDate, user_id: { lt: 20n } },
+        ],
+      },
+      orderBy: [{ created_at: 'desc' }, { user_id: 'desc' }],
+      take: 2,
+      select: expect.objectContaining({ display_name: true }),
+    });
+  });
+
+  it('finds landlord record by landlord_id with explicit projection', async () => {
+    const { repository, landlords } = createSut();
+    const record = {
+      landlord_id: 42n,
+      owner_type: 'individual' as const,
+      business_name: null,
+      business_phone: '01000000000',
+      registration_no: null,
+      about: null,
+      created_at: new Date('2026-12-01T10:00:00.000Z'),
+      updated_at: new Date('2026-12-02T10:00:00.000Z'),
+    };
+    landlords.findUnique.mockResolvedValue(record);
+
+    await expect(repository.findLandlordByUserId(42n)).resolves.toBe(record);
+    expect(landlords.findUnique).toHaveBeenCalledWith({
+      where: { landlord_id: 42n },
+      select: {
+        landlord_id: true,
+        owner_type: true,
+        business_name: true,
+        business_phone: true,
+        registration_no: true,
+        about: true,
+        created_at: true,
+        updated_at: true,
       },
     });
   });
