@@ -1,0 +1,764 @@
+//// ------------------------------------------------------
+//// THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
+//// ------------------------------------------------------
+
+Table admins {
+  admin_id BigInt [pk]
+  updated_at DateTime [default: `now()`, not null]
+  users users [not null]
+}
+
+Table amenities {
+  id BigInt [pk, increment]
+  name String [unique, not null]
+  category String
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  apartment_amenities apartment_amenities [not null]
+}
+
+Table apartment_amenities {
+  apartment_id BigInt [not null]
+  amenity_id BigInt [not null]
+  quantity Int [not null, default: 1]
+  amenities amenities [not null]
+  apartments apartments [not null]
+
+  indexes {
+    (apartment_id, amenity_id) [pk]
+  }
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table apartment_photos {
+  id BigInt [pk, increment]
+  apartment_id BigInt [not null]
+  photo_url String [not null]
+  caption String
+  display_order Int [not null, default: 0]
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  public_id String
+  apartments apartments [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table apartment_verifications {
+  verification_date DateTime [not null]
+  result verification_result [not null]
+  findings String
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  request_id BigInt [pk]
+  verification_requests verification_requests [not null]
+}
+
+Table apartments {
+  id BigInt [pk, increment]
+  neighborhood String [not null]
+  city String [not null]
+  street_address String [not null]
+  latitude Decimal [not null]
+  longitude Decimal [not null]
+  floor_number Int [not null]
+  total_area_m2 Decimal [not null]
+  bedroom_count Int [not null, default: 0]
+  bathroom_count Int [not null, default: 1]
+  furnished Boolean [not null, default: true]
+  rating Decimal
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  landlord_id BigInt [not null]
+  apartment_amenities apartment_amenities [not null]
+  apartment_photos apartment_photos [not null]
+  landlords landlords [not null]
+  listings listings [not null]
+  rooms rooms [not null]
+  verification_requests verification_requests [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table assignment_events {
+  event_id BigInt [pk, increment]
+  assignment_id BigInt [not null]
+  event_type assignment_event_type [not null]
+  from_status assignment_work_status
+  to_status assignment_work_status
+  occurred_at DateTime [default: `now()`, not null]
+  note String
+  from_staff_id BigInt
+  to_staff_id BigInt
+  actor_mod_id BigInt
+  moderators moderators
+  staff_assignments staff_assignments [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table campuses {
+  university_id String [not null]
+  campus_name String [not null]
+  street_address String [not null]
+  universities universities [not null]
+
+  indexes {
+    (university_id, campus_name) [pk]
+  }
+}
+
+Table contract_events {
+  event_id BigInt [pk, increment]
+  contract_id BigInt [not null]
+  event_type contract_event_type [not null]
+  event_time DateTime [default: `now()`, not null]
+  note String
+  contracts contracts [not null]
+}
+
+Table contracts {
+  id BigInt [pk, increment]
+  status contract_status [not null, default: 'active']
+  rental_application_id BigInt [unique, not null]
+  planned_start DateTime [not null]
+  planned_end DateTime [not null]
+  actual_move_in DateTime
+  actual_move_out DateTime
+  deposit_amount Decimal [not null]
+  agreed_rent Decimal [not null]
+  confirmed_at DateTime [default: `now()`, not null]
+  contract_terms Json [not null]
+  updated_at DateTime [default: `now()`, not null]
+  created_at DateTime [default: `now()`, not null]
+  contract_events contract_events [not null]
+  rental_applications rental_applications [not null]
+  extension_requests extension_requests [not null]
+  person_reviews person_reviews [not null]
+  property_reviews property_reviews
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table extension_requests {
+  request_id BigInt [pk, increment]
+  contract_id BigInt [not null]
+  requested_end DateTime [not null]
+  status extension_request_status [not null, default: 'pending']
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  contracts contracts [not null]
+}
+
+Table landlords {
+  owner_type landlord_owner_type [not null]
+  business_name String
+  business_phone String [not null]
+  registration_no String [unique]
+  about String
+  updated_at DateTime [default: `now()`, not null]
+  created_at DateTime [default: `now()`, not null]
+  landlord_id BigInt [pk]
+  apartments apartments [not null]
+  users users [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table listings {
+  id BigInt [pk, increment]
+  apartment_id BigInt [not null]
+  room_number Int
+  title String [not null]
+  rental_mode rental_mode [not null]
+  description String [not null]
+  rent Decimal [not null]
+  deposit Decimal [not null]
+  payment_frequency payment_frequency [not null, default: 'monthly']
+  rules String
+  listing_status listing_status [not null, default: 'published']
+  published_at DateTime [default: `now()`]
+  paused_at DateTime
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  apartments apartments [not null]
+  rooms rooms
+  rental_applications rental_applications [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table moderators {
+  scope moderation_scope_type [not null, default: 'all']
+  can_assign_staff Boolean [not null, default: true]
+  can_verify_students Boolean [not null, default: true]
+  can_verify_apartments Boolean [not null, default: true]
+  can_moderate_reviews Boolean [not null, default: true]
+  can_moderate_listings Boolean [not null, default: true]
+  can_manage_users Boolean [not null, default: true]
+  updated_at DateTime [default: `now()`, not null]
+  moderator_id BigInt [pk]
+  assignment_events assignment_events [not null]
+  users users [not null]
+  staff_assignments staff_assignments [not null]
+}
+
+Table oauth_accounts {
+  oauth_id BigInt [pk, increment]
+  user_id BigInt [not null]
+  provider auth_provider [not null, default: 'google']
+  provider_account_id String [not null]
+  created_at DateTime [default: `now()`, not null]
+  users users [not null]
+
+  indexes {
+    (provider, provider_account_id) [unique]
+    (user_id, provider) [unique]
+  }
+}
+
+Table person_reviews {
+  review_id BigInt [pk, increment]
+  reviewed_user_id BigInt [not null]
+  contract_id BigInt [not null]
+  rating Decimal [not null]
+  comment String
+  communication_rating Int
+  respect_rating Int
+  cleanliness_rating Int
+  rules_adherence_rating Int
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  contracts contracts [not null]
+  users users [not null]
+
+  indexes {
+    (reviewed_user_id, contract_id) [unique]
+  }
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table profile_languages {
+  user_id BigInt [not null]
+  language languages [not null]
+  profiles profiles [not null]
+
+  indexes {
+    (user_id, language) [pk]
+  }
+}
+
+Table profiles {
+  user_id BigInt [pk]
+  display_name String [not null]
+  first_name String
+  second_name String
+  about String
+  location String
+  is_public Boolean [not null, default: true]
+  profile_picture_url String
+  open_to_housemates Boolean [not null, default: false]
+  workplace String
+  preferences Json [not null, default: '{}']
+  rating_value Decimal
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  profile_picture_public_id String
+  ok_with_smoking Boolean
+  ok_with_pets Boolean
+  ok_with_guests Boolean
+  ok_with_late_hours Boolean
+  profile_languages profile_languages [not null]
+  users users [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table property_reviews {
+  review_id BigInt [pk, increment]
+  contract_id BigInt [unique, not null]
+  rating Decimal [not null]
+  comment String
+  condition_rating Int
+  accuracy_rating Int
+  cleanliness_rating Int
+  noise_rating Int
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  contracts contracts [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table rental_applications {
+  id BigInt [pk, increment]
+  assignment_id BigInt [unique]
+  user_id BigInt [not null]
+  status rental_application_status [not null, default: 'pending']
+  listing_id BigInt [not null]
+  requested_start DateTime [not null]
+  requested_end DateTime [not null]
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  contracts contracts
+  staff_assignments staff_assignments
+  listings listings [not null]
+  users users [not null]
+  viewing_requests viewing_requests
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table rooms {
+  apartment_id BigInt [not null]
+  room_number Int [not null]
+  capacity Int [not null, default: 1]
+  area_m2 Decimal
+  has_private_bathroom Boolean [not null, default: false]
+  furnished Boolean [not null, default: true]
+  description String
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  listings listings [not null]
+  apartments apartments [not null]
+
+  indexes {
+    (apartment_id, room_number) [pk]
+  }
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table staff {
+  job_title String [not null]
+  salary Int [not null]
+  hire_date DateTime [not null]
+  working_hours Int [not null]
+  status staff_status [not null, default: 'active']
+  updated_at DateTime [default: `now()`, not null]
+  staff_id BigInt [pk]
+  users users [not null]
+  staff_assignments staff_assignments [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table staff_assignments {
+  assignment_id BigInt [pk, increment]
+  concern_code concern_type [not null]
+  work_status assignment_work_status [not null, default: 'assigned']
+  priority assignment_priority [not null, default: 'normal']
+  scheduled_start DateTime
+  scheduled_end DateTime
+  due_at DateTime
+  assigned_at DateTime [default: `now()`, not null]
+  accepted_at DateTime
+  started_at DateTime
+  completed_at DateTime
+  closed_at DateTime
+  closure_reason String
+  notes String
+  outcome_summary String
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  row_version Int [not null, default: 1]
+  staff_id BigInt [not null]
+  assigned_by_mod_id BigInt
+  assignment_events assignment_events [not null]
+  rental_applications rental_applications
+  moderators moderators
+  staff staff [not null]
+  verification_requests verification_requests
+  viewing_requests viewing_requests
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table universities {
+  university_id String [pk]
+  name String [unique, not null]
+  city String [not null]
+  website String
+  campuses campuses [not null]
+}
+
+Table user_credentials {
+  user_id BigInt [pk]
+  password_hash String [not null]
+  failed_attempts Int [not null, default: 0]
+  last_failed_at DateTime
+  locked_until DateTime
+  password_changed_at DateTime [default: `now()`, not null]
+  last_login_at DateTime
+  updated_at DateTime [default: `now()`, not null]
+  users users [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table user_sessions {
+  session_id String [pk]
+  user_id BigInt [not null]
+  refresh_token_hash String [unique, not null]
+  user_agent String
+  ip_address String
+  expires_at DateTime [not null]
+  revoked_at DateTime
+  created_at DateTime [default: `now()`, not null]
+  users users [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table users {
+  user_id BigInt [pk, increment]
+  user_name String [unique, not null]
+  email String [unique, not null]
+  email_verified_at DateTime
+  phone_number String [unique]
+  national_id String [unique, not null]
+  gender gender_type
+  birth_date DateTime
+  role_type user_role_type [not null, default: 'standard']
+  account_status account_status [not null, default: 'pending_verification']
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  admins admins
+  landlords landlords
+  moderators moderators
+  oauth_accounts oauth_accounts [not null]
+  person_reviews person_reviews [not null]
+  profiles profiles
+  rental_applications rental_applications [not null]
+  staff staff
+  user_credentials user_credentials
+  user_sessions user_sessions [not null]
+  verification_tokens verification_tokens [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table verification_requests {
+  id BigInt [pk, increment]
+  apartment_id BigInt [not null]
+  assignment_id BigInt [unique]
+  status verification_request_status [not null, default: 'pending']
+  requested_date DateTime
+  notes String
+  cancelled_at DateTime
+  cancel_reason String
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  apartment_verifications apartment_verifications
+  apartments apartments [not null]
+  staff_assignments staff_assignments
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table verification_tokens {
+  token_id String [pk]
+  user_id BigInt [not null]
+  target_email String [not null]
+  purpose verification_purpose [not null]
+  code_hash String [not null]
+  expires_at DateTime [not null]
+  consumed_at DateTime
+  created_at DateTime [default: `now()`, not null]
+  users users [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table viewing_appointments {
+  request_id BigInt [pk]
+  scheduled_start DateTime [not null]
+  scheduled_end DateTime [not null]
+  outcome appointment_outcome
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  viewing_requests viewing_requests [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table viewing_requests {
+  id BigInt [pk, increment]
+  assignment_id BigInt [unique]
+  status viewing_request_status [not null, default: 'pending']
+  rental_application_id BigInt [unique, not null]
+  requested_time DateTime [not null]
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  viewing_appointments viewing_appointments
+  staff_assignments staff_assignments
+  rental_applications rental_applications [not null]
+}
+
+Enum account_status {
+  pending_verification
+  incomplete_profile
+  active
+  suspended
+  deactivated
+}
+
+Enum admin_permission {
+  manage_users
+  manage_staff
+  manage_moderators
+  manage_universities
+  manage_listings
+  manage_reviews
+  view_audit_logs
+  manage_system_settings
+}
+
+Enum appointment_outcome {
+  completed
+  no_show
+  cancelled
+}
+
+Enum assignment_event_type {
+  created
+  reassigned
+  accepted
+  started
+  completed
+  handed_over
+  cancelled
+  declined
+  no_show
+  note_added
+}
+
+Enum assignment_priority {
+  low
+  normal
+  high
+  urgent
+}
+
+Enum assignment_work_status {
+  assigned
+  accepted
+  in_progress
+  completed
+  handed_over
+  cancelled
+  declined
+  no_show
+}
+
+Enum auth_provider {
+  google
+  facebook
+  apple
+  email
+}
+
+Enum concern_type {
+  verification
+  viewing
+  application
+  extension
+  maintenance
+  conversation
+}
+
+Enum contract_event_type {
+  created
+  approved
+  refused
+  cancelled
+  completed
+  extension_requested
+  extension_approved
+  extension_refused
+}
+
+Enum contract_status {
+  active
+  cancelled
+  completed
+  deleted
+}
+
+Enum extension_request_status {
+  pending
+  approved
+  refused
+}
+
+Enum gender_type {
+  male
+  female
+}
+
+Enum landlord_owner_type {
+  individual
+  agency
+}
+
+Enum languages {
+  english
+  arabic
+}
+
+Enum listing_status {
+  published
+  paused
+  archived
+}
+
+Enum moderation_scope_type {
+  all
+  verifications
+  viewings
+  applications
+  extensions
+  maintenance
+  reviews
+}
+
+Enum payment_frequency {
+  monthly
+  quarterly
+  annually
+}
+
+Enum rental_application_status {
+  pending
+  approved
+  refused
+}
+
+Enum rental_mode {
+  whole
+  rooms
+}
+
+Enum staff_status {
+  active
+  on_leave
+  inactive
+}
+
+Enum student_verification_status {
+  unverified
+  pending
+  verified
+  rejected
+}
+
+Enum user_role_type {
+  standard
+  student
+  landlord
+  staff
+  moderator
+  admin
+}
+
+Enum verification_purpose {
+  account_email
+  student_university_email
+  password_reset
+}
+
+Enum verification_request_status {
+  pending
+  assigned
+  completed
+  cancelled
+}
+
+Enum verification_result {
+  passed
+  changes_required
+  failed
+}
+
+Enum viewing_request_status {
+  pending
+  approved
+  refused
+  cancelled
+}
+
+Ref: admins.admin_id - users.user_id [delete: Cascade]
+
+Ref: apartment_amenities.amenity_id > amenities.id
+
+Ref: apartment_amenities.apartment_id > apartments.id [delete: Cascade]
+
+Ref: apartment_photos.apartment_id > apartments.id [delete: Cascade]
+
+Ref: apartment_verifications.request_id - verification_requests.id [delete: Cascade]
+
+Ref: apartments.landlord_id > landlords.landlord_id [delete: Cascade]
+
+Ref: assignment_events.actor_mod_id > moderators.moderator_id
+
+Ref: assignment_events.assignment_id > staff_assignments.assignment_id [delete: Cascade]
+
+Ref: campuses.university_id > universities.university_id [delete: Cascade]
+
+Ref: contract_events.contract_id > contracts.id [delete: Cascade]
+
+Ref: contracts.rental_application_id - rental_applications.id
+
+Ref: extension_requests.contract_id > contracts.id [delete: Cascade]
+
+Ref: landlords.landlord_id - users.user_id [delete: Cascade]
+
+Ref: listings.apartment_id > apartments.id [delete: Cascade]
+
+Ref: listings.(apartment_id, room_number) > rooms.(apartment_id, room_number) [delete: Cascade]
+
+Ref: moderators.moderator_id - users.user_id [delete: Cascade]
+
+Ref: oauth_accounts.user_id > users.user_id [delete: Cascade]
+
+Ref: person_reviews.contract_id > contracts.id
+
+Ref: person_reviews.reviewed_user_id > users.user_id [delete: Cascade]
+
+Ref: profile_languages.user_id > profiles.user_id [delete: Cascade]
+
+Ref: profiles.user_id - users.user_id [delete: Cascade]
+
+Ref: property_reviews.contract_id - contracts.id
+
+Ref: rental_applications.assignment_id - staff_assignments.assignment_id
+
+Ref: rental_applications.listing_id > listings.id [delete: Cascade]
+
+Ref: rental_applications.user_id > users.user_id [delete: Cascade]
+
+Ref: rooms.apartment_id > apartments.id [delete: Cascade]
+
+Ref: staff.staff_id - users.user_id [delete: Cascade]
+
+Ref: staff_assignments.assigned_by_mod_id > moderators.moderator_id
+
+Ref: staff_assignments.staff_id > staff.staff_id
+
+Ref: user_credentials.user_id - users.user_id [delete: Cascade]
+
+Ref: user_sessions.user_id > users.user_id [delete: Cascade]
+
+Ref: verification_requests.apartment_id > apartments.id [delete: Cascade]
+
+Ref: verification_requests.assignment_id - staff_assignments.assignment_id
+
+Ref: verification_tokens.user_id > users.user_id [delete: Cascade]
+
+Ref: viewing_appointments.request_id - viewing_requests.id [delete: Cascade]
+
+Ref: viewing_requests.assignment_id - staff_assignments.assignment_id
+
+Ref: viewing_requests.rental_application_id - rental_applications.id [delete: Cascade]

@@ -4,6 +4,11 @@ generator client {
   previewFeatures = ["partialIndexes"]
 }
 
+generator dbml {
+  provider        = "prisma-dbml-generator"
+  previewFeatures = ["partialIndexes"]
+}
+
 datasource db {
   provider = "postgresql"
 }
