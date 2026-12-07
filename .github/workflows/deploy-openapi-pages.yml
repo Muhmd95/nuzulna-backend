@@ -29,7 +29,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 24.15.0
+          node-version: '24'
           cache: npm
 
       - name: Install dependencies
@@ -60,11 +60,17 @@ jobs:
             <body>
               <div id="swagger-ui"></div>
               <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+              <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-standalone-preset.js"></script>
               <script>
                 window.ui = SwaggerUIBundle({
                   url: './openapi.yml',
                   dom_id: '#swagger-ui',
                   deepLinking: true,
+                  presets: [
+                    SwaggerUIBundle.presets.apis,
+                    SwaggerUIStandalonePreset,
+                  ],
+                  layout: 'StandaloneLayout',
                 });
               </script>
             </body>
