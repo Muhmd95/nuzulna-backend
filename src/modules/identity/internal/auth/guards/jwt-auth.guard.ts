@@ -7,10 +7,10 @@ import {
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { z } from 'zod';
-import { DomainError } from '../../../../shared/errors/index.js';
-import { IS_PUBLIC_KEY } from '../../public/auth.decorators.js';
-import type { AuthenticatedRequest } from '../../public/auth.types.js';
-import { UserRoleType } from './domain/identity.enums.js';
+import { DomainError } from '../../../../../shared/errors/index.js';
+import { IS_PUBLIC_KEY } from '../../../public/auth.decorators.js';
+import type { AuthenticatedRequest } from '../../../public/auth.types.js';
+import { UserRoleType } from '../domain/identity.enums.js';
 
 const JwtAccessClaimsSchema = z
   .object({

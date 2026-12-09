@@ -6,8 +6,14 @@ import {
   extractCurrentUser,
   IS_PUBLIC_KEY,
   Public,
+  Roles,
+  ROLES_KEY,
 } from './auth.decorators.js';
-import type { AuthenticatedRequest, AuthenticatedUser } from './auth.types.js';
+import type {
+  AuthenticatedRequest,
+  AuthenticatedUser,
+  AuthUserRole,
+} from './auth.types.js';
 
 function createHttpContext(user?: AuthenticatedUser): ExecutionContext {
   const request = (user ? { user } : {}) as unknown as AuthenticatedRequest;
@@ -44,6 +50,33 @@ describe('Auth public decorators', () => {
         PublicController,
       ]),
     ).toBe(true);
+  });
+
+  it('attaches ROLES_KEY metadata on classes and methods via @Roles()', () => {
+    @Roles('admin')
+    class AdminOnlyController {
+      adminMethod(this: void): void {}
+
+      @Roles('admin', 'moderator')
+      sharedMethod(this: void): void {}
+    }
+
+    const reflector = new Reflector();
+    expect(
+      reflector.get<AuthUserRole[]>(ROLES_KEY, AdminOnlyController),
+    ).toEqual(['admin']);
+    expect(
+      reflector.getAllAndOverride<AuthUserRole[]>(ROLES_KEY, [
+        AdminOnlyController.prototype.adminMethod,
+        AdminOnlyController,
+      ]),
+    ).toEqual(['admin']);
+    expect(
+      reflector.getAllAndOverride<AuthUserRole[]>(ROLES_KEY, [
+        AdminOnlyController.prototype.sharedMethod,
+        AdminOnlyController,
+      ]),
+    ).toEqual(['admin', 'moderator']);
   });
 
   it('extracts AuthenticatedUser from request.user via extractCurrentUser', () => {
