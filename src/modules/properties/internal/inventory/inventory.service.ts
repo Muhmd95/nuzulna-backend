@@ -13,14 +13,17 @@ import {
   ApartmentResponseDto,
   CreateAmenityDto,
   CreateApartmentDto,
+  CreateRoomDto,
   ListAmenitiesQueryDto,
   ListAmenitiesResponseDto,
   ListApartmentsQueryDto,
   ListApartmentsResponseDto,
   ListMyApartmentsQueryDto,
+  ListRoomsResponseDto,
   RoomResponseDto,
   UpdateAmenityDto,
   UpdateApartmentDto,
+  UpdateRoomDto,
 } from './dto/inventory.dto.js';
 import { InventoryRepository } from './inventory.repository.js';
 import type {
@@ -285,6 +288,143 @@ export class InventoryService {
     this.logger.log(
       { actorId: actorId.toString(), apartmentId: apartmentIdRaw },
       'Apartment deleted',
+    );
+  }
+
+  // =========================================================
+  // Private Rooms
+  // =========================================================
+
+  async listRooms(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+  ): Promise<ListRoomsResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    await this.assertApartmentAccess(apartmentId, user, 'read');
+
+    const rooms = await this.repository.findRoomsByApartmentId(apartmentId);
+
+    return ListRoomsResponseDto.create({
+      items: rooms.map(toRoomDto),
+    } satisfies ListRoomsResponseDto);
+  }
+
+  async getRoomByNumber(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+    roomNumber: number,
+  ): Promise<RoomResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    await this.assertApartmentAccess(apartmentId, user, 'read');
+
+    const room = await this.repository.findRoomByKey({
+      apartmentId,
+      roomNumber,
+    });
+    if (!room) {
+      throw DomainError.notFound('ROOM_NOT_FOUND', 'Room not found.');
+    }
+
+    return toRoomDto(room);
+  }
+
+  async createRoom(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+    dto: CreateRoomDto,
+  ): Promise<RoomResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const actorId = await this.assertApartmentAccess(
+      apartmentId,
+      user,
+      'write',
+    );
+
+    const created = await this.repository.createRoom({
+      apartmentId,
+      roomNumber: dto.room_number,
+      areaM2: dto.area_m2,
+      hasPrivateBathroom: dto.has_private_bathroom,
+      furnished: dto.furnished,
+      description: dto.description,
+    });
+
+    this.logger.log(
+      {
+        actorId: actorId.toString(),
+        apartmentId: apartmentIdRaw,
+        roomNumber: dto.room_number,
+      },
+      'Private room created',
+    );
+    return toRoomDto(created);
+  }
+
+  async updateRoom(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+    roomNumber: number,
+    dto: UpdateRoomDto,
+  ): Promise<RoomResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const actorId = await this.assertApartmentAccess(
+      apartmentId,
+      user,
+      'write',
+    );
+
+    const updated = await this.repository.updateRoom({
+      apartmentId,
+      roomNumber,
+      areaM2: dto.area_m2,
+      hasPrivateBathroom: dto.has_private_bathroom,
+      furnished: dto.furnished,
+      description: dto.description,
+    });
+
+    this.logger.log(
+      {
+        actorId: actorId.toString(),
+        apartmentId: apartmentIdRaw,
+        roomNumber,
+      },
+      'Private room updated',
+    );
+    return toRoomDto(updated);
+  }
+
+  async deleteRoom(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+    roomNumber: number,
+  ): Promise<void> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const actorId = await this.assertApartmentAccess(
+      apartmentId,
+      user,
+      'write',
+    );
+
+    const hasActiveListing = await this.repository.hasActiveListingForRoom({
+      apartmentId,
+      roomNumber,
+    });
+    if (hasActiveListing) {
+      throw DomainError.unprocessable(
+        'ROOM_HAS_ACTIVE_LISTING',
+        'Cannot delete a room targeted by a published or paused listing.',
+      );
+    }
+
+    await this.repository.deleteRoom({ apartmentId, roomNumber });
+
+    this.logger.log(
+      {
+        actorId: actorId.toString(),
+        apartmentId: apartmentIdRaw,
+        roomNumber,
+      },
+      'Private room deleted',
     );
   }
 

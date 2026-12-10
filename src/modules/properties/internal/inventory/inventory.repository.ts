@@ -10,13 +10,17 @@ import type {
   ApartmentRecord,
   CreateAmenityInput,
   CreateApartmentInput,
+  CreateRoomInput,
   KeysetCursorInput,
   KeysetPageResult,
   ListAmenitiesInput,
   ListApartmentsInput,
   ListMyApartmentsInput,
+  RoomCompositeKeyInput,
+  RoomRecord,
   UpdateAmenityInput,
   UpdateApartmentInput,
+  UpdateRoomInput,
 } from './inventory.types.js';
 
 const AMENITY_SELECT = {
@@ -331,6 +335,109 @@ export class InventoryRepository {
     try {
       await this.prisma.apartments.delete({
         where: { id: apartmentId },
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  // =========================================================
+  // Private Rooms
+  // =========================================================
+
+  async findRoomsByApartmentId(
+    apartmentId: bigint,
+  ): Promise<readonly RoomRecord[]> {
+    return this.prisma.rooms.findMany({
+      where: { apartment_id: apartmentId },
+      orderBy: { room_number: 'asc' },
+      select: ROOM_SELECT,
+    });
+  }
+
+  async findRoomByKey(
+    input: RoomCompositeKeyInput,
+  ): Promise<RoomRecord | null> {
+    return this.prisma.rooms.findUnique({
+      where: {
+        apartment_id_room_number: {
+          apartment_id: input.apartmentId,
+          room_number: input.roomNumber,
+        },
+      },
+      select: ROOM_SELECT,
+    });
+  }
+
+  async createRoom(input: CreateRoomInput): Promise<RoomRecord> {
+    try {
+      return await this.prisma.rooms.create({
+        data: {
+          apartment_id: input.apartmentId,
+          room_number: input.roomNumber,
+          capacity: 1,
+          area_m2: input.areaM2 ?? null,
+          has_private_bathroom: input.hasPrivateBathroom,
+          furnished: input.furnished,
+          description: input.description ?? null,
+        },
+        select: ROOM_SELECT,
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  async updateRoom(input: UpdateRoomInput): Promise<RoomRecord> {
+    try {
+      return await this.prisma.rooms.update({
+        where: {
+          apartment_id_room_number: {
+            apartment_id: input.apartmentId,
+            room_number: input.roomNumber,
+          },
+        },
+        data: {
+          ...(input.areaM2 !== undefined ? { area_m2: input.areaM2 } : {}),
+          ...(input.hasPrivateBathroom !== undefined
+            ? { has_private_bathroom: input.hasPrivateBathroom }
+            : {}),
+          ...(input.furnished !== undefined
+            ? { furnished: input.furnished }
+            : {}),
+          ...(input.description !== undefined
+            ? { description: input.description }
+            : {}),
+        },
+        select: ROOM_SELECT,
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  async hasActiveListingForRoom(
+    input: RoomCompositeKeyInput,
+  ): Promise<boolean> {
+    const count = await this.prisma.listings.count({
+      where: {
+        apartment_id: input.apartmentId,
+        room_number: input.roomNumber,
+        listing_status: { in: ['published', 'paused'] },
+      },
+    });
+    return count > 0;
+  }
+
+  async deleteRoom(input: RoomCompositeKeyInput): Promise<void> {
+    try {
+      await this.prisma.rooms.delete({
+        where: {
+          apartment_id_room_number: {
+            apartment_id: input.apartmentId,
+            room_number: input.roomNumber,
+          },
+        },
       });
     } catch (error: unknown) {
       mapInventoryPersistenceError(error);

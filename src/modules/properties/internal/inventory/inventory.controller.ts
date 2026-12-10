@@ -21,6 +21,7 @@ import {
 import {
   CurrentUser,
   Public,
+  Roles,
 } from '../../../identity/public/auth.decorators.js';
 import type { AuthenticatedUser } from '../../../identity/public/auth.types.js';
 import {
@@ -31,13 +32,18 @@ import {
   ApartmentResponseDto,
   CreateAmenityDto,
   CreateApartmentDto,
+  CreateRoomDto,
   ListAmenitiesQueryDto,
   ListAmenitiesResponseDto,
   ListApartmentsQueryDto,
   ListApartmentsResponseDto,
   ListMyApartmentsQueryDto,
+  ListRoomsResponseDto,
+  RoomParamsDto,
+  RoomResponseDto,
   UpdateAmenityDto,
   UpdateApartmentDto,
+  UpdateRoomDto,
 } from './dto/inventory.dto.js';
 import { InventoryService } from './inventory.service.js';
 
@@ -87,7 +93,7 @@ export class InventoryController {
     return this.service.getAmenityById(param.amenityId);
   }
 
-  // TODO(authz): Verify account_status === 'active' and admins record via IdentityFacade once implemented.
+  @Roles('admin')
   @Post('admin/amenities')
   @HttpCode(HttpStatus.CREATED)
   @ApiBearerAuth('JWT-auth')
@@ -116,7 +122,7 @@ export class InventoryController {
     return this.service.createAmenity(user, dto);
   }
 
-  // TODO(authz): Verify account_status === 'active' and admins record via IdentityFacade once implemented.
+  @Roles('admin')
   @Patch('admin/amenities/:amenityId')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
@@ -151,7 +157,7 @@ export class InventoryController {
     return this.service.updateAmenity(user, params.amenityId, dto);
   }
 
-  // TODO(authz): Verify account_status === 'active' and admins record via IdentityFacade once implemented.
+  @Roles('admin')
   @Delete('admin/amenities/:amenityId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth('JWT-auth')
@@ -192,7 +198,7 @@ export class InventoryController {
   // Apartments
   // =========================================================
 
-  // TODO(authz): Verify account_status === 'active' and landlords record via IdentityFacade once implemented.
+  @Roles('landlord')
   @Post('apartments')
   @HttpCode(HttpStatus.CREATED)
   @ApiBearerAuth('JWT-auth')
@@ -223,7 +229,7 @@ export class InventoryController {
     return this.service.createApartment(user, dto);
   }
 
-  // TODO(authz): Verify account_status === 'active' and landlords record via IdentityFacade once implemented.
+  @Roles('landlord')
   @Get('me/apartments')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
@@ -250,7 +256,7 @@ export class InventoryController {
     return this.service.listMyApartments(user, query);
   }
 
-  // TODO(authz): Verify account_status === 'active' and staff/moderator/admin subtype via IdentityFacade once implemented.
+  @Roles('staff', 'moderator', 'admin')
   @Get('apartments')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
@@ -277,7 +283,7 @@ export class InventoryController {
     return this.service.listAllApartments(user, query);
   }
 
-  // TODO(authz): Verify account_status === 'active' via IdentityFacade once implemented.
+  @Roles('landlord', 'staff', 'moderator', 'admin')
   @Get('apartments/:apartmentId')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
@@ -309,7 +315,7 @@ export class InventoryController {
     return this.service.getApartmentById(user, params.apartmentId);
   }
 
-  // TODO(authz): Verify account_status === 'active' via IdentityFacade once implemented.
+  @Roles('landlord', 'admin')
   @Patch('apartments/:apartmentId')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
@@ -344,7 +350,7 @@ export class InventoryController {
     return this.service.updateApartment(user, params.apartmentId, dto);
   }
 
-  // TODO(authz): Verify account_status === 'active' via IdentityFacade once implemented.
+  @Roles('landlord', 'admin')
   @Delete('apartments/:apartmentId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth('JWT-auth')
@@ -380,5 +386,188 @@ export class InventoryController {
     @Param() params: ApartmentIdParamDto,
   ): Promise<void> {
     await this.service.deleteApartment(user, params.apartmentId);
+  }
+
+  // =========================================================
+  // Private Rooms
+  // =========================================================
+
+  @Roles('landlord', 'staff', 'moderator', 'admin')
+  @Get('apartments/:apartmentId/rooms')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'List private rooms of an apartment' })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiResponse({ status: HttpStatus.OK, type: ListRoomsResponseDto })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid apartmentId format',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner, staff, moderator, or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment not found',
+  })
+  async listRooms(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: ApartmentIdParamDto,
+  ): Promise<ListRoomsResponseDto> {
+    return this.service.listRooms(user, params.apartmentId);
+  }
+
+  @Roles('landlord', 'staff', 'moderator', 'admin')
+  @Get('apartments/:apartmentId/rooms/:roomNumber')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Get a single private room by room number' })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiParam({ name: 'roomNumber', description: 'Room number within apartment' })
+  @ApiResponse({ status: HttpStatus.OK, type: RoomResponseDto })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid apartmentId or roomNumber format',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner, staff, moderator, or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment or room not found',
+  })
+  async getRoomByNumber(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: RoomParamsDto,
+  ): Promise<RoomResponseDto> {
+    return this.service.getRoomByNumber(
+      user,
+      params.apartmentId,
+      params.roomNumber,
+    );
+  }
+
+  @Roles('landlord')
+  @Post('apartments/:apartmentId/rooms')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Add a private room to an owned apartment' })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiResponse({ status: HttpStatus.CREATED, type: RoomResponseDto })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Apartment owner access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment not found',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Room number already exists in this apartment',
+  })
+  async createRoom(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: ApartmentIdParamDto,
+    @Body() dto: CreateRoomDto,
+  ): Promise<RoomResponseDto> {
+    return this.service.createRoom(user, params.apartmentId, dto);
+  }
+
+  @Roles('landlord', 'admin')
+  @Patch('apartments/:apartmentId/rooms/:roomNumber')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Partially update a private room (owner or admin)' })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiParam({ name: 'roomNumber', description: 'Room number within apartment' })
+  @ApiResponse({ status: HttpStatus.OK, type: RoomResponseDto })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment or room not found',
+  })
+  async updateRoom(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: RoomParamsDto,
+    @Body() dto: UpdateRoomDto,
+  ): Promise<RoomResponseDto> {
+    return this.service.updateRoom(
+      user,
+      params.apartmentId,
+      params.roomNumber,
+      dto,
+    );
+  }
+
+  @Roles('landlord', 'admin')
+  @Delete('apartments/:apartmentId/rooms/:roomNumber')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Delete a private room (owner or admin)' })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiParam({ name: 'roomNumber', description: 'Room number within apartment' })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Room deleted',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid apartmentId or roomNumber format',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment or room not found',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Room has historical contracts blocking deletion',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    description: 'Room is targeted by an active published or paused listing',
+  })
+  async deleteRoom(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: RoomParamsDto,
+  ): Promise<void> {
+    await this.service.deleteRoom(user, params.apartmentId, params.roomNumber);
   }
 }
