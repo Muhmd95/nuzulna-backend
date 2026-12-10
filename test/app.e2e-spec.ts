@@ -5,6 +5,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { vi } from 'vitest';
 import { AppModule } from './../src/app.module.js';
+import { ManagementRepository } from '../src/modules/admin/internal/management/management.repository.js';
 import { AuthenticationRepository } from '../src/modules/identity/internal/auth/auth.repository.js';
 import { UsersRepository } from '../src/modules/identity/internal/users/users.repository.js';
 import {
@@ -13,6 +14,7 @@ import {
 } from '../src/modules/identity/public/auth.decorators.js';
 import type { AuthenticatedUser } from '../src/modules/identity/public/auth.types.js';
 import { configureHttp } from '../src/platform/http/configure-http.js';
+import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { DomainError } from '../src/shared/errors/index.js';
 
 @Controller('test-auth-guard')
@@ -492,7 +494,9 @@ describe('Me Profile (e2e)', () => {
       .patch('/api/v1/me/profile/housemate')
       .send({ open_to_housemates: true })
       .expect(401);
-    await request(app.getHttpServer()).get('/api/v1/users/housemates').expect(401);
+    await request(app.getHttpServer())
+      .get('/api/v1/users/housemates')
+      .expect(401);
     await request(app.getHttpServer()).get('/api/v1/me/landlord').expect(401);
   });
 
@@ -604,6 +608,279 @@ describe('Me Profile (e2e)', () => {
       landlord_id: '42',
       owner_type: 'individual',
       business_phone: '01000000000',
+    });
+  });
+});
+
+describe('Admin API & RolesGuard (e2e)', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+  const createStaffMock = vi.fn();
+  const findStaffMock = vi.fn();
+  const createModeratorMock = vi.fn();
+  const createAdminMock = vi.fn();
+  const updateUserStatusMock = vi.fn();
+  const prismaFindUserMock = vi.fn();
+
+  beforeEach(async () => {
+    createStaffMock.mockReset();
+    findStaffMock.mockReset();
+    createModeratorMock.mockReset();
+    createAdminMock.mockReset();
+    updateUserStatusMock.mockReset();
+    prismaFindUserMock.mockReset();
+    prismaFindUserMock.mockImplementation(
+      ({ where }: { where: { user_id: bigint } }) => {
+        if (where.user_id === 20n) {
+          return Promise.resolve({
+            role_type: 'moderator',
+            account_status: 'active',
+            admins: null,
+            moderators: { moderator_id: 20n },
+            staff: null,
+          });
+        }
+        return Promise.resolve({
+          role_type: 'admin',
+          account_status: 'active',
+          admins: { admin_id: where.user_id },
+          moderators: null,
+          staff: null,
+        });
+      },
+    );
+
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(PrismaService)
+      .useValue({
+        users: { findUnique: prismaFindUserMock },
+      })
+      .overrideProvider(ManagementRepository)
+      .useValue({
+        createStaff: createStaffMock,
+        findStaff: findStaffMock,
+        createModerator: createModeratorMock,
+        createAdmin: createAdminMock,
+        updateUserStatus: updateUserStatusMock,
+      })
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    configureHttp(app);
+    await app.init();
+    jwtService = app.get(JwtService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  async function tokenFor(
+    role: 'standard' | 'moderator' | 'admin',
+    userId = '1',
+  ): Promise<string> {
+    return jwtService.signAsync({
+      sub: userId,
+      user_id: userId,
+      session_id: '11111111-1111-4111-8111-111111111111',
+      roles: [role],
+    });
+  }
+
+  it('rejects unauthenticated and non-admin callers on /api/v1/admin/* with 401/403', async () => {
+    await request(app.getHttpServer()).get('/api/v1/admin/users').expect(401);
+
+    const standardRes = await request(app.getHttpServer())
+      .get('/api/v1/admin/users')
+      .set('Authorization', `Bearer ${await tokenFor('standard', '42')}`)
+      .expect(403);
+    expect(standardRes.body).toMatchObject({
+      statusCode: 403,
+      errorCode: 'INSUFFICIENT_ROLE',
+    });
+
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/staff')
+      .set('Authorization', `Bearer ${await tokenFor('moderator', '20')}`)
+      .send({})
+      .expect(403);
+  });
+
+  it('allows moderators on GET /api/v1/admin/staff while keeping POST /api/v1/admin/staff admin-only', async () => {
+    findStaffMock.mockResolvedValue({ items: [], hasMore: false });
+
+    const listRes = await request(app.getHttpServer())
+      .get('/api/v1/admin/staff')
+      .set('Authorization', `Bearer ${await tokenFor('moderator', '20')}`)
+      .expect(200);
+
+    expect(listRes.body).toEqual({
+      items: [],
+      next_cursor: null,
+      has_more: false,
+    });
+  });
+
+  it('creates staff, moderator, and admin accounts under /api/v1/admin/*', async () => {
+    const adminToken = await tokenFor('admin', '1');
+
+    createStaffMock.mockResolvedValue({
+      staff_id: 10n,
+      job_title: 'Inspector',
+      salary: 8000,
+      hire_date: new Date('2026-12-01T00:00:00.000Z'),
+      working_hours: 40,
+      status: 'active',
+      updated_at: new Date('2026-12-01T10:00:00.000Z'),
+      users: {
+        user_name: 'staff_1',
+        email: 'staff1@nuzulna.test',
+        phone_number: null,
+        account_status: 'active',
+        created_at: new Date('2026-12-01T10:00:00.000Z'),
+      },
+    });
+
+    const staffRes = await request(app.getHttpServer())
+      .post('/api/v1/admin/staff')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        user_name: 'staff_1',
+        email: 'staff1@nuzulna.test',
+        password: 'StrongPassword123!',
+        national_id: '30101010101234',
+        job_title: 'Inspector',
+        salary: 8000,
+        hire_date: '2026-12-01',
+        working_hours: 40,
+      })
+      .expect(201);
+
+    expect(staffRes.body).toMatchObject({
+      staff_id: '10',
+      user_name: 'staff_1',
+      account_status: 'active',
+      hire_date: '2026-12-01',
+    });
+
+    createModeratorMock.mockResolvedValue({
+      moderator_id: 11n,
+      scope: 'all',
+      can_assign_staff: true,
+      can_verify_students: true,
+      can_verify_apartments: true,
+      can_moderate_reviews: true,
+      can_moderate_listings: true,
+      can_manage_users: true,
+      updated_at: new Date('2026-12-01T10:00:00.000Z'),
+      users: {
+        user_name: 'mod_1',
+        email: 'mod1@nuzulna.test',
+        phone_number: null,
+        account_status: 'active',
+        created_at: new Date('2026-12-01T10:00:00.000Z'),
+      },
+    });
+
+    const modRes = await request(app.getHttpServer())
+      .post('/api/v1/admin/moderators')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        user_name: 'mod_1',
+        email: 'mod1@nuzulna.test',
+        password: 'StrongPassword123!',
+        national_id: '30101010101224',
+      })
+      .expect(201);
+
+    expect(modRes.body).toMatchObject({
+      moderator_id: '11',
+      user_name: 'mod_1',
+      scope: 'all',
+    });
+
+    createAdminMock.mockResolvedValue({
+      admin_id: 12n,
+      updated_at: new Date('2026-12-01T10:00:00.000Z'),
+      users: {
+        user_name: 'admin_2',
+        email: 'admin2@nuzulna.test',
+        phone_number: null,
+        account_status: 'active',
+        created_at: new Date('2026-12-01T10:00:00.000Z'),
+      },
+    });
+
+    const adminRes = await request(app.getHttpServer())
+      .post('/api/v1/admin/admins')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        user_name: 'admin_2',
+        email: 'admin2@nuzulna.test',
+        password: 'StrongPassword123!',
+        national_id: '29505050101234',
+      })
+      .expect(201);
+
+    expect(adminRes.body).toMatchObject({
+      admin_id: '12',
+      user_name: 'admin_2',
+      account_status: 'active',
+    });
+  });
+
+  it('prevents an admin from suspending themselves with 409 CONFLICT', async () => {
+    const adminToken = await tokenFor('admin', '1');
+
+    const res = await request(app.getHttpServer())
+      .patch('/api/v1/admin/users/1/status')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ account_status: 'suspended' })
+      .expect(409);
+
+    expect(res.body).toMatchObject({
+      statusCode: 409,
+      errorCode: 'CANNOT_RESTRICT_OWN_ADMIN_ACCOUNT',
+    });
+    expect(updateUserStatusMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects a demoted or suspended admin in DB even when JWT still claims admin', async () => {
+    const adminToken = await tokenFor('admin', '1');
+    prismaFindUserMock.mockResolvedValueOnce({
+      role_type: 'standard',
+      account_status: 'active',
+      admins: null,
+      moderators: null,
+      staff: null,
+    });
+
+    const demotedRes = await request(app.getHttpServer())
+      .get('/api/v1/admin/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(403);
+    expect(demotedRes.body).toMatchObject({
+      statusCode: 403,
+      errorCode: 'INSUFFICIENT_ROLE',
+    });
+
+    prismaFindUserMock.mockResolvedValueOnce({
+      role_type: 'admin',
+      account_status: 'suspended',
+      admins: { admin_id: 1n },
+      moderators: null,
+      staff: null,
+    });
+
+    const suspendedRes = await request(app.getHttpServer())
+      .get('/api/v1/admin/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(403);
+    expect(suspendedRes.body).toMatchObject({
+      statusCode: 403,
+      errorCode: 'ACCOUNT_UNAVAILABLE',
     });
   });
 });
