@@ -594,6 +594,1051 @@ paths:
       summary: Get the authenticated landlord profile verified against database
       tags:
         - Identity - Profiles
+  /api/v1/amenities:
+    get:
+      operationId: InventoryController_listAmenities
+      parameters:
+        - name: name
+          required: false
+          in: query
+          description: Optional case-insensitive partial match on amenity name
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: category
+          required: false
+          in: query
+          description: Optional case-insensitive match on amenity category
+          schema:
+            minLength: 1
+            maxLength: 50
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListAmenitiesResponseDto"
+        "400":
+          description: Invalid query parameters
+      summary: List or search catalog amenities
+      tags:
+        - Properties - Inventory
+  /api/v1/amenities/{amenityId}:
+    get:
+      operationId: InventoryController_getAmenityById
+      parameters:
+        - name: amenityId
+          required: true
+          in: path
+          description: Catalog amenity ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AmenityResponseDto"
+        "400":
+          description: Invalid amenityId format
+        "404":
+          description: Amenity not found
+      summary: Get a single catalog amenity by ID
+      tags:
+        - Properties - Inventory
+  /api/v1/admin/amenities:
+    post:
+      operationId: InventoryController_createAmenity
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAmenityDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AmenityResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Admin role required
+        "409":
+          description: Amenity name already exists
+      security:
+        - JWT-auth: []
+      summary: Create a new catalog amenity (admin only)
+      tags:
+        - Properties - Inventory
+  /api/v1/admin/amenities/{amenityId}:
+    patch:
+      operationId: InventoryController_updateAmenity
+      parameters:
+        - name: amenityId
+          required: true
+          in: path
+          description: Catalog amenity ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAmenityDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AmenityResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Admin role required
+        "404":
+          description: Amenity not found
+        "409":
+          description: Amenity name already exists
+      security:
+        - JWT-auth: []
+      summary: Update a catalog amenity (admin only)
+      tags:
+        - Properties - Inventory
+    delete:
+      operationId: InventoryController_deleteAmenity
+      parameters:
+        - name: amenityId
+          required: true
+          in: path
+          description: Catalog amenity ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Amenity deleted
+        "400":
+          description: Invalid amenityId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Admin role required
+        "404":
+          description: Amenity not found
+        "409":
+          description: Amenity is still referenced by apartments
+      security:
+        - JWT-auth: []
+      summary: Delete a catalog amenity (admin only)
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments:
+    post:
+      operationId: InventoryController_createApartment
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateApartmentDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApartmentResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Landlord role required
+        "404":
+          description: Landlord profile not found
+      security:
+        - JWT-auth: []
+      summary: Create an apartment for the authenticated landlord
+      tags:
+        - Properties - Inventory
+    get:
+      operationId: InventoryController_listAllApartments
+      parameters:
+        - name: landlord_id
+          required: false
+          in: query
+          description: Optional owning landlord ID filter
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: city
+          required: false
+          in: query
+          description: Optional case-insensitive city filter
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: neighborhood
+          required: false
+          in: query
+          description: Optional case-insensitive neighborhood filter
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: furnished
+          required: false
+          in: query
+          description: Optional furnished filter (true or false)
+          schema:
+            type: string
+        - name: created_from
+          required: false
+          in: query
+          description: Optional lower bound (inclusive) on created_at
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: created_to
+          required: false
+          in: query
+          description: Optional upper bound (inclusive) on created_at
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApartmentsResponseDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Staff, moderator, or admin role required
+      security:
+        - JWT-auth: []
+      summary: List platform-wide apartments directory (staff/moderator/admin)
+      tags:
+        - Properties - Inventory
+  /api/v1/me/apartments:
+    get:
+      operationId: InventoryController_listMyApartments
+      parameters:
+        - name: city
+          required: false
+          in: query
+          description: Optional case-insensitive city filter
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: neighborhood
+          required: false
+          in: query
+          description: Optional case-insensitive neighborhood filter
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: furnished
+          required: false
+          in: query
+          description: Optional furnished filter (true or false)
+          schema:
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApartmentsResponseDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Landlord role required
+      security:
+        - JWT-auth: []
+      summary: List the authenticated landlord's own apartments
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments/{apartmentId}:
+    get:
+      operationId: InventoryController_getApartmentById
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApartmentDetailResponseDto"
+        "400":
+          description: Invalid apartmentId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner, staff, moderator, or admin access required
+        "404":
+          description: Apartment not found
+      security:
+        - JWT-auth: []
+      summary: Get full apartment details with photos, rooms, and amenities
+      tags:
+        - Properties - Inventory
+    patch:
+      operationId: InventoryController_updateApartment
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateApartmentDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApartmentResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment not found
+        "422":
+          description: bedroom_count cannot be lowered below existing rooms count
+      security:
+        - JWT-auth: []
+      summary: Partially update an apartment (owner or admin)
+      tags:
+        - Properties - Inventory
+    delete:
+      operationId: InventoryController_deleteApartment
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Apartment deleted
+        "400":
+          description: Invalid apartmentId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment not found
+        "409":
+          description: Apartment has historical contracts blocking deletion; archive
+            listings instead
+      security:
+        - JWT-auth: []
+      summary: Delete an apartment (owner or admin)
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments/{apartmentId}/rooms:
+    get:
+      operationId: InventoryController_listRooms
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListRoomsResponseDto"
+        "400":
+          description: Invalid apartmentId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner, staff, moderator, or admin access required
+        "404":
+          description: Apartment not found
+      security:
+        - JWT-auth: []
+      summary: List private rooms of an apartment
+      tags:
+        - Properties - Inventory
+    post:
+      operationId: InventoryController_createRoom
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoomDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Apartment owner access required
+        "404":
+          description: Apartment not found
+        "409":
+          description: Room number already exists in this apartment
+      security:
+        - JWT-auth: []
+      summary: Add a private room to an owned apartment
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments/{apartmentId}/rooms/{roomNumber}:
+    get:
+      operationId: InventoryController_getRoomByNumber
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: roomNumber
+          required: true
+          in: path
+          description: Room number within apartment
+          schema:
+            maximum: 9007199254740991
+            exclusiveMinimum: true
+            type: integer
+            minimum: 0
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomResponseDto"
+        "400":
+          description: Invalid apartmentId or roomNumber format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner, staff, moderator, or admin access required
+        "404":
+          description: Apartment or room not found
+      security:
+        - JWT-auth: []
+      summary: Get a single private room by room number
+      tags:
+        - Properties - Inventory
+    patch:
+      operationId: InventoryController_updateRoom
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: roomNumber
+          required: true
+          in: path
+          description: Room number within apartment
+          schema:
+            maximum: 9007199254740991
+            exclusiveMinimum: true
+            type: integer
+            minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRoomDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment or room not found
+      security:
+        - JWT-auth: []
+      summary: Partially update a private room (owner or admin)
+      tags:
+        - Properties - Inventory
+    delete:
+      operationId: InventoryController_deleteRoom
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: roomNumber
+          required: true
+          in: path
+          description: Room number within apartment
+          schema:
+            maximum: 9007199254740991
+            exclusiveMinimum: true
+            type: integer
+            minimum: 0
+      responses:
+        "204":
+          description: Room deleted
+        "400":
+          description: Invalid apartmentId or roomNumber format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment or room not found
+        "409":
+          description: Room has historical contracts blocking deletion
+        "422":
+          description: Room is targeted by an active published or paused listing
+      security:
+        - JWT-auth: []
+      summary: Delete a private room (owner or admin)
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments/{apartmentId}/amenities:
+    get:
+      operationId: InventoryController_listApartmentAmenities
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApartmentAmenitiesResponseDto"
+        "400":
+          description: Invalid apartmentId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner, staff, moderator, or admin access required
+        "404":
+          description: Apartment not found
+      security:
+        - JWT-auth: []
+      summary: List amenities linked to an apartment
+      tags:
+        - Properties - Inventory
+    put:
+      operationId: InventoryController_replaceApartmentAmenities
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceApartmentAmenitiesDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApartmentAmenitiesResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment or catalog amenity not found
+      security:
+        - JWT-auth: []
+      summary: Replace the full amenity set of an apartment (owner or admin)
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments/{apartmentId}/amenities/{amenityId}:
+    put:
+      operationId: InventoryController_upsertApartmentAmenity
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: amenityId
+          required: true
+          in: path
+          description: Catalog amenity ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertApartmentAmenityDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApartmentAmenityResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment or catalog amenity not found
+      security:
+        - JWT-auth: []
+      summary: Attach or update a single apartment amenity (owner or admin)
+      tags:
+        - Properties - Inventory
+    patch:
+      operationId: InventoryController_updateApartmentAmenity
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: amenityId
+          required: true
+          in: path
+          description: Catalog amenity ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateApartmentAmenityDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApartmentAmenityResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment or apartment amenity link not found
+      security:
+        - JWT-auth: []
+      summary: Update the quantity of an existing apartment amenity (owner or admin)
+      tags:
+        - Properties - Inventory
+    delete:
+      operationId: InventoryController_deleteApartmentAmenity
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: amenityId
+          required: true
+          in: path
+          description: Catalog amenity ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Apartment amenity removed
+        "400":
+          description: Invalid apartmentId or amenityId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment or apartment amenity link not found
+      security:
+        - JWT-auth: []
+      summary: Remove an amenity link from an apartment (owner or admin)
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments/{apartmentId}/photos:
+    get:
+      operationId: InventoryController_listApartmentPhotos
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApartmentPhotosResponseDto"
+        "400":
+          description: Invalid apartmentId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner, staff, moderator, or admin access required
+        "404":
+          description: Apartment not found
+      security:
+        - JWT-auth: []
+      summary: List photos for an apartment
+      tags:
+        - Properties - Inventory
+    post:
+      description: Accepts 1-10 multipart images under the `files` field, converts and
+        stores them in Cloudinary, and persists photo metadata.
+      operationId: InventoryController_uploadApartmentPhotos
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - files
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                  description: Up to 10 apartment image files (jpeg, png, webp, avif)
+                caption:
+                  type: string
+                  description: Optional photo caption
+                display_order:
+                  type: integer
+                  minimum: 0
+                  description: Optional starting zero-based display order
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApartmentPhotosResponseDto"
+        "400":
+          description: Missing files, invalid metadata, or unsupported image type
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Apartment owner access required
+        "404":
+          description: Apartment not found
+        "413":
+          description: Image exceeds the configured upload size limit
+      security:
+        - JWT-auth: []
+      summary: Upload one or more photos for an owned apartment
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments/{apartmentId}/photos/reorder:
+    patch:
+      operationId: InventoryController_reorderApartmentPhotos
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderApartmentPhotosDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApartmentPhotosResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment or one or more photos not found
+      security:
+        - JWT-auth: []
+      summary: Bulk-reorder photos of an apartment (owner or admin)
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments/{apartmentId}/photos/{photoId}:
+    patch:
+      operationId: InventoryController_updateApartmentPhoto
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: photoId
+          required: true
+          in: path
+          description: Apartment photo ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateApartmentPhotoDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApartmentPhotoResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment or photo not found
+      security:
+        - JWT-auth: []
+      summary: Update caption or display_order of an apartment photo
+      tags:
+        - Properties - Inventory
+    delete:
+      operationId: InventoryController_deleteApartmentPhoto
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: photoId
+          required: true
+          in: path
+          description: Apartment photo ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Apartment photo deleted
+        "400":
+          description: Invalid apartmentId or photoId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment or photo not found
+      security:
+        - JWT-auth: []
+      summary: Delete an apartment photo (owner or admin)
+      tags:
+        - Properties - Inventory
   /api/v1/admin/users:
     get:
       operationId: ManagementController_listUsers
@@ -2139,6 +3184,996 @@ components:
         - business_phone
         - registration_no
         - about
+        - created_at
+        - updated_at
+    ListAmenitiesResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              amenity_id:
+                type: string
+                description: Catalog amenity ID
+              name:
+                type: string
+                description: Amenity name
+              category:
+                description: Amenity category
+                type: string
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+            required:
+              - amenity_id
+              - name
+              - category
+              - created_at
+              - updated_at
+          description: Catalog amenities page
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor timestamp for fetching the next page
+            after_id:
+              type: string
+              description: Cursor ID tie-breaker for the next page
+          required:
+            - after_created_at
+            - after_id
+          description: Cursor for the next page, or null when no more items exist
+          nullable: true
+      required:
+        - items
+        - next_cursor
+    AmenityResponseDto:
+      type: object
+      properties:
+        amenity_id:
+          type: string
+          description: Catalog amenity ID
+        name:
+          type: string
+          description: Amenity name
+        category:
+          description: Amenity category
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+      required:
+        - amenity_id
+        - name
+        - category
+        - created_at
+        - updated_at
+    CreateAmenityDto:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Unique catalog amenity name
+        category:
+          description: Optional amenity category (e.g., appliances, safety, comfort)
+          type: string
+          minLength: 1
+          maxLength: 50
+      required:
+        - name
+    UpdateAmenityDto:
+      type: object
+      properties:
+        name:
+          description: Updated unique catalog amenity name
+          type: string
+          minLength: 1
+          maxLength: 100
+        category:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Updated amenity category or null to clear
+          nullable: true
+    CreateApartmentDto:
+      type: object
+      properties:
+        neighborhood:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Neighborhood name
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: City name
+        street_address:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Street address
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+          description: Geographic latitude in decimal degrees [-90, 90]
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+          description: Geographic longitude in decimal degrees [-180, 180]
+        floor_number:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Floor number
+        total_area_m2:
+          type: number
+          exclusiveMinimum: true
+          maximum: 999999.99
+          description: Total apartment area in square meters
+          minimum: 0
+        bedroom_count:
+          default: 0
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Number of bedrooms (>= 0)
+        bathroom_count:
+          default: 1
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Number of bathrooms (>= 0)
+        furnished:
+          default: true
+          type: boolean
+          description: Whether the apartment is furnished
+      required:
+        - neighborhood
+        - city
+        - street_address
+        - latitude
+        - longitude
+        - floor_number
+        - total_area_m2
+    ApartmentResponseDto:
+      type: object
+      properties:
+        apartment_id:
+          type: string
+          description: Apartment ID
+        landlord_id:
+          type: string
+          description: Owning landlord user ID
+        neighborhood:
+          type: string
+          description: Neighborhood
+        city:
+          type: string
+          description: City
+        street_address:
+          type: string
+          description: Street address
+        latitude:
+          type: number
+          description: Geographic latitude
+        longitude:
+          type: number
+          description: Geographic longitude
+        floor_number:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Floor number
+        total_area_m2:
+          type: number
+          description: Total area in square meters
+        bedroom_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Bedroom count
+        bathroom_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Bathroom count
+        furnished:
+          type: boolean
+          description: Furnished flag
+        rating:
+          description: Cached aggregate rating (0.00-5.00 or null)
+          type: number
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+      required:
+        - apartment_id
+        - landlord_id
+        - neighborhood
+        - city
+        - street_address
+        - latitude
+        - longitude
+        - floor_number
+        - total_area_m2
+        - bedroom_count
+        - bathroom_count
+        - furnished
+        - rating
+        - created_at
+        - updated_at
+    ListApartmentsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              apartment_id:
+                type: string
+                description: Apartment ID
+              landlord_id:
+                type: string
+                description: Owning landlord user ID
+              neighborhood:
+                type: string
+                description: Neighborhood
+              city:
+                type: string
+                description: City
+              street_address:
+                type: string
+                description: Street address
+              latitude:
+                type: number
+                description: Geographic latitude
+              longitude:
+                type: number
+                description: Geographic longitude
+              floor_number:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+                description: Floor number
+              total_area_m2:
+                type: number
+                description: Total area in square meters
+              bedroom_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+                description: Bedroom count
+              bathroom_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+                description: Bathroom count
+              furnished:
+                type: boolean
+                description: Furnished flag
+              rating:
+                description: Cached aggregate rating (0.00-5.00 or null)
+                type: number
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+            required:
+              - apartment_id
+              - landlord_id
+              - neighborhood
+              - city
+              - street_address
+              - latitude
+              - longitude
+              - floor_number
+              - total_area_m2
+              - bedroom_count
+              - bathroom_count
+              - furnished
+              - rating
+              - created_at
+              - updated_at
+          description: Apartments page
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor timestamp for fetching the next page
+            after_id:
+              type: string
+              description: Cursor ID tie-breaker for the next page
+          required:
+            - after_created_at
+            - after_id
+          description: Cursor for the next page, or null when no more items exist
+          nullable: true
+      required:
+        - items
+        - next_cursor
+    ApartmentDetailResponseDto:
+      type: object
+      properties:
+        apartment_id:
+          type: string
+          description: Apartment ID
+        landlord_id:
+          type: string
+          description: Owning landlord user ID
+        neighborhood:
+          type: string
+          description: Neighborhood
+        city:
+          type: string
+          description: City
+        street_address:
+          type: string
+          description: Street address
+        latitude:
+          type: number
+          description: Geographic latitude
+        longitude:
+          type: number
+          description: Geographic longitude
+        floor_number:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Floor number
+        total_area_m2:
+          type: number
+          description: Total area in square meters
+        bedroom_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Bedroom count
+        bathroom_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Bathroom count
+        furnished:
+          type: boolean
+          description: Furnished flag
+        rating:
+          description: Cached aggregate rating (0.00-5.00 or null)
+          type: number
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+        photos:
+          type: array
+          items:
+            type: object
+            properties:
+              photo_id:
+                type: string
+                description: Apartment photo ID
+              apartment_id:
+                type: string
+                description: Owning apartment ID
+              photo_url:
+                type: string
+                description: Stored object-storage key or URL
+              caption:
+                description: Optional photo caption
+                type: string
+                nullable: true
+              display_order:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+                description: Display sort order
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+            required:
+              - photo_id
+              - apartment_id
+              - photo_url
+              - caption
+              - display_order
+              - created_at
+              - updated_at
+          description: Ordered apartment photos
+        rooms:
+          type: array
+          items:
+            type: object
+            properties:
+              apartment_id:
+                type: string
+                description: Parent apartment ID
+              room_number:
+                type: integer
+                exclusiveMinimum: true
+                maximum: 9007199254740991
+                description: Room number
+                minimum: 0
+              capacity:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+                description: Room occupancy capacity (fixed at 1 for private bedrooms)
+              area_m2:
+                description: Room area in square meters, or null if unspecified
+                type: number
+                nullable: true
+              has_private_bathroom:
+                type: boolean
+                description: Whether the room has an attached private bathroom
+              furnished:
+                type: boolean
+                description: Whether the room is furnished
+              description:
+                description: Optional room description
+                type: string
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+            required:
+              - apartment_id
+              - room_number
+              - capacity
+              - area_m2
+              - has_private_bathroom
+              - furnished
+              - description
+              - created_at
+              - updated_at
+          description: Private rooms ordered by room_number ASC
+        amenities:
+          type: array
+          items:
+            type: object
+            properties:
+              amenity_id:
+                type: string
+                description: Catalog amenity ID
+              name:
+                type: string
+                description: Amenity name
+              category:
+                description: Amenity category
+                type: string
+                nullable: true
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 9007199254740991
+                description: Amenity quantity (>= 1)
+            required:
+              - amenity_id
+              - name
+              - category
+              - quantity
+          description: Linked amenities with quantities
+      required:
+        - apartment_id
+        - landlord_id
+        - neighborhood
+        - city
+        - street_address
+        - latitude
+        - longitude
+        - floor_number
+        - total_area_m2
+        - bedroom_count
+        - bathroom_count
+        - furnished
+        - rating
+        - created_at
+        - updated_at
+        - photos
+        - rooms
+        - amenities
+    UpdateApartmentDto:
+      type: object
+      properties:
+        neighborhood:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Neighborhood name
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: City name
+        street_address:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Street address
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+          description: Geographic latitude in decimal degrees [-90, 90]
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+          description: Geographic longitude in decimal degrees [-180, 180]
+        floor_number:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Floor number
+        total_area_m2:
+          type: number
+          exclusiveMinimum: true
+          maximum: 999999.99
+          description: Total apartment area in square meters
+          minimum: 0
+        bedroom_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Number of bedrooms (>= 0)
+        bathroom_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Number of bathrooms (>= 0)
+        furnished:
+          type: boolean
+          description: Whether the apartment is furnished
+    ListRoomsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              apartment_id:
+                type: string
+                description: Parent apartment ID
+              room_number:
+                type: integer
+                exclusiveMinimum: true
+                maximum: 9007199254740991
+                description: Room number
+                minimum: 0
+              capacity:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+                description: Room occupancy capacity (fixed at 1 for private bedrooms)
+              area_m2:
+                description: Room area in square meters, or null if unspecified
+                type: number
+                nullable: true
+              has_private_bathroom:
+                type: boolean
+                description: Whether the room has an attached private bathroom
+              furnished:
+                type: boolean
+                description: Whether the room is furnished
+              description:
+                description: Optional room description
+                type: string
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+            required:
+              - apartment_id
+              - room_number
+              - capacity
+              - area_m2
+              - has_private_bathroom
+              - furnished
+              - description
+              - created_at
+              - updated_at
+          description: Private rooms ordered by room_number ASC
+      required:
+        - items
+    RoomResponseDto:
+      type: object
+      properties:
+        apartment_id:
+          type: string
+          description: Parent apartment ID
+        room_number:
+          type: integer
+          exclusiveMinimum: true
+          maximum: 9007199254740991
+          description: Room number
+          minimum: 0
+        capacity:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Room occupancy capacity (fixed at 1 for private bedrooms)
+        area_m2:
+          description: Room area in square meters, or null if unspecified
+          type: number
+          nullable: true
+        has_private_bathroom:
+          type: boolean
+          description: Whether the room has an attached private bathroom
+        furnished:
+          type: boolean
+          description: Whether the room is furnished
+        description:
+          description: Optional room description
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+      required:
+        - apartment_id
+        - room_number
+        - capacity
+        - area_m2
+        - has_private_bathroom
+        - furnished
+        - description
+        - created_at
+        - updated_at
+    CreateRoomDto:
+      type: object
+      properties:
+        room_number:
+          type: integer
+          exclusiveMinimum: true
+          maximum: 9007199254740991
+          description: Positive room number unique within the apartment
+          minimum: 0
+        area_m2:
+          type: number
+          exclusiveMinimum: true
+          maximum: 999999.99
+          description: Private room area in square meters
+          minimum: 0
+        has_private_bathroom:
+          default: false
+          type: boolean
+          description: Whether the private room has an attached bathroom
+        furnished:
+          default: true
+          type: boolean
+          description: Whether the private room is furnished
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Optional private room description
+      required:
+        - room_number
+    UpdateRoomDto:
+      type: object
+      properties:
+        area_m2:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          description: Private room area in square meters
+          nullable: true
+        has_private_bathroom:
+          type: boolean
+          description: Whether the private room has an attached bathroom
+        furnished:
+          type: boolean
+          description: Whether the private room is furnished
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Optional private room description
+          nullable: true
+    ListApartmentAmenitiesResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              amenity_id:
+                type: string
+                description: Catalog amenity ID
+              name:
+                type: string
+                description: Amenity name
+              category:
+                description: Amenity category
+                type: string
+                nullable: true
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 9007199254740991
+                description: Amenity quantity (>= 1)
+            required:
+              - amenity_id
+              - name
+              - category
+              - quantity
+          description: Amenities linked to the apartment
+      required:
+        - items
+    ReplaceApartmentAmenitiesDto:
+      type: object
+      properties:
+        items:
+          maxItems: 100
+          type: array
+          items:
+            type: object
+            properties:
+              amenity_id:
+                type: string
+                pattern: ^[1-9]\d*$
+                description: Catalog amenity ID
+              quantity:
+                default: 1
+                description: Quantity of this amenity in the apartment (>= 1)
+                type: integer
+                minimum: 1
+                maximum: 9007199254740991
+            required:
+              - amenity_id
+          description: Full replacement set of amenities for the apartment
+      required:
+        - items
+    UpsertApartmentAmenityDto:
+      type: object
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Quantity of this amenity in the apartment (>= 1)
+      required:
+        - quantity
+    ApartmentAmenityResponseDto:
+      type: object
+      properties:
+        amenity_id:
+          type: string
+          description: Catalog amenity ID
+        name:
+          type: string
+          description: Amenity name
+        category:
+          description: Amenity category
+          type: string
+          nullable: true
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Amenity quantity (>= 1)
+        apartment_id:
+          type: string
+          description: Apartment ID
+      required:
+        - amenity_id
+        - name
+        - category
+        - quantity
+        - apartment_id
+    UpdateApartmentAmenityDto:
+      type: object
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Quantity of this amenity in the apartment (>= 1)
+      required:
+        - quantity
+    ListApartmentPhotosResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              photo_id:
+                type: string
+                description: Apartment photo ID
+              apartment_id:
+                type: string
+                description: Owning apartment ID
+              photo_url:
+                type: string
+                description: Stored object-storage key or URL
+              caption:
+                description: Optional photo caption
+                type: string
+                nullable: true
+              display_order:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+                description: Display sort order
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+            required:
+              - photo_id
+              - apartment_id
+              - photo_url
+              - caption
+              - display_order
+              - created_at
+              - updated_at
+          description: Apartment photos ordered by display_order ASC, id ASC
+      required:
+        - items
+    ReorderApartmentPhotosDto:
+      type: object
+      properties:
+        items:
+          minItems: 1
+          maxItems: 100
+          type: array
+          items:
+            type: object
+            properties:
+              photo_id:
+                type: string
+                pattern: ^[1-9]\d*$
+                description: Target apartment photo ID
+              display_order:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+                description: New zero-based display sort order
+            required:
+              - photo_id
+              - display_order
+          description: Ordered photo display assignments
+      required:
+        - items
+    UpdateApartmentPhotoDto:
+      type: object
+      properties:
+        caption:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Updated photo caption or null to clear
+          nullable: true
+        display_order:
+          description: Updated zero-based display sort order
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    ApartmentPhotoResponseDto:
+      type: object
+      properties:
+        photo_id:
+          type: string
+          description: Apartment photo ID
+        apartment_id:
+          type: string
+          description: Owning apartment ID
+        photo_url:
+          type: string
+          description: Stored object-storage key or URL
+        caption:
+          description: Optional photo caption
+          type: string
+          nullable: true
+        display_order:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Display sort order
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+      required:
+        - photo_id
+        - apartment_id
+        - photo_url
+        - caption
+        - display_order
         - created_at
         - updated_at
     AdminListUsersResponseDto:

@@ -1,6 +1,7 @@
 export type DomainErrorCategory =
   | 'NOT_FOUND'
   | 'VALIDATION'
+  | 'UNPROCESSABLE'
   | 'CONFLICT'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
@@ -54,6 +55,19 @@ export class DomainError extends Error {
     metadata?: Record<string, unknown>,
   ): DomainError {
     return new DomainError({ code, message, category: 'VALIDATION', metadata });
+  }
+
+  static unprocessable(
+    code: string,
+    message: string,
+    metadata?: Record<string, unknown>,
+  ): DomainError {
+    return new DomainError({
+      code,
+      message,
+      category: 'UNPROCESSABLE',
+      metadata,
+    });
   }
 
   static conflict(

@@ -100,7 +100,7 @@ describe('GlobalExceptionFilter', () => {
     expect(body?.traceId).toBe('mock-req-id-123');
   });
 
-  it('properly formats DomainError with other categories (CONFLICT, VALIDATION, FORBIDDEN, UNAUTHORIZED, INTERNAL)', () => {
+  it('properly formats DomainError with other categories (CONFLICT, VALIDATION, UNPROCESSABLE, FORBIDDEN, UNAUTHORIZED, INTERNAL)', () => {
     const filter = new GlobalExceptionFilter(undefined, mockConfigDev);
 
     // CONFLICT -> 409
@@ -122,6 +122,20 @@ describe('GlobalExceptionFilter', () => {
     );
     expect(hostValidation.getStatus()).toBe(400);
     expect(hostValidation.getBody()?.errorCode).toBe('INVALID_DATES');
+
+    // UNPROCESSABLE -> 422
+    const hostUnprocessable = createMockHost();
+    filter.catch(
+      DomainError.unprocessable(
+        'ROOM_HAS_ACTIVE_LISTING',
+        'Cannot delete room with an active listing',
+      ),
+      hostUnprocessable.mockHost,
+    );
+    expect(hostUnprocessable.getStatus()).toBe(422);
+    expect(hostUnprocessable.getBody()?.errorCode).toBe(
+      'ROOM_HAS_ACTIVE_LISTING',
+    );
 
     // FORBIDDEN -> 403
     const hostForbidden = createMockHost();
