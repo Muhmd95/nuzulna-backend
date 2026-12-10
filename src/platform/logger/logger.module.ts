@@ -20,9 +20,11 @@ import { ConfigurationService } from '../configuration/configuration.service.js'
                 options: {
                   colorize: true,
                   singleLine: true,
-                  translateTime: 'SYS:standard',
-                  ignore: 'pid,hostname,traceId',
-                  messageFormat: '{if traceId}[{traceId}] {end}{msg}',
+                  translateTime: 'HH:MM:ss',
+                  ignore:
+                    'pid,hostname,traceId,spanId,req,res,responseTime,context',
+                  messageFormat:
+                    '{if traceId}[{traceId}{if spanId}:{spanId}{end}] {end}{if context}[{context}] {end}{msg}',
                 },
               }
             : undefined;
@@ -30,6 +32,7 @@ import { ConfigurationService } from '../configuration/configuration.service.js'
         return {
           pinoHttp: {
             level: isTest ? 'silent' : config.logLevel,
+            quietReqLogger: true,
             ...(transport ? { transport } : {}),
             genReqId: (req, res) => {
               const existingId =
@@ -37,6 +40,35 @@ import { ConfigurationService } from '../configuration/configuration.service.js'
               const id = existingId ? String(existingId) : randomUUID();
               res.setHeader('x-request-id', id);
               return id;
+            },
+            serializers: {
+              req(req: { id?: unknown; method?: string; url?: string }) {
+                return {
+                  id: req.id,
+                  method: req.method,
+                  url: req.url,
+                };
+              },
+              res(res: { statusCode?: number }) {
+                return {
+                  statusCode: res.statusCode,
+                };
+              },
+            },
+            customLogLevel(_req, res, err) {
+              if (err || res.statusCode >= 500) {
+                return 'error';
+              }
+              if (res.statusCode >= 400) {
+                return 'warn';
+              }
+              return 'info';
+            },
+            customSuccessMessage(req, res, responseTime) {
+              return `${req.method} ${req.url} -> ${res.statusCode} (${responseTime}ms)`;
+            },
+            customErrorMessage(req, res, err) {
+              return `${req.method} ${req.url} -> ${res.statusCode} (${err.message})`;
             },
             customProps: (req) => {
               const span = trace.getActiveSpan();
