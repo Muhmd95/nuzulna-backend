@@ -17,6 +17,15 @@ export const allowedDependencies: Readonly<Record<string, readonly string[]>> =
     reviews: ['rentals', 'properties', 'identity'],
     communication: ['identity', 'operations'],
     maintenance: ['rentals', 'operations', 'identity'],
+    admin: [
+      'identity',
+      'operations',
+      'properties',
+      'rentals',
+      'viewings',
+      'discovery',
+      'reviews',
+    ],
   };
 
 function moduleName(filename: string, sourceRoot: string): string | undefined {

@@ -1,5 +1,5 @@
 import type { Client } from 'pg';
-import { firstRow, unique } from './db.js';
+import { firstRow, unique, uniqueNationalId } from './db.js';
 
 type DbClient = Client;
 
@@ -23,10 +23,10 @@ export async function createListingGraph(db: DbClient): Promise<ListingGraph> {
 
   const landlordUser = firstRow(
     await db.query<{ user_id: string }>(
-      `INSERT INTO users (user_name, email, role_type)
-       VALUES ($1, $2, 'landlord')
+      `INSERT INTO users (user_name, email, national_id, role_type)
+       VALUES ($1, $2, $3, 'landlord')
        RETURNING user_id::text`,
-      [suffix, `${suffix}@example.test`],
+      [suffix, `${suffix}@example.test`, uniqueNationalId()],
     ),
   );
 
@@ -84,10 +84,10 @@ export async function createContractGraph(
 
   const applicant = firstRow(
     await db.query<{ user_id: string }>(
-      `INSERT INTO users (user_name, email)
-       VALUES ($1, $2)
+      `INSERT INTO users (user_name, email, national_id)
+       VALUES ($1, $2, $3)
        RETURNING user_id::text`,
-      [suffix, `${suffix}@example.test`],
+      [suffix, `${suffix}@example.test`, uniqueNationalId()],
     ),
   );
 

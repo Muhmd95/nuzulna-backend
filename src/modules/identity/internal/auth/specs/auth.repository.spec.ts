@@ -6,6 +6,9 @@ import { AuthenticationRepository } from '../auth.repository.js';
 describe('AuthenticationRepository', () => {
   const baseInput = {
     userName: 'mohamed95',
+    nationalId: '29901011234567',
+    birthDate: new Date('1999-01-01T00:00:00.000Z'),
+    gender: 'female' as const,
     email: 'mohamed@example.com',
     passwordHash: '$argon2id$v=19$m=65536,t=3,p=4$salt$hash',
     verificationTokenId: '11111111-1111-4111-8111-111111111111',
@@ -34,6 +37,9 @@ describe('AuthenticationRepository', () => {
     expect(createMock).toHaveBeenCalledWith({
       data: {
         user_name: baseInput.userName,
+        national_id: baseInput.nationalId,
+        birth_date: baseInput.birthDate,
+        gender: baseInput.gender,
         email: baseInput.email,
         role_type: 'standard',
         account_status: 'pending_verification',
@@ -103,6 +109,31 @@ describe('AuthenticationRepository', () => {
       code: 'USERNAME_ALREADY_EXISTS',
       category: 'CONFLICT',
       metadata: { field: 'user_name' },
+    });
+  });
+
+  it('maps duplicate national_id driver adapter error to DomainError.conflict', async () => {
+    const createMock = vi.fn().mockRejectedValue({
+      code: 'P2002',
+      meta: {
+        driverAdapterError: {
+          cause: {
+            originalCode: '23505',
+            constraint: 'uq_users_national_id',
+          },
+        },
+      },
+    });
+    const prisma = {
+      users: { create: createMock },
+    } as unknown as PrismaService;
+    const repo = new AuthenticationRepository(prisma);
+
+    await expect(repo.createRegisteredUser(baseInput)).rejects.toMatchObject({
+      name: 'DomainError',
+      code: 'NATIONAL_ID_ALREADY_EXISTS',
+      category: 'CONFLICT',
+      metadata: { field: 'national_id' },
     });
   });
 

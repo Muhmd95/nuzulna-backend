@@ -1,5 +1,385 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import type { Prisma } from '../../../../generated/prisma/client.js';
+import type { languages } from '../../../../generated/prisma/enums.js';
+import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
+import { PrismaService } from '../../../../platform/database/prisma.service.js';
+import { DomainError } from '../../../../shared/errors/index.js';
+import type {
+  ClearProfilePictureRecord,
+  HousematesPageRecord,
+  LandlordProfileRecord,
+  ListHousematesInput,
+  ProfilePictureChangeRecord,
+  ProfileRecord,
+  ReplaceProfilePictureInput,
+  UpdateHousemateStatusInput,
+  UpdateProfileInput,
+  UpsertProfileInput,
+} from './users.types.js';
+
+const PROFILE_SELECT = {
+  user_id: true,
+  display_name: true,
+  first_name: true,
+  second_name: true,
+  about: true,
+  location: true,
+  is_public: true,
+  profile_picture_url: true,
+  open_to_housemates: true,
+  ok_with_smoking: true,
+  ok_with_pets: true,
+  ok_with_guests: true,
+  ok_with_late_hours: true,
+  workplace: true,
+  rating_value: true,
+  created_at: true,
+  updated_at: true,
+  profile_languages: {
+    select: { language: true },
+    orderBy: { language: 'asc' },
+  },
+} satisfies Prisma.profilesSelect;
 
 /** Persistence layer for users, profiles, profile_languages, and landlords tables. */
 @Injectable()
-export class UsersRepository {}
+export class UsersRepository {
+  constructor(
+    @Inject(PrismaService)
+    private readonly prisma: PrismaService,
+  ) {}
+
+  async findProfileByUserId(userId: bigint): Promise<ProfileRecord | null> {
+    try {
+      return await this.prisma.profiles.findUnique({
+        where: { user_id: userId },
+        select: PROFILE_SELECT,
+      });
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+
+  /** Creates the profile on first save, or replaces the core fields on later saves. */
+  async upsertProfile(input: UpsertProfileInput): Promise<ProfileRecord> {
+    try {
+      return await this.prisma.profiles.upsert({
+        where: { user_id: input.userId },
+        create: {
+          user_id: input.userId,
+          display_name: input.displayName,
+          first_name: input.firstName,
+          second_name: input.secondName,
+          about: input.about,
+          location: input.location,
+          workplace: input.workplace,
+          is_public: input.isPublic,
+          ok_with_smoking: input.okWithSmoking,
+          ok_with_pets: input.okWithPets,
+          ok_with_guests: input.okWithGuests,
+          ok_with_late_hours: input.okWithLateHours,
+          ...(input.languages.length > 0
+            ? {
+                profile_languages: {
+                  create: toLanguageCreates(input.languages),
+                },
+              }
+            : {}),
+        },
+        update: {
+          display_name: input.displayName,
+          first_name: input.firstName,
+          second_name: input.secondName,
+          about: input.about,
+          location: input.location,
+          workplace: input.workplace,
+          is_public: input.isPublic,
+          ok_with_smoking: input.okWithSmoking,
+          ok_with_pets: input.okWithPets,
+          ok_with_guests: input.okWithGuests,
+          ok_with_late_hours: input.okWithLateHours,
+          profile_languages: {
+            deleteMany: {},
+            ...(input.languages.length > 0
+              ? { create: toLanguageCreates(input.languages) }
+              : {}),
+          },
+        },
+        select: PROFILE_SELECT,
+      });
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+
+  /** Updates only the provided core fields and, when supplied, replaces languages. */
+  async updateProfile(input: UpdateProfileInput): Promise<ProfileRecord> {
+    try {
+      const data: Prisma.profilesUpdateInput = {};
+      if (input.displayName !== undefined) {
+        data.display_name = input.displayName;
+      }
+      if (input.firstName !== undefined) {
+        data.first_name = input.firstName;
+      }
+      if (input.secondName !== undefined) {
+        data.second_name = input.secondName;
+      }
+      if (input.about !== undefined) {
+        data.about = input.about;
+      }
+      if (input.location !== undefined) {
+        data.location = input.location;
+      }
+      if (input.workplace !== undefined) {
+        data.workplace = input.workplace;
+      }
+      if (input.isPublic !== undefined) {
+        data.is_public = input.isPublic;
+      }
+      if (input.okWithSmoking !== undefined) {
+        data.ok_with_smoking = input.okWithSmoking;
+      }
+      if (input.okWithPets !== undefined) {
+        data.ok_with_pets = input.okWithPets;
+      }
+      if (input.okWithGuests !== undefined) {
+        data.ok_with_guests = input.okWithGuests;
+      }
+      if (input.okWithLateHours !== undefined) {
+        data.ok_with_late_hours = input.okWithLateHours;
+      }
+      if (input.languages !== undefined) {
+        data.profile_languages = {
+          deleteMany: {},
+          ...(input.languages.length > 0
+            ? { create: toLanguageCreates(input.languages) }
+            : {}),
+        };
+      }
+
+      return await this.prisma.profiles.update({
+        where: { user_id: input.userId },
+        data,
+        select: PROFILE_SELECT,
+      });
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+
+  /** Replaces the stored picture and returns the asset that must be deleted remotely. */
+  async replaceProfilePicture(
+    input: ReplaceProfilePictureInput,
+  ): Promise<ProfilePictureChangeRecord> {
+    try {
+      const current = await this.prisma.profiles.findUnique({
+        where: { user_id: input.userId },
+        select: {
+          profile_picture_url: true,
+          profile_picture_public_id: true,
+        },
+      });
+      if (!current) {
+        throw DomainError.notFound('PROFILE_NOT_FOUND', 'Profile not found.');
+      }
+
+      const updated = await this.prisma.profiles.update({
+        where: { user_id: input.userId },
+        data: {
+          profile_picture_url: input.url,
+          profile_picture_public_id: input.publicId,
+        },
+        select: {
+          profile_picture_url: true,
+          profile_picture_public_id: true,
+          updated_at: true,
+        },
+      });
+
+      return {
+        previous_public_id: current.profile_picture_public_id,
+        previous_url: current.profile_picture_url,
+        ...updated,
+      };
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+
+  /** Clears the stored picture and returns the asset that must be deleted remotely. */
+  async clearProfilePicture(
+    userId: bigint,
+  ): Promise<ClearProfilePictureRecord> {
+    try {
+      const current = await this.prisma.profiles.findUnique({
+        where: { user_id: userId },
+        select: {
+          profile_picture_url: true,
+          profile_picture_public_id: true,
+        },
+      });
+      if (!current) {
+        throw DomainError.notFound('PROFILE_NOT_FOUND', 'Profile not found.');
+      }
+
+      if (
+        current.profile_picture_url === null &&
+        current.profile_picture_public_id === null
+      ) {
+        return { previous_public_id: null, previous_url: null };
+      }
+
+      await this.prisma.profiles.update({
+        where: { user_id: userId },
+        data: {
+          profile_picture_url: null,
+          profile_picture_public_id: null,
+        },
+      });
+
+      return {
+        previous_public_id: current.profile_picture_public_id,
+        previous_url: current.profile_picture_url,
+      };
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+
+  /** Explicitly sets `open_to_housemates` (never toggles). */
+  async updateHousemateStatus(
+    input: UpdateHousemateStatusInput,
+  ): Promise<ProfileRecord> {
+    try {
+      return await this.prisma.profiles.update({
+        where: { user_id: input.userId },
+        data: { open_to_housemates: input.openToHousemates },
+        select: PROFILE_SELECT,
+      });
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+
+  /** Lists public profiles open to housemates using keyset pagination on `(created_at, user_id)`. */
+  async findHousemates(
+    input: ListHousematesInput,
+  ): Promise<HousematesPageRecord> {
+    try {
+      const where: Prisma.profilesWhereInput = {
+        is_public: true,
+        open_to_housemates: true,
+        user_id: { not: input.excludeUserId },
+        users: { account_status: 'active' },
+      };
+
+      if (input.okWithSmoking !== undefined) {
+        where.ok_with_smoking = input.okWithSmoking;
+      }
+      if (input.okWithPets !== undefined) {
+        where.ok_with_pets = input.okWithPets;
+      }
+      if (input.okWithGuests !== undefined) {
+        where.ok_with_guests = input.okWithGuests;
+      }
+      if (input.okWithLateHours !== undefined) {
+        where.ok_with_late_hours = input.okWithLateHours;
+      }
+      if (input.language !== undefined) {
+        where.profile_languages = { some: { language: input.language } };
+      }
+      if (input.location !== undefined) {
+        where.location = { contains: input.location, mode: 'insensitive' };
+      }
+      if (
+        input.afterCreatedAt !== undefined &&
+        input.afterUserId !== undefined
+      ) {
+        where.OR = [
+          { created_at: { lt: input.afterCreatedAt } },
+          {
+            created_at: input.afterCreatedAt,
+            user_id: { lt: input.afterUserId },
+          },
+        ];
+      }
+
+      const rows = await this.prisma.profiles.findMany({
+        where,
+        orderBy: [{ created_at: 'desc' }, { user_id: 'desc' }],
+        take: input.limit + 1,
+        select: PROFILE_SELECT,
+      });
+
+      const hasMore = rows.length > input.limit;
+      return {
+        items: hasMore ? rows.slice(0, input.limit) : rows,
+        hasMore,
+      };
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+
+  async findLandlordByUserId(
+    userId: bigint,
+  ): Promise<LandlordProfileRecord | null> {
+    try {
+      return await this.prisma.landlords.findUnique({
+        where: { landlord_id: userId },
+        select: {
+          landlord_id: true,
+          owner_type: true,
+          business_name: true,
+          business_phone: true,
+          registration_no: true,
+          about: true,
+          created_at: true,
+          updated_at: true,
+        },
+      });
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+}
+
+function toLanguageCreates(languages: readonly languages[]) {
+  return languages.map((language) => ({ language }));
+}
+
+function mapUsersPersistenceError(error: unknown): never {
+  if (error instanceof DomainError) {
+    throw error;
+  }
+
+  const dbError = parsePrismaError(error);
+  if (!dbError) {
+    throw error;
+  }
+
+  if (dbError.kind === 'NOT_FOUND') {
+    throw DomainError.notFound('PROFILE_NOT_FOUND', 'Profile not found.');
+  }
+
+  if (dbError.kind === 'UNIQUE') {
+    throw DomainError.conflict(
+      'PROFILE_CONFLICT',
+      'Profile data conflicts with an existing record.',
+    );
+  }
+
+  if (dbError.kind === 'FOREIGN_KEY') {
+    throw DomainError.notFound('USER_NOT_FOUND', 'User not found.');
+  }
+
+  if (dbError.kind === 'CHECK') {
+    throw DomainError.validation(
+      'PROFILE_CONSTRAINT_VIOLATION',
+      'Profile data violates a database constraint.',
+    );
+  }
+
+  throw error;
+}

@@ -1,0 +1,763 @@
+{
+  "version": "4.0.0",
+  "darkMode": true,
+  "gridEnabling": false,
+  "currentViewName": null,
+  "defaultView": {
+    "detailLevel": "All",
+    "relationshipMode": "All",
+    "tablePositions": [
+      {
+        "name": "admins",
+        "schemaName": "public",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "name": "amenities",
+        "schemaName": "public",
+        "x": 416,
+        "y": 0
+      },
+      {
+        "name": "apartment_amenities",
+        "schemaName": "public",
+        "x": 816,
+        "y": 0
+      },
+      {
+        "name": "apartment_photos",
+        "schemaName": "public",
+        "x": 1232,
+        "y": 0
+      },
+      {
+        "name": "apartment_verifications",
+        "schemaName": "public",
+        "x": 1608,
+        "y": 0
+      },
+      {
+        "name": "apartments",
+        "schemaName": "public",
+        "x": 0,
+        "y": 176
+      },
+      {
+        "name": "assignment_events",
+        "schemaName": "public",
+        "x": 416,
+        "y": 272
+      },
+      {
+        "name": "campuses",
+        "schemaName": "public",
+        "x": 816,
+        "y": 240
+      },
+      {
+        "name": "contract_events",
+        "schemaName": "public",
+        "x": 1232,
+        "y": 336
+      },
+      {
+        "name": "contracts",
+        "schemaName": "public",
+        "x": 1608,
+        "y": 304
+      },
+      {
+        "name": "extension_requests",
+        "schemaName": "public",
+        "x": 0,
+        "y": 936
+      },
+      {
+        "name": "landlords",
+        "schemaName": "public",
+        "x": 416,
+        "y": 744
+      },
+      {
+        "name": "listings",
+        "schemaName": "public",
+        "x": 816,
+        "y": 456
+      },
+      {
+        "name": "moderators",
+        "schemaName": "public",
+        "x": 1232,
+        "y": 616
+      },
+      {
+        "name": "oauth_accounts",
+        "schemaName": "public",
+        "x": 1608,
+        "y": 968
+      },
+      {
+        "name": "person_reviews",
+        "schemaName": "public",
+        "x": 0,
+        "y": 1240
+      },
+      {
+        "name": "profile_languages",
+        "schemaName": "public",
+        "x": 416,
+        "y": 1144
+      },
+      {
+        "name": "profiles",
+        "schemaName": "public",
+        "x": 816,
+        "y": 1144
+      },
+      {
+        "name": "property_reviews",
+        "schemaName": "public",
+        "x": 1232,
+        "y": 1080
+      },
+      {
+        "name": "rental_applications",
+        "schemaName": "public",
+        "x": 1608,
+        "y": 1240
+      },
+      {
+        "name": "rooms",
+        "schemaName": "public",
+        "x": 0,
+        "y": 1736
+      },
+      {
+        "name": "staff",
+        "schemaName": "public",
+        "x": 416,
+        "y": 1320
+      },
+      {
+        "name": "staff_assignments",
+        "schemaName": "public",
+        "x": 816,
+        "y": 1768
+      },
+      {
+        "name": "universities",
+        "schemaName": "public",
+        "x": 1232,
+        "y": 1512
+      },
+      {
+        "name": "user_credentials",
+        "schemaName": "public",
+        "x": 1608,
+        "y": 1768
+      },
+      {
+        "name": "user_sessions",
+        "schemaName": "public",
+        "x": 0,
+        "y": 2200
+      },
+      {
+        "name": "users",
+        "schemaName": "public",
+        "x": 416,
+        "y": 1688
+      },
+      {
+        "name": "verification_requests",
+        "schemaName": "public",
+        "x": 816,
+        "y": 2680
+      },
+      {
+        "name": "verification_tokens",
+        "schemaName": "public",
+        "x": 1232,
+        "y": 1752
+      },
+      {
+        "name": "viewing_appointments",
+        "schemaName": "public",
+        "x": 1608,
+        "y": 2136
+      },
+      {
+        "name": "viewing_requests",
+        "schemaName": "public",
+        "x": 0,
+        "y": 2576
+      }
+    ],
+    "tableGroupCollapseStates": [],
+    "stickyNoteLayouts": [],
+    "referencePaths": [
+      {
+        "firstFieldNames": [
+          "admin_id"
+        ],
+        "firstTableName": "admins",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "user_id"
+        ],
+        "secondTableName": "users",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "amenity_id"
+        ],
+        "firstTableName": "apartment_amenities",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "amenities",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "apartment_id"
+        ],
+        "firstTableName": "apartment_amenities",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "apartments",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "apartment_id"
+        ],
+        "firstTableName": "apartment_photos",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "apartments",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "request_id"
+        ],
+        "firstTableName": "apartment_verifications",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "verification_requests",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "landlord_id"
+        ],
+        "firstTableName": "apartments",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "landlord_id"
+        ],
+        "secondTableName": "landlords",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "actor_mod_id"
+        ],
+        "firstTableName": "assignment_events",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "moderator_id"
+        ],
+        "secondTableName": "moderators",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "assignment_id"
+        ],
+        "firstTableName": "assignment_events",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "assignment_id"
+        ],
+        "secondTableName": "staff_assignments",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "university_id"
+        ],
+        "firstTableName": "campuses",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "university_id"
+        ],
+        "secondTableName": "universities",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "contract_id"
+        ],
+        "firstTableName": "contract_events",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "contracts",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "rental_application_id"
+        ],
+        "firstTableName": "contracts",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "rental_applications",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "contract_id"
+        ],
+        "firstTableName": "extension_requests",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "contracts",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "landlord_id"
+        ],
+        "firstTableName": "landlords",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "user_id"
+        ],
+        "secondTableName": "users",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "apartment_id"
+        ],
+        "firstTableName": "listings",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "apartments",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "apartment_id",
+          "room_number"
+        ],
+        "firstTableName": "listings",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "apartment_id",
+          "room_number"
+        ],
+        "secondTableName": "rooms",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "moderator_id"
+        ],
+        "firstTableName": "moderators",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "user_id"
+        ],
+        "secondTableName": "users",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "user_id"
+        ],
+        "firstTableName": "oauth_accounts",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "user_id"
+        ],
+        "secondTableName": "users",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "contract_id"
+        ],
+        "firstTableName": "person_reviews",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "contracts",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "reviewed_user_id"
+        ],
+        "firstTableName": "person_reviews",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "user_id"
+        ],
+        "secondTableName": "users",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "user_id"
+        ],
+        "firstTableName": "profile_languages",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "user_id"
+        ],
+        "secondTableName": "profiles",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "user_id"
+        ],
+        "firstTableName": "profiles",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "user_id"
+        ],
+        "secondTableName": "users",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "contract_id"
+        ],
+        "firstTableName": "property_reviews",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "contracts",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "assignment_id"
+        ],
+        "firstTableName": "rental_applications",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "assignment_id"
+        ],
+        "secondTableName": "staff_assignments",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "listing_id"
+        ],
+        "firstTableName": "rental_applications",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "listings",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "user_id"
+        ],
+        "firstTableName": "rental_applications",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "user_id"
+        ],
+        "secondTableName": "users",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "apartment_id"
+        ],
+        "firstTableName": "rooms",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "apartments",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "staff_id"
+        ],
+        "firstTableName": "staff",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "user_id"
+        ],
+        "secondTableName": "users",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "assigned_by_mod_id"
+        ],
+        "firstTableName": "staff_assignments",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "moderator_id"
+        ],
+        "secondTableName": "moderators",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "staff_id"
+        ],
+        "firstTableName": "staff_assignments",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "staff_id"
+        ],
+        "secondTableName": "staff",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "user_id"
+        ],
+        "firstTableName": "user_credentials",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "user_id"
+        ],
+        "secondTableName": "users",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "user_id"
+        ],
+        "firstTableName": "user_sessions",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "user_id"
+        ],
+        "secondTableName": "users",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "apartment_id"
+        ],
+        "firstTableName": "verification_requests",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "apartments",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "assignment_id"
+        ],
+        "firstTableName": "verification_requests",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "assignment_id"
+        ],
+        "secondTableName": "staff_assignments",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "user_id"
+        ],
+        "firstTableName": "verification_tokens",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "user_id"
+        ],
+        "secondTableName": "users",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "request_id"
+        ],
+        "firstTableName": "viewing_appointments",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "viewing_requests",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "assignment_id"
+        ],
+        "firstTableName": "viewing_requests",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "assignment_id"
+        ],
+        "secondTableName": "staff_assignments",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "rental_application_id"
+        ],
+        "firstTableName": "viewing_requests",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "id"
+        ],
+        "secondTableName": "rental_applications",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      }
+    ],
+    "elementPositions": [],
+    "groupCollapseStates": [],
+    "linkPaths": []
+  },
+  "views": {}
+}

@@ -17,6 +17,7 @@ import { DiscoveryModule } from './modules/discovery/discovery.module.js';
 import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { CommunicationModule } from './modules/communication/communication.module.js';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module.js';
+import { AdminModule } from './modules/admin/admin.module.js';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { MaintenanceModule } from './modules/maintenance/maintenance.module.js';
     ReviewsModule,
     CommunicationModule,
     MaintenanceModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [AppService],

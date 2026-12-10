@@ -50,6 +50,9 @@ export class AuthenticationRepository {
       return await this.prisma.users.create({
         data: {
           user_name: input.userName,
+          national_id: input.nationalId,
+          birth_date: input.birthDate,
+          gender: input.gender,
           email: input.email,
           role_type: UserRoleType.STANDARD,
           account_status: AccountStatus.PENDING_VERIFICATION,
@@ -91,6 +94,9 @@ export class AuthenticationRepository {
         const user = await tx.users.create({
           data: {
             user_name: input.userName,
+            national_id: input.nationalId,
+            birth_date: input.birthDate,
+            gender: input.gender,
             email: input.email,
             role_type: UserRoleType.LANDLORD,
             account_status: AccountStatus.PENDING_VERIFICATION,
@@ -700,6 +706,13 @@ function mapAuthPersistenceError(error: unknown): never {
         'USERNAME_ALREADY_EXISTS',
         'This username is already taken.',
         { field: 'user_name' },
+      );
+    }
+    if (dbError.target.includes('national_id')) {
+      throw DomainError.conflict(
+        'NATIONAL_ID_ALREADY_EXISTS',
+        'An account with this national ID already exists.',
+        { field: 'national_id' },
       );
     }
     if (dbError.target.includes('registration_no')) {

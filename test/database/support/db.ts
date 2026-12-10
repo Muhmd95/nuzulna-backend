@@ -9,6 +9,16 @@ export function unique(prefix: string): string {
   return `${prefix}_${Date.now()}_${sequence}`;
 }
 
+/** Generates a unique 14-digit Egyptian national ID for rolled-back test rows. */
+export function uniqueNationalId(): string {
+  sequence += 1;
+  const tail = String((Date.now() % 100_000) * 100 + (sequence % 100)).padStart(
+    7,
+    '0',
+  );
+  return `2990101${tail}`;
+}
+
 export function databaseUrl(): string {
   const url = process.env.DATABASE_URL;
   if (!url) {

@@ -4,7 +4,7 @@ import type { JwtService } from '@nestjs/jwt';
 import { describe, expect, it, vi } from 'vitest';
 import { IS_PUBLIC_KEY } from '../../../public/auth.decorators.js';
 import type { AuthenticatedRequest } from '../../../public/auth.types.js';
-import { JwtAuthGuard } from '../jwt-auth.guard.js';
+import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 
 describe('JwtAuthGuard', () => {
   const validSessionId = '11111111-1111-4111-8111-111111111111';

@@ -24,6 +24,7 @@ describe('AuthenticationController', () => {
     const payload = {
       user_name: 'mohamed95',
       email: 'mohamed@example.com',
+      national_id: '29901011234567',
       password: 'Password123!',
     };
 
