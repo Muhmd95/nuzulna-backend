@@ -284,6 +284,7 @@ export interface EventKeysetCursor {
 }
 
 export interface StaffKeysetCursor {
+  after_created_at: string;
   after_staff_id: string;
 }
 
@@ -405,8 +406,7 @@ Lists staff for dispatch and directory views (backed by `v_moderator_staff_direc
   - `concern_code`: `ConcernCode` (optional — auto-filters to matching `staff_type`)
   - `search`: `string` (matches `user_name`, `display_name`, `job_title`)
   - `available_start` & `available_end`: paired ISO UTC strings (optional — computes `is_available_in_window` and `conflicting_slots_count`)
-  - `sort`: `"workload_asc" | "created_desc"` (defaults to `"workload_asc"`)
-  - `after_staff_id`, `limit` (`1–100`, default `20`)
+  - `after_created_at` & `after_staff_id` (paired keyset cursor for `(created_at DESC, staff_id DESC)`), `limit` (`1–100`, default `20`)
 - **Response (`200 OK`):**
   ```json
   {
@@ -729,7 +729,7 @@ export const operationsApi = {
     search?: string;
     available_start?: string;
     available_end?: string;
-    sort?: 'workload_asc' | 'created_desc';
+    after_created_at?: string;
     after_staff_id?: string;
     limit?: number;
   } = {}) =>
