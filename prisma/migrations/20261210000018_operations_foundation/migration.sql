@@ -1,5 +1,5 @@
--- Operations foundation: staff specialization, unified event actor,
--- lifecycle enum cleanup, operational indexes, and real-time staff views.
+-- Operations foundation: staff specialization, moderator scope removal,
+-- unified event actor, lifecycle enum cleanup, operational indexes, and real-time staff views.
 
 -- =========================================================
 -- 1. STAFF SPECIALIZATION (field vs office)
@@ -14,10 +14,19 @@ CREATE INDEX idx_staff_status_type
   ON staff (status, staff_type);
 
 -- =========================================================
--- 2. ASSIGNMENT EVENTS: UNIFIED ACTOR & DROP note_added
+-- 2. REMOVE MODERATOR SCOPE (moderators have full access)
 -- =========================================================
 
--- Replace actor_mod_id (moderators only) with actor_user_id (any user: moderator, staff, admin, or NULL for system).
+ALTER TABLE moderators
+  DROP COLUMN scope;
+
+DROP TYPE moderation_scope_type;
+
+-- =========================================================
+-- 3. ASSIGNMENT EVENTS & WORK STATUS CLEANUP
+-- =========================================================
+
+-- Replace actor_mod_id (moderators only) with actor_user_id (moderator, staff, or NULL for system).
 ALTER TABLE assignment_events
   DROP CONSTRAINT fk_assignment_events_actor,
   DROP COLUMN actor_mod_id,
@@ -25,7 +34,7 @@ ALTER TABLE assignment_events
   ADD CONSTRAINT fk_assignment_events_actor
     FOREIGN KEY (actor_user_id) REFERENCES users (user_id) ON DELETE SET NULL;
 
--- Drop dependent check constraints before recreating assignment_event_type without note_added.
+-- Drop dependent check constraints before recreating assignment_event_type without note_added and handed_over.
 ALTER TABLE assignment_events
   DROP CONSTRAINT chk_assignment_events_note_added,
   DROP CONSTRAINT chk_assignment_events_reassigned;
@@ -38,7 +47,6 @@ CREATE TYPE assignment_event_type AS ENUM (
   'accepted',
   'started',
   'completed',
-  'handed_over',
   'cancelled',
   'declined',
   'no_show'
@@ -54,8 +62,42 @@ ALTER TABLE assignment_events
   ADD CONSTRAINT chk_assignment_events_reassigned
     CHECK (event_type <> 'reassigned' OR (from_staff_id IS NOT NULL AND to_staff_id IS NOT NULL));
 
+-- Recreate assignment_work_status without handed_over.
+ALTER TABLE staff_assignments
+  DROP CONSTRAINT chk_staff_assignments_closed_at,
+  ALTER COLUMN work_status DROP DEFAULT;
+
+ALTER TYPE assignment_work_status RENAME TO assignment_work_status_old;
+
+CREATE TYPE assignment_work_status AS ENUM (
+  'assigned',
+  'accepted',
+  'in_progress',
+  'completed',
+  'cancelled',
+  'declined',
+  'no_show'
+);
+
+ALTER TABLE staff_assignments
+  ALTER COLUMN work_status TYPE assignment_work_status
+  USING work_status::text::assignment_work_status,
+  ALTER COLUMN work_status SET DEFAULT 'assigned';
+
+ALTER TABLE assignment_events
+  ALTER COLUMN from_status TYPE assignment_work_status
+  USING from_status::text::assignment_work_status,
+  ALTER COLUMN to_status TYPE assignment_work_status
+  USING to_status::text::assignment_work_status;
+
+DROP TYPE assignment_work_status_old;
+
+ALTER TABLE staff_assignments
+  ADD CONSTRAINT chk_staff_assignments_closed_at
+    CHECK (closed_at IS NULL OR work_status NOT IN ('assigned', 'accepted', 'in_progress'));
+
 -- =========================================================
--- 3. OPERATIONAL & KEYSET PAGINATION INDEXES
+-- 4. OPERATIONAL & KEYSET PAGINATION INDEXES
 -- =========================================================
 
 CREATE INDEX idx_staff_assignments_created_keyset
@@ -78,7 +120,7 @@ CREATE INDEX idx_assignment_events_assignment_time
   ON assignment_events (assignment_id, occurred_at DESC, event_id DESC);
 
 -- =========================================================
--- 4. REAL-TIME STAFF VIEWS (Moderator vs Admin)
+-- 5. REAL-TIME STAFF VIEWS (Moderator vs Admin)
 -- =========================================================
 
 -- Moderator operational directory: excludes sensitive HR/PII columns (salary, hire_date, national_id).

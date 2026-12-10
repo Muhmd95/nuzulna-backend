@@ -190,7 +190,6 @@ Table listings {
 }
 
 Table moderators {
-  scope moderation_scope_type [not null, default: 'all']
   can_assign_staff Boolean [not null, default: true]
   can_verify_students Boolean [not null, default: true]
   can_verify_apartments Boolean [not null, default: true]
@@ -569,7 +568,6 @@ Enum assignment_event_type {
   accepted
   started
   completed
-  handed_over
   cancelled
   declined
   no_show
@@ -587,7 +585,6 @@ Enum assignment_work_status {
   accepted
   in_progress
   completed
-  handed_over
   cancelled
   declined
   no_show
@@ -652,16 +649,6 @@ Enum listing_status {
   published
   paused
   archived
-}
-
-Enum moderation_scope_type {
-  all
-  verifications
-  viewings
-  applications
-  extensions
-  maintenance
-  reviews
 }
 
 Enum payment_frequency {
