@@ -14,6 +14,7 @@ Discovery     -> Properties, Rentals, Identity
 Reviews       -> Rentals, Properties, Identity
 Communication -> Identity, Operations
 Maintenance   -> Rentals, Operations, Identity
+Admin         -> Identity, Operations, Properties, Rentals, Viewings, Discovery, Reviews
 ```
 
 Detailed explanations, contract interfaces, and entity ownership mappings are documented in [module-dependencies.md](module-dependencies.md).

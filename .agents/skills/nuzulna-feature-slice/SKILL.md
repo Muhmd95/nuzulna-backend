@@ -9,54 +9,84 @@ description: >-
 
 # Nuzulna Feature Slice
 
-Follow this exact 5-step sequence for every feature slice so code stays simple, compact, and easy for one developer to maintain. For copy-pasteable starter code, read [slice-template.md](./examples/slice-template.md).
+Follow this exact 5-step sequence and typing/casing convention (matching `identity` and `admin`) so code stays compact, strictly typed, and uniform. For copy-pasteable starter code, read [slice-template.md](./examples/slice-template.md).
 
 ## Target Structure
 
-Work inside the existing internal slice folder `src/modules/<module>/internal/<feature>/`:
+Work inside `src/modules/<module>/internal/<feature>/`:
 
-- `dto/<resource>.dto.ts` — grouped request and response Zod schemas + `createZodDto(...)` classes (e.g., `dto/users.dto.ts`; do not create one file per endpoint)
-- `<feature>.types.ts` — repository `Input`/`Record` and service workflow interfaces (keeps `*.service.ts` and `*.repository.ts` compact)
-- `<feature>.repository.ts` — `PrismaService` queries + inline DB error mapping
-- `<feature>.service.ts` — business rules, `Logger`, `DomainError` (skip `TracingService.withSpan` on simple endpoints)
-- `<feature>.controller.ts` — thin HTTP handlers + `@nestjs/swagger` decorators
+- `dto/<resource>.dto.ts` — grouped request/query/param/response Zod schemas + `createZodDto(...)` classes
+- `<feature>.types.ts` — repository `*Input` (`camelCase`) and `*Record` (`snake_case`) interfaces
+- `<feature>.repository.ts` — `PrismaService` queries with explicit `satisfies Prisma.<model>Select` + inline error mapping
+- `<feature>.service.ts` — business rules, DTO -> `*Input` and `*Record` -> `*ResponseDto` mapping, `Logger`, `DomainError`
+- `<feature>.controller.ts` — thin HTTP handlers + `@Roles`/`@Public`/`@CurrentUser` + `@nestjs/swagger` decorators
 - `<feature>.module.ts` — module providers, port bindings, exports
+- `specs/` — co-located `*.controller.spec.ts`, `*.service.spec.ts`, `*.repository.spec.ts`
 
-Add `domain/*.ts` only when a slice has substantial pure, framework-agnostic functions (zero `@nestjs/*` imports), and `ports/*.port.ts` only for external side effects (e.g., email, storage). Do **not** add `use-cases/`, `mappers/`, `helpers/`, `factories/`, `validators/`, `.gitkeep` placeholders, or extra files when code fits cleanly in the core slice files.
+Add `domain/*.ts` only for substantial pure TS logic (zero `@nestjs/*` imports) and `ports/*.port.ts` only for external side effects (email, storage). Do **not** add `use-cases/`, `mappers/`, `helpers/`, `factories/`, `validators/`, `.gitkeep` placeholders, or extra layers.
+
+## Request Flow & Naming / Typing Contract
+
+```text
+HTTP Request
+  -> OpenTelemetry root span (traceId, spanId)
+  -> Pino HTTP middleware (x-request-id, compact req/res serializers, secret redaction)
+  -> Global JwtAuthGuard (skips @Public(); verifies Bearer JWT -> request.user)
+  -> Global RolesGuard (checks @Roles(); verifies admin/moderator/staff live in DB)
+  -> Global ZodValidationPipe (parses/coerces/validates @Body, @Query, @Param DTOs)
+  -> Controller (thin delegation, passes @CurrentUser() + validated DTOs)
+  -> Service (converts snake_case DTO -> camelCase *Input, runs rules, logs, maps *Record -> snake_case ResponseDto)
+  -> Repository (explicit Prisma select, keyset pagination, inline map<Feature>PersistenceError)
+  -> GlobalExceptionFilter (formats ZodValidationException / DomainError / 500 with traceId)
+```
+
+| Layer | Casing | Types |
+| :--- | :--- | :--- |
+| **DTOs (`dto/*.dto.ts`)** | `snake_case` (except route `@Param()` like `userId`, `staffId`) | JSON strings for BigInt IDs (`^[1-9]\d*$`), ISO datetimes, `YYYY-MM-DD` dates, Prisma enums |
+| **Repo `*Input` (`*.types.ts`)** | `camelCase` | `bigint`, `Date`, Prisma enums; optionals as `readonly x?: T \| undefined;` |
+| **Repo `*Record` (`*.types.ts`)** | `snake_case` | Mirrors exact Prisma `select` projection (`bigint`, `Date`, `Decimal`) |
+| **Response DTO (`*.dto.ts`)** | `snake_case` | Built via `ResponseDto.create({ ... } satisfies ResponseDto)` in `to<Resource>Response(...)` |
 
 ## Implementation Steps (In Order)
 
 ### 1. Define DTOs (`dto/<resource>.dto.ts`)
-- Group related schemas/DTOs into a shared resource file (e.g., `dto/users.dto.ts`) instead of one file per endpoint.
+- Group related schemas/DTOs in one file per resource (`dto/users.dto.ts`, `dto/management.dto.ts`).
 - Define `<Operation>Schema = z.object({ ... })` and `export class <Operation>Dto extends createZodDto(<Operation>Schema) {}`.
-- Define `<Operation>ResponseSchema` and `<Operation>ResponseDto` in the same file.
-- Use `snake_case` field names for JSON request/response payloads, clear validation messages, and `.describe(...)` on every field for OpenAPI generation.
+- Use `snake_case` for body/query/response fields and `.describe(...)` on fields for Swagger/OpenAPI.
+- For `@Query()` params: Express delivers all query values as strings — use `z.coerce.number()` for numeric filters (`limit`, `min_salary`, `max_salary`) and `z.enum(['true', 'false']).transform((v) => v === 'true')` for booleans.
+- For cross-field validation (keyset cursor pairs, `min_salary <= max_salary`), chain `.refine(predicate, { message: '...', path: ['field_name'] })`.
+- Import DB enums from `src/generated/prisma/enums.js` (never duplicate string unions by hand).
 - Never use `class-validator` or `class-transformer`.
 
 ### 2. Define Types & Implement Repository (`<feature>.types.ts` + `<feature>.repository.ts`)
-- Put explicit `readonly` TypeScript interfaces for inputs and selected output records (`<Op>Input`, `<Op>Record`) in `<feature>.types.ts` so `<feature>.repository.ts` and `<feature>.service.ts` remain compact.
+- Put `readonly` `*Input` (`camelCase`) and `*Record` (`snake_case`) interfaces in `<feature>.types.ts`. Include `| undefined` on optional properties to satisfy `exactOptionalPropertyTypes: true`.
 - Inject `PrismaService` explicitly: `@Inject(PrismaService) private readonly prisma: PrismaService`.
-- Always specify `select: { ... }` on Prisma queries; never return unprojected full table rows by accident.
-- Wrap persistence errors in one inline `map<Feature>PersistenceError(error: unknown): never` helper inside `<feature>.repository.ts` using `parsePrismaError(error)` (`../../../../platform/database/prisma-error.mapper.js`). Use plain `if` checks over `dbError.kind` (`UNIQUE`, `FOREIGN_KEY`, `CHECK`, `NOT_FOUND`) and `dbError.target` to throw `DomainError.conflict`, `DomainError.validation`, or `DomainError.notFound`, and rethrow unknown errors unchanged (`throw error`). Never create `*-error.policies.ts` files or policy DSL objects.
+- Define explicit `const <MODEL>_SELECT = { ... } satisfies Prisma.<model>Select` constants; never return unprojected full rows or secrets (`password_hash`).
+- For optional `where` clauses, omit `where` when empty (`...(filters.length > 0 ? { where: { AND: filters } } : {})`) to satisfy `exactOptionalPropertyTypes: true`.
+- For list queries, use keyset pagination (`take: input.limit + 1`, `orderBy: [{ created_at: 'desc' }, { <id>: 'desc' }]`) — never `OFFSET`.
+- Wrap DB errors in one inline `map<Feature>PersistenceError(error: unknown): never` helper using `parsePrismaError(error)` (`../../../../platform/database/prisma-error.mapper.js`). Use plain `if` checks over `dbError.kind` (`UNIQUE`, `FOREIGN_KEY`, `CHECK`, `NOT_FOUND`) and `dbError.target`, and rethrow unknown errors unchanged (`throw error`).
 
 ### 3. Implement Service (`<feature>.service.ts`)
-- Inject only needed dependencies explicitly with `@Inject(...)` (`Repository`, `Logger`, and any `ConfigurationService` or `PORT_TOKEN`).
-- Do **not** wrap simple CRUD or single-step methods in `TracingService.withSpan(...)` (OpenTelemetry HTTP auto-instrumentation already traces requests). Use `TracingService.withSpan` only for complex multi-step workflows that benefit from child spans.
+- Inject only needed dependencies explicitly with `@Inject(...)` (`Repository`, `Logger`, and any `ConfigurationService` or port token).
+- Do **not** wrap simple CRUD/single-step methods in `TracingService.withSpan(...)` (OpenTelemetry HTTP auto-instrumentation already traces requests).
+- Convert `snake_case` DTOs into `camelCase` `*Input` objects using conditional spreads (`...(query.search !== undefined ? { search: query.search } : {})`) and convert string IDs/dates (`BigInt(...)`, `new Date(...)`).
 - Throw `DomainError.*` for all business-rule failures; never import or throw `HttpException`.
-- Log lifecycle outcomes via `this.logger.log({ ... }, '...')` and never include passwords, OTPs, raw tokens, or secrets in logs or trace attributes.
+- Log lifecycle outcomes via `this.logger.log({ ... }, '...')` (context first, message second) and never log passwords, OTPs, raw tokens, or secrets.
+- Map `*Record` outputs to `*ResponseDto` via compact `to<Resource>Response(...)` functions at the bottom of `<feature>.service.ts` using `ResponseDto.create({ ... } satisfies ResponseDto)`.
 
 ### 4. Implement Controller (`<feature>.controller.ts`)
-- Decorate the class with `@ApiTags('<Module> - <Feature>')` and `@Controller('<route-prefix>')` (global prefix `api/v1` is applied automatically by `configureHttp`).
-- Decorate each handler with `@Post`/`@Get`/`@Patch`/`@Delete`, `@HttpCode(HttpStatus.XXX)`, `@ApiOperation({ summary: '...' })`, and `@ApiResponse(...)` for success and error statuses (`400`, `401`, `403`, `404`, `409`).
-- Delegate directly: `return this.service.<method>(dto);`. Keep controllers free of business logic, database calls, and `try/catch` blocks (`ZodValidationPipe` and `GlobalExceptionFilter` handle validation and `DomainError` mapping globally).
+- Decorate the class with `@ApiTags('<Tag>')`, `@ApiBearerAuth('JWT-auth')` (for protected routes), `@Roles(...)` (when role-restricted), and `@Controller('<route-prefix>')` (global prefix `api/v1` is applied automatically).
+- Use `@Public()` for open endpoints and `@CurrentUser() actor: AuthenticatedUser` when the service needs the caller identity. Method-level `@Roles(...)` overrides class-level `@Roles(...)`.
+- Decorate each handler with `@Post`/`@Get`/`@Patch`/`@Delete`, `@HttpCode(HttpStatus.XXX)`, `@ApiOperation({ summary: '...' })`, `@ApiParam(...)`, and `@ApiResponse(...)`.
+- Delegate directly: `return this.service.<method>(...);`. Keep controllers free of business logic, DB calls, and `try/catch`.
 
-### 5. Wire Module & Cross-Module Facade
-- Register `<Feature>Controller`, `<Feature>Service`, `<Feature>Repository`, and any `{ provide: TOKEN, useClass: Adapter }` in `<feature>.module.ts`.
-- Ensure `<module>.module.ts` imports `<Feature>Module`.
-- If another business module needs this functionality, check `test/support/module-boundaries.ts` for allowed dependency direction and expose a typed method on `src/modules/<module>/<module>.facade.ts` (exporting any small cross-module types directly from `*.facade.ts`, or `public/<module>.types.ts` only when needed). Never import across `internal/`.
+### 5. Wire Module & Cross-Module Boundaries
+- Register `<Feature>Controller`, `<Feature>Service`, `<Feature>Repository`, and any port bindings in `<feature>.module.ts`.
+- Import `<Feature>Module` in its parent `<module>.module.ts`.
+- Cross-module imports may only target `<module>.facade.ts`, `<module>.module.ts`, or `public/*` (matching `test/support/module-boundaries.ts`). Never import another module's `internal/*`.
 
 ## Verification
 
-1. Run `npm run typecheck && npm run lint && npm run format:check`.
-2. Run unit, architecture, and e2e checks via `npm run check`.
-3. When endpoints/DTOs change, regenerate `docs/openapi.yml` with `npm run openapi:generate` if required by the task.
+1. Run `npx prettier --check` on touched files, then `npm run typecheck && npm run lint`.
+2. Run unit, architecture, and e2e tests (`npm test`, `npm run test:e2e`, `npm run build`).
+3. When endpoints/DTOs change, regenerate `docs/openapi.yml` with `npm run openapi:generate`.

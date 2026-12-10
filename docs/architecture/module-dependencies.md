@@ -32,9 +32,16 @@ graph TD
   Maintenance["10. Maintenance (Empty Scaffold)<br/><i>(Deferred / removed from current ERD)</i>"] --> Rentals
   Maintenance --> Operations
   Maintenance --> Identity
+  Admin["11. Admin<br/><i>(Super-admin user/role management & future dashboards)</i>"] --> Identity
+  Admin --> Operations
+  Admin --> Properties
+  Admin --> Rentals
+  Admin --> Viewings
+  Admin --> Discovery
+  Admin --> Reviews
 
   classDef core fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
-  class Identity,Operations,Properties,Rentals,Viewings,Discovery,Reviews,Communication,Maintenance core;
+  class Identity,Operations,Properties,Rentals,Viewings,Discovery,Reviews,Communication,Maintenance,Admin core;
 ```
 
 > **Platform (1. Shared Technical Infrastructure)**: Global technical foundation (telemetry, logging, configuration, `pg` database pool, and notifications event-listener). In accordance with the boundary rules, **technical platform code never imports or depends on business domain modules**.
@@ -55,6 +62,7 @@ graph TD
 | **8. Reviews** | `Rentals`, `Properties`, `Identity` | Derives reviewer & reviewed apartment via `contracts` -> `rental_applications` -> `listings`; verifies overlapping `contracts` on the same `apartment_id` for `person_reviews`; prevents self-review. |
 | **9. Communication** | `Identity`, `Operations` | Empty scaffold kept for potential future use (removed from current ERD; 0 DB tables). |
 | **10. Maintenance** | `Rentals`, `Operations`, `Identity` | Empty scaffold kept for potential future use (removed from current ERD; 0 DB tables). |
+| **11. Admin** | `Identity`, `Operations`, `Properties`, `Rentals`, `Viewings`, `Discovery`, `Reviews` | Top-level super-admin back-office module (`/api/v1/admin/*`). Handles user moderation, staff/moderator/admin provisioning, and future cross-domain aggregation dashboards without creating cycles with `Identity`. |
 
 ---
 
@@ -73,11 +81,11 @@ graph TD
 
 ### 2. Identity
 - **Sub-modules**:
-  - `auth`: `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`; registration, login, logout, refresh tokens, password reset, email verification, OAuth, JWT strategy, guards, decorators, and RBAC.
-  - `users`: Base `users` entity (`/me`, `/users/*`, `account_status` lifecycle where `'active'` requires `national_id`), `profiles` (`preferences` JSONB + GIN index, `rating_value`), normalized `profile_languages` (`0010`), and `landlords` self-service.
-  - `admin`: Back-office role subtypes (`staff`, `moderators`, `admins` — `admins.permissions` and `students` dropped in `0010`) enforced by `BEFORE INSERT` triggers (`enforce_subtype_disjointness()`), admin user moderation (`/admin/users/*`), and `universities` + `campuses` reference directory.
+  - `auth`: `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`; registration, login, logout, refresh tokens, password reset, email verification, global `JwtAuthGuard` and `RolesGuard`, and public decorators/types (`@Public()`, `@Roles(...)`, `@CurrentUser()`).
+  - `users`: End-user profile management (`/me/profile*`, `/users/:userId/profile`), housemate discovery (`/users/housemates`), spoken languages (`profile_languages`), and landlord profile lookup (`/me/landlord`).
 - **PostgreSQL Tables Owned (13)**:
   - `users`, `profiles`, `profile_languages`, `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`, `universities`, `campuses`, `landlords`, `staff`, `moderators`, `admins`.
+  - *(Note: Super-admin management endpoints live in the top-level `Admin` module so back-office features and future dashboards can depend on all domain modules without breaking `Identity`'s zero-dependency rule.)*
 - **Dependencies**: **None**.
 - **What it provides to other modules via `IdentityFacade`**:
   - `verifyUserExists(userId)`: Asserts base user existence and active status (`national_id` present when `active`).
@@ -217,3 +225,12 @@ graph TD
 - **Sub-modules**: `requests/` (empty controller/service/repository scaffold).
 - **PostgreSQL Tables Owned**: *None* (removed from current ERD; kept as an empty scaffold for potential future addition).
 - **Allowed Dependencies**: `Rentals`, `Operations`, `Identity`.
+
+---
+
+### 11. Admin
+- **Sub-modules**:
+  - `management`: Super-admin endpoints under `/api/v1/admin/*` for user moderation (`/admin/users/*`), staff provisioning & management (`/admin/staff/*`, including `min_salary`/`max_salary` filtering), moderator provisioning & permissions (`/admin/moderators/*`), and super-admin provisioning (`/admin/admins/*`).
+  - *(Planned: `dashboard` slice backed by PostgreSQL views / materialized views for platform-wide aggregations.)*
+- **Allowed Dependencies**: `Identity`, `Operations`, `Properties`, `Rentals`, `Viewings`, `Discovery`, `Reviews`.
+- **No other business module depends on `Admin`**, keeping the module dependency graph strictly acyclic.

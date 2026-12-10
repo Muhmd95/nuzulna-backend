@@ -38,9 +38,11 @@ All endpoints in this document belong to the **Identity** module and are handled
 
 ```
 Identity Module
-├── internal/auth    ← Auth flows, sessions, OAuth, passwords, tokens, guards & RBAC
-├── internal/users   ← Core user CRUD, /me, national ID, profiles, housemates, landlords
-└── internal/admin   ← Admin user moderation, staff & moderator management, university directory
+├── internal/auth    ← Auth flows, sessions, passwords, tokens, JwtAuthGuard & RolesGuard
+└── internal/users   ← Profiles, housemates, landlord profile lookup
+
+Admin Module (top-level: src/modules/admin)
+└── internal/management ← Super-admin user moderation, staff, moderator & admin management (/admin/*)
 ```
 
 ---
@@ -304,54 +306,49 @@ No HTTP endpoints. Provides:
 
 ---
 
-# 3 · `identity/internal/admin`
+# 3 · `admin/internal/management` *(Top-Level Admin Module)*
 
-> **Owns:** `staff`, `moderators`, `admins`, `universities`, `campuses` (plus admin moderation operations over `users` and `user_credentials`; `students` dropped in `0010`)
+> **Prefix:** `/admin/*` (all endpoints require `Bearer` JWT + `@Roles('admin')`, except `GET /admin/staff` which allows `@Roles('admin', 'moderator')`). Critical roles (`admin`, `moderator`, `staff`) are verified live against PostgreSQL in `RolesGuard`.
 
-A user holds at most one disjoint subtype, enforced by `BEFORE INSERT` triggers (`enforce_subtype_disjointness()`) comparing `users.role_type` to the target subtype table (`0010`).
-
-## 3.1 Admin User Management
+## 3.1 Admin User Management (`/admin/users`)
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
-| `GET` | `/admin/users` | Bearer (admin) | Full user list, no field restrictions (including `national_id`) | `users` |
-| `PATCH` | `/admin/users/:userId/status` | Bearer (admin) | Force `account_status` transition (`pending_verification`, `incomplete_profile`, `active`, `suspended`, `deactivated`) | `users` |
-| `PATCH` | `/admin/users/:userId/role` | Bearer (admin) | Promote or demote `role_type`. Drops old subtype row first before updating `role_type` / inserting new subtype | `users` + subtype table |
-| `DELETE` | `/admin/users/:userId/lockout` | Bearer (admin) | Clear account lockout: reset `failed_attempts = 0`, clear `locked_until`. Does not reset password | `user_credentials` |
+| `GET` | `/admin/users` | Bearer (`admin`) | Keyset-paginated user list (excludes `-1` sentinel). Filter: `search`, `role_type`, `account_status`, `is_locked` | `users`, `user_credentials` |
+| `GET` | `/admin/users/:userId` | Bearer (`admin`) | Full user record + credential lockout metadata | `users`, `user_credentials` |
+| `PATCH` | `/admin/users/:userId` | Bearer (`admin`) | Edit `user_name`, `email`, `phone_number`, `national_id` (re-derives `gender`/`birth_date`) | `users` |
+| `PATCH` | `/admin/users/:userId/status` | Bearer (`admin`) | Force `account_status` transition; revokes sessions on `suspended`/`deactivated` (blocks self & last active admin) | `users`, `user_sessions` |
+| `DELETE` | `/admin/users/:userId` | Bearer (`admin`) | Physical delete when no restricting records exist (`409` if contracts/assignments exist; blocks self & last active admin) | `users` |
+| `DELETE` | `/admin/users/:userId/lockout` | Bearer (`admin`) | Clear account lockout (`failed_attempts = 0`, `last_failed_at = NULL`, `locked_until = NULL`) | `user_credentials` |
 
-## 3.2 Staff — `/staff` (Admin only)
-
-| Method | Path | Auth | Description | Tables |
-| --- | --- | --- | --- | --- |
-| `POST` | `/staff` | Bearer (admin) | Create staff user end-to-end. Body: `{email, job_title, salary, hire_date, working_hours}` | `users`, `staff` |
-| `GET` | `/staff` | Bearer (admin/mod) | List. Filter by `status` | `staff` |
-| `GET` | `/staff/:staffId` | Bearer (admin/mod) | Detail. `salary` visible to admin/moderator only | `staff` |
-| `PATCH` | `/staff/:staffId` | Bearer (admin) | Update `job_title`, `salary`, `working_hours`, `status` | `staff` |
-| `DELETE` | `/staff/:staffId` | Bearer (admin) | Set `status = inactive` | `staff` |
-
-## 3.3 Moderator — `/moderators` (Admin only)
+## 3.2 Staff (`/admin/staff`)
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
-| `POST` | `/moderators` | Bearer (admin) | Create moderator. Body: `{email, scope, can_assign_staff, can_verify_apartments, …}` | `users`, `moderators` |
-| `GET` | `/moderators` | Bearer (admin) | List moderators | `moderators` |
-| `GET` | `/moderators/:moderatorId` | Bearer (admin) | Detail + all `can_*` flags | `moderators` |
-| `PATCH` | `/moderators/:moderatorId` | Bearer (admin) | Update `scope`, any `can_*` permission flag | `moderators` |
-| `DELETE` | `/moderators/:moderatorId` | Bearer (admin) | Hard delete: removes the `moderators` subtype row; the base `users` row reverts to `standard` | `moderators`, `users` |
+| `POST` | `/admin/staff` | Bearer (`admin`) | Create active staff user end-to-end (no email verification needed) | `users`, `user_credentials`, `staff` |
+| `GET` | `/admin/staff` | Bearer (`admin`/`moderator`) | Keyset-paginated list. Filter: `status`, `search`, `min_salary`, `max_salary` | `staff`, `users` |
+| `PATCH` | `/admin/staff/:staffId` | Bearer (`admin`) | Update `job_title`, `salary`, `working_hours`, `status` (revokes sessions if `inactive`) | `staff`, `user_sessions` |
+| `DELETE` | `/admin/staff/:staffId` | Bearer (`admin`) | Soft-offboard (`status = inactive`) and revoke active sessions | `staff`, `user_sessions` |
+
+## 3.3 Moderators (`/admin/moderators`)
+
+| Method | Path | Auth | Description | Tables |
+| --- | --- | --- | --- | --- |
+| `POST` | `/admin/moderators` | Bearer (`admin`) | Create active moderator end-to-end with `scope` and `can_*` flags | `users`, `user_credentials`, `moderators` |
+| `GET` | `/admin/moderators` | Bearer (`admin`) | Keyset-paginated list. Filter: `scope`, `account_status`, `search` | `moderators`, `users` |
+| `PATCH` | `/admin/moderators/:moderatorId` | Bearer (`admin`) | Update `scope` and any `can_*` permission flag | `moderators` |
+| `DELETE` | `/admin/moderators/:moderatorId` | Bearer (`admin`) | Delete `moderators` row, revert `users.role_type` to `standard`, revoke sessions | `moderators`, `users`, `user_sessions` |
+
+## 3.4 Super-Admins (`/admin/admins`)
+
+| Method | Path | Auth | Description | Tables |
+| --- | --- | --- | --- | --- |
+| `POST` | `/admin/admins` | Bearer (`admin`) | Create active super-admin end-to-end | `users`, `user_credentials`, `admins` |
+| `GET` | `/admin/admins` | Bearer (`admin`) | Keyset-paginated list of super-admins. Filter: `account_status`, `search` | `admins`, `users` |
+| `DELETE` | `/admin/admins/:adminId` | Bearer (`admin`) | Demote admin to `standard` and revoke sessions (blocks self & last active admin) | `admins`, `users`, `user_sessions` |
 
 > **Admins (`admins`):** `admins.permissions` was dropped in migration `0010`; admin accounts hold `role_type = 'admin'` and a row in `admins (admin_id, updated_at)`.
-
-## 3.4 University & Campus Directory
-
-Universities and campuses are reference data provisioned by admins (or seeds).
-
-| Method | Path | Auth | Description | Tables |
-| --- | --- | --- | --- | --- |
-| `GET` | `/universities` | Public | List / search universities by `name` or `city` | `universities` |
-| `GET` | `/universities/:universityId` | Public | Single university record (`name`, `city`, `website`) + its `campuses` | `universities`, `campuses` |
-| `POST` | `/admin/universities` | Bearer (admin) | Create university. Body: `{name, city, website?}`. 409 on duplicate name | `universities` |
-| `PATCH` | `/admin/universities/:universityId` | Bearer (admin) | Update `name`, `city`, `website` | `universities` |
-| `DELETE` | `/admin/universities/:universityId` | Bearer (admin) | Remove university (cascades `campuses`) | `universities`, `campuses` |
+> *(Universities/campuses, landlords admin overrides, and cross-domain SQL-view dashboards are deferred to dedicated slices.)*
 
 ---
 

@@ -1,29 +1,23 @@
 # Identity
 
-Other business modules may import `IdentityModule` and inject its exported `IdentityFacade`.
+Other business modules may import `IdentityModule` and inject `IdentityFacade`, or import public auth contracts from `public/` (`auth.decorators.ts`, `auth.types.ts`, `auth.crypto.ts`).
 
-Internal features:
-- `auth/`: Authentication, credentials, OAuth, sessions, verification tokens, and authorization guards/RBAC.
-- `users/`: End-user account lifecycle (`account_status` defaults to `'pending_verification'`; `'active'` requires `national_id`), public/private profiles, JSONB preferences (GIN-indexed), normalized spoken languages, and landlord self-service.
-- `admin/`: Back-office role provisioning (`staff`, `moderators`, `admins`) enforced by `BEFORE INSERT` triggers (`enforce_subtype_disjointness()`), admin user moderation, and university/campus reference directory.
+## Internal Features
 
-## Database tables
+- `auth/`: Registration (standard & landlord), email OTP verification, login/logout/refresh sessions, password reset, global `JwtAuthGuard` and `RolesGuard` (`guards/`), and Argon2id / Egyptian national ID domain helpers (`domain/`).
+- `users/`: Self-service profiles (`/api/v1/me/profile*`), Cloudinary avatar upload/delete, public/reduced profile views (`/api/v1/users/:userId/profile`), housemate discovery (`/api/v1/users/housemates`), and landlord profile lookup (`/api/v1/me/landlord`).
 
-Currently in PostgreSQL (migrations `0001`, `0007`, `0010` — **13 tables**):
-- `users` *(includes legacy deleted-user sentinel `user_id = -1`)*
-- `profiles`
+*(Super-admin back-office management for users, staff, moderators, and admins lives in the top-level `src/modules/admin/` module so `Identity` remains dependency-free.)*
+
+## Database Tables
+
+PostgreSQL identity tables (**13 tables**):
+- `users` *(includes deleted-user sentinel `user_id = -1`; `national_id` is `NOT NULL` since migration `0013`)*
+- `profiles` *(activates `incomplete_profile -> active` on insert via trigger in migration `0016`)*
 - `profile_languages`
 - `user_credentials`
 - `oauth_accounts`
 - `user_sessions`
 - `verification_tokens`
-- `universities`
-- `campuses`
-- `landlords`
-- `staff`
-- `moderators`
-- `admins`
-
-> `students` and `admins.permissions` were dropped in migration `0010`.
-
-`auth/` contains the active auth workflows (`/api/v1/auth/*`). `users/` and `admin/` are clean wired scaffolds ready for feature implementation; do not add fake success responses or in-memory substitutes for PostgreSQL-backed business operations.
+- `universities`, `campuses`
+- `landlords`, `staff`, `moderators`, `admins` *(disjoint subtypes enforced by `enforce_subtype_disjointness()`)*
