@@ -8,22 +8,27 @@ import type {
   ApartmentAccessRecord,
   ApartmentAmenityWithCatalogRecord,
   ApartmentDetailRecord,
+  ApartmentPhotoRecord,
   ApartmentRecord,
   CreateAmenityInput,
   CreateApartmentInput,
+  CreateApartmentPhotosInput,
   CreateRoomInput,
   DeleteApartmentAmenityInput,
+  DeleteApartmentPhotoInput,
   KeysetCursorInput,
   KeysetPageResult,
   ListAmenitiesInput,
   ListApartmentsInput,
   ListMyApartmentsInput,
+  ReorderApartmentPhotosInput,
   ReplaceApartmentAmenitiesInput,
   RoomCompositeKeyInput,
   RoomRecord,
   UpdateAmenityInput,
   UpdateApartmentAmenityInput,
   UpdateApartmentInput,
+  UpdateApartmentPhotoInput,
   UpdateRoomInput,
   UpsertApartmentAmenityInput,
 } from './inventory.types.js';
@@ -58,6 +63,7 @@ const APARTMENT_PHOTO_SELECT = {
   id: true,
   apartment_id: true,
   photo_url: true,
+  public_id: true,
   caption: true,
   display_order: true,
   created_at: true,
@@ -548,6 +554,138 @@ export class InventoryRepository {
             apartment_id: input.apartmentId,
             amenity_id: input.amenityId,
           },
+        },
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  // =========================================================
+  // Apartment Photos
+  // =========================================================
+
+  async findApartmentPhotos(
+    apartmentId: bigint,
+  ): Promise<readonly ApartmentPhotoRecord[]> {
+    return this.prisma.apartment_photos.findMany({
+      where: { apartment_id: apartmentId },
+      orderBy: [{ display_order: 'asc' }, { id: 'asc' }],
+      select: APARTMENT_PHOTO_SELECT,
+    });
+  }
+
+  async findNextApartmentPhotoDisplayOrder(
+    apartmentId: bigint,
+  ): Promise<number> {
+    const aggregate = await this.prisma.apartment_photos.aggregate({
+      where: { apartment_id: apartmentId },
+      _max: { display_order: true },
+    });
+    const maxOrder = aggregate._max.display_order;
+    return maxOrder === null ? 0 : maxOrder + 1;
+  }
+
+  async createApartmentPhotos(
+    input: CreateApartmentPhotosInput,
+  ): Promise<readonly ApartmentPhotoRecord[]> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const created: ApartmentPhotoRecord[] = [];
+        for (const item of input.items) {
+          const row = await tx.apartment_photos.create({
+            data: {
+              apartment_id: input.apartmentId,
+              photo_url: item.photoUrl,
+              public_id: item.publicId,
+              caption: item.caption ?? null,
+              display_order: item.displayOrder,
+            },
+            select: APARTMENT_PHOTO_SELECT,
+          });
+          created.push(row);
+        }
+        return created;
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  async reorderApartmentPhotos(
+    input: ReorderApartmentPhotosInput,
+  ): Promise<readonly ApartmentPhotoRecord[]> {
+    try {
+      const targetIds = input.items.map((item) => item.photoId);
+      const existing = await this.prisma.apartment_photos.findMany({
+        where: {
+          apartment_id: input.apartmentId,
+          id: { in: targetIds },
+        },
+        select: { id: true },
+      });
+
+      if (existing.length !== targetIds.length) {
+        throw DomainError.notFound(
+          'PHOTO_NOT_FOUND',
+          'One or more photos were not found for this apartment.',
+        );
+      }
+
+      for (const item of input.items) {
+        await this.prisma.apartment_photos.update({
+          where: {
+            id: item.photoId,
+            apartment_id: input.apartmentId,
+          },
+          data: { display_order: item.displayOrder },
+        });
+      }
+
+      return await this.prisma.apartment_photos.findMany({
+        where: { apartment_id: input.apartmentId },
+        orderBy: [{ display_order: 'asc' }, { id: 'asc' }],
+        select: APARTMENT_PHOTO_SELECT,
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  async updateApartmentPhoto(
+    input: UpdateApartmentPhotoInput,
+  ): Promise<ApartmentPhotoRecord> {
+    try {
+      return await this.prisma.apartment_photos.update({
+        where: {
+          id: input.photoId,
+          apartment_id: input.apartmentId,
+        },
+        data: {
+          ...(input.caption !== undefined ? { caption: input.caption } : {}),
+          ...(input.displayOrder !== undefined
+            ? { display_order: input.displayOrder }
+            : {}),
+        },
+        select: APARTMENT_PHOTO_SELECT,
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  async deleteApartmentPhoto(
+    input: DeleteApartmentPhotoInput,
+  ): Promise<{ readonly id: bigint; readonly public_id: string | null }> {
+    try {
+      return await this.prisma.apartment_photos.delete({
+        where: {
+          id: input.photoId,
+          apartment_id: input.apartmentId,
+        },
+        select: {
+          id: true,
+          public_id: true,
         },
       });
     } catch (error: unknown) {

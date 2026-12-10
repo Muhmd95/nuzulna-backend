@@ -11,14 +11,24 @@ import {
   Post,
   Put,
   Query,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
   ApiOperation,
   ApiParam,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import {
+  MAX_BATCH_UPLOAD_ASSETS,
+  type MulterUploadedFile,
+} from '../../../../platform/cloudinary/cloudinary.types.js';
+import { createImageMulterOptions } from '../../../../platform/cloudinary/multer.config.js';
 import {
   CurrentUser,
   Public,
@@ -32,6 +42,7 @@ import {
   ApartmentAmenityResponseDto,
   ApartmentDetailResponseDto,
   ApartmentIdParamDto,
+  ApartmentPhotoResponseDto,
   ApartmentResponseDto,
   CreateAmenityDto,
   CreateApartmentDto,
@@ -39,17 +50,22 @@ import {
   ListAmenitiesQueryDto,
   ListAmenitiesResponseDto,
   ListApartmentAmenitiesResponseDto,
+  ListApartmentPhotosResponseDto,
   ListApartmentsQueryDto,
   ListApartmentsResponseDto,
   ListMyApartmentsQueryDto,
   ListRoomsResponseDto,
+  PhotoIdParamDto,
+  ReorderApartmentPhotosDto,
   ReplaceApartmentAmenitiesDto,
   RoomParamsDto,
   RoomResponseDto,
   UpdateAmenityDto,
   UpdateApartmentAmenityDto,
   UpdateApartmentDto,
+  UpdateApartmentPhotoDto,
   UpdateRoomDto,
+  UploadApartmentPhotosBodyDto,
   UpsertApartmentAmenityDto,
 } from './dto/inventory.dto.js';
 import { InventoryService } from './inventory.service.js';
@@ -771,6 +787,234 @@ export class InventoryController {
       user,
       params.apartmentId,
       params.amenityId,
+    );
+  }
+
+  // =========================================================
+  // Apartment Photos
+  // =========================================================
+
+  @Roles('landlord', 'staff', 'moderator', 'admin')
+  @Get('apartments/:apartmentId/photos')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'List photos for an apartment' })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ListApartmentPhotosResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid apartmentId format',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner, staff, moderator, or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment not found',
+  })
+  async listApartmentPhotos(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: ApartmentIdParamDto,
+  ): Promise<ListApartmentPhotosResponseDto> {
+    return this.service.listApartmentPhotos(user, params.apartmentId);
+  }
+
+  @Roles('landlord')
+  @Post('apartments/:apartmentId/photos')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Upload one or more photos for an owned apartment',
+    description:
+      'Accepts 1-10 multipart images under the `files` field, converts and stores them in Cloudinary, and persists photo metadata.',
+  })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @UseInterceptors(
+    FilesInterceptor(
+      'files',
+      MAX_BATCH_UPLOAD_ASSETS,
+      createImageMulterOptions({ maxFiles: MAX_BATCH_UPLOAD_ASSETS }),
+    ),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['files'],
+      properties: {
+        files: {
+          type: 'array',
+          items: { type: 'string', format: 'binary' },
+          description: 'Up to 10 apartment image files (jpeg, png, webp, avif)',
+        },
+        caption: {
+          type: 'string',
+          description: 'Optional photo caption',
+        },
+        display_order: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Optional starting zero-based display order',
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    type: ListApartmentPhotosResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Missing files, invalid metadata, or unsupported image type',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Apartment owner access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment not found',
+  })
+  @ApiResponse({
+    status: HttpStatus.PAYLOAD_TOO_LARGE,
+    description: 'Image exceeds the configured upload size limit',
+  })
+  async uploadApartmentPhotos(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: ApartmentIdParamDto,
+    @UploadedFiles() files: readonly MulterUploadedFile[] | undefined,
+    @Body() dto: UploadApartmentPhotosBodyDto,
+  ): Promise<ListApartmentPhotosResponseDto> {
+    return this.service.uploadApartmentPhotos(
+      user,
+      params.apartmentId,
+      files,
+      dto,
+    );
+  }
+
+  @Roles('landlord', 'admin')
+  @Patch('apartments/:apartmentId/photos/reorder')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Bulk-reorder photos of an apartment (owner or admin)',
+  })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ListApartmentPhotosResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment or one or more photos not found',
+  })
+  async reorderApartmentPhotos(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: ApartmentIdParamDto,
+    @Body() dto: ReorderApartmentPhotosDto,
+  ): Promise<ListApartmentPhotosResponseDto> {
+    return this.service.reorderApartmentPhotos(user, params.apartmentId, dto);
+  }
+
+  @Roles('landlord', 'admin')
+  @Patch('apartments/:apartmentId/photos/:photoId')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Update caption or display_order of an apartment photo',
+  })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiParam({ name: 'photoId', description: 'Apartment photo ID' })
+  @ApiResponse({ status: HttpStatus.OK, type: ApartmentPhotoResponseDto })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment or photo not found',
+  })
+  async updateApartmentPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: PhotoIdParamDto,
+    @Body() dto: UpdateApartmentPhotoDto,
+  ): Promise<ApartmentPhotoResponseDto> {
+    return this.service.updateApartmentPhoto(
+      user,
+      params.apartmentId,
+      params.photoId,
+      dto,
+    );
+  }
+
+  @Roles('landlord', 'admin')
+  @Delete('apartments/:apartmentId/photos/:photoId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Delete an apartment photo (owner or admin)' })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiParam({ name: 'photoId', description: 'Apartment photo ID' })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Apartment photo deleted',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid apartmentId or photoId format',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment or photo not found',
+  })
+  async deleteApartmentPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: PhotoIdParamDto,
+  ): Promise<void> {
+    await this.service.deleteApartmentPhoto(
+      user,
+      params.apartmentId,
+      params.photoId,
     );
   }
 }

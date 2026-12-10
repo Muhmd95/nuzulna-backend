@@ -191,63 +191,26 @@ export class ListAmenitiesResponseDto extends createZodDto(
 // Apartment Photos DTOs
 // =========================================================
 
-export const CreatePhotoUploadUrlSchema = z.object({
-  content_type: z
-    .enum(['image/jpeg', 'image/png', 'image/webp', 'image/avif'], {
-      message:
-        'content_type must be one of image/jpeg, image/png, image/webp, or image/avif.',
-    })
-    .describe('MIME type of the image to upload'),
-  file_size_bytes: z
-    .number()
-    .int('file_size_bytes must be an integer.')
-    .positive('file_size_bytes must be greater than 0.')
-    .describe('Image file size in bytes'),
-});
-
-export class CreatePhotoUploadUrlDto extends createZodDto(
-  CreatePhotoUploadUrlSchema,
-) {}
-
-export const PhotoUploadUrlResponseSchema = z.object({
-  upload_url: z.string().url().describe('Presigned upload target URL'),
-  photo_url: z
-    .string()
-    .describe('Object-storage key or URL to pass to POST /photos'),
-  expires_at: z
-    .string()
-    .datetime()
-    .describe('UTC expiration timestamp for the upload URL'),
-});
-
-export class PhotoUploadUrlResponseDto extends createZodDto(
-  PhotoUploadUrlResponseSchema,
-) {}
-
-export const CreateApartmentPhotoSchema = z.object({
-  photo_url: z
-    .string()
-    .trim()
-    .min(1, 'photo_url is required.')
-    .max(2048, 'photo_url must be at most 2048 characters.')
-    .describe('Stored object-storage key or HTTPS URL of the photo'),
+export const UploadApartmentPhotosBodySchema = z.object({
   caption: z
     .string()
     .trim()
     .min(1, 'Caption cannot be empty.')
     .max(255, 'Caption must be at most 255 characters.')
     .optional()
-    .describe('Optional photo caption'),
-  display_order: z
+    .describe('Optional caption applied when uploading a single photo'),
+  display_order: z.coerce
     .number()
     .int('display_order must be an integer.')
     .min(0, 'display_order must be at least 0.')
-    .default(0)
-    .describe('Zero-based display sort order'),
+    .optional()
+    .describe(
+      'Optional starting zero-based display order (defaults to appending after existing photos)',
+    ),
 });
 
-export class CreateApartmentPhotoDto extends createZodDto(
-  CreateApartmentPhotoSchema,
+export class UploadApartmentPhotosBodyDto extends createZodDto(
+  UploadApartmentPhotosBodySchema,
 ) {}
 
 export const UpdateApartmentPhotoSchema = z

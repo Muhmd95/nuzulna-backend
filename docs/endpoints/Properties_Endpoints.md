@@ -139,16 +139,15 @@ flowchart TD
 
 ## 1.2 Apartment Photos
 
-Binary image bytes are never stored in PostgreSQL; `apartment_photos.photo_url` stores the object-storage key (`profiles.profile_picture_url` precedent).
+Binary image bytes are never stored in PostgreSQL; images are uploaded via `multipart/form-data` (`CloudinaryService`, converted to WebP) and `apartment_photos` stores the CDN `photo_url` plus the Cloudinary `public_id` for cleanup (`profiles.profile_picture_url` / `profile_picture_public_id` precedent).
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
 | `GET` | `/apartments/:apartmentId/photos` | Bearer (owner/staff/mod/admin) | List photos for an apartment ordered by `(display_order ASC, id ASC)` | `apartment_photos` |
-| `POST` | `/apartments/:apartmentId/photos/upload-url` | Bearer (owner) | Generate a presigned object-storage upload URL and object key (`photo_url`) for direct client upload. Body: `{ content_type, file_size_bytes }` | *(none — presigned storage exchange)* |
-| `POST` | `/apartments/:apartmentId/photos` | Bearer (owner) | Persist uploaded photo metadata (`{ photo_url, caption?, display_order? }`). Enforces `display_order >= 0` | `apartment_photos` |
-| `PATCH` | `/apartments/:apartmentId/photos/reorder` | Bearer (owner/admin) | Bulk-update `display_order` for photos of the apartment in one transaction. Body: `{ items: [{ photo_id, display_order }] }` | `apartment_photos` |
+| `POST` | `/apartments/:apartmentId/photos` | Bearer (owner) | Upload 1–10 images (`multipart/form-data`, `files` field, optional `caption`, `display_order`) to Cloudinary and persist `photo_url`, `public_id`, and `display_order >= 0` | `apartment_photos` |
+| `PATCH` | `/apartments/:apartmentId/photos/reorder` | Bearer (owner/admin) | Bulk-update `display_order` for photos of the apartment. Body: `{ items: [{ photo_id, display_order }] }` | `apartment_photos` |
 | `PATCH` | `/apartments/:apartmentId/photos/:photoId` | Bearer (owner/admin) | Update `caption` or `display_order` (`>= 0`) of a single photo | `apartment_photos` |
-| `DELETE` | `/apartments/:apartmentId/photos/:photoId` | Bearer (owner/admin) | Remove a photo record from `apartment_photos` | `apartment_photos` |
+| `DELETE` | `/apartments/:apartmentId/photos/:photoId` | Bearer (owner/admin) | Remove a photo record from `apartment_photos` and best-effort delete its Cloudinary asset (`public_id`) | `apartment_photos` |
 
 ## 1.3 Private Rooms
 
@@ -346,11 +345,11 @@ GET /me/apartments?after_created_at=2026-11-20T12:00:00Z&after_id=105&limit=25
 
 | # | Internal Sub-module | Prefix(es) | Endpoints | Auth |
 | --- | --- | --- | ---:| --- |
-| 1 | `inventory` | `/apartments/*`, `/me/apartments`, `/amenities/*`, `/admin/amenities/*` | 27 | Mixed (2 public) |
+| 1 | `inventory` | `/apartments/*`, `/me/apartments`, `/amenities/*`, `/admin/amenities/*` | 26 | Mixed (2 public) |
 | 2 | `verification` | `/apartments/:id/verification*`, `/verification-requests/*`, `/moderation/verification-requests` | 11 | All authed |
 | 3 | `listings` | `/listings/*`, `/me/listings`, `/apartments/:id/listings`, `/moderation/listings` | 9 | Mixed (1 public, 2 public/optional-auth) |
 | 4 | `properties.facade.ts` & `public/` | *(none — cross-module boundary)* | 0 | — |
-| | **Total** | | **47** | |
+| | **Total** | | **46** | |
 
 ---
 

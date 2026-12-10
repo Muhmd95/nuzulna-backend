@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
 import type { Prisma } from '../../../../generated/prisma/client.js';
+import { CloudinaryService } from '../../../../platform/cloudinary/cloudinary.service.js';
+import type { MulterUploadedFile } from '../../../../platform/cloudinary/cloudinary.types.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type {
   AuthenticatedUser,
@@ -18,16 +20,20 @@ import {
   ListAmenitiesQueryDto,
   ListAmenitiesResponseDto,
   ListApartmentAmenitiesResponseDto,
+  ListApartmentPhotosResponseDto,
   ListApartmentsQueryDto,
   ListApartmentsResponseDto,
   ListMyApartmentsQueryDto,
   ListRoomsResponseDto,
+  ReorderApartmentPhotosDto,
   ReplaceApartmentAmenitiesDto,
   RoomResponseDto,
   UpdateAmenityDto,
   UpdateApartmentAmenityDto,
   UpdateApartmentDto,
+  UpdateApartmentPhotoDto,
   UpdateRoomDto,
+  UploadApartmentPhotosBodyDto,
   UpsertApartmentAmenityDto,
 } from './dto/inventory.dto.js';
 import { InventoryRepository } from './inventory.repository.js';
@@ -47,6 +53,8 @@ export class InventoryService {
   constructor(
     @Inject(InventoryRepository)
     private readonly repository: InventoryRepository,
+    @Inject(CloudinaryService)
+    private readonly cloudinary: CloudinaryService,
     @Inject(Logger)
     private readonly logger: Logger,
   ) {}
@@ -571,6 +579,200 @@ export class InventoryService {
       },
       'Apartment amenity deleted',
     );
+  }
+
+  // =========================================================
+  // Apartment Photos
+  // =========================================================
+
+  async listApartmentPhotos(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+  ): Promise<ListApartmentPhotosResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    await this.assertApartmentAccess(apartmentId, user, 'read');
+
+    const photos = await this.repository.findApartmentPhotos(apartmentId);
+
+    return ListApartmentPhotosResponseDto.create({
+      items: photos.map(toApartmentPhotoDto),
+    } satisfies ListApartmentPhotosResponseDto);
+  }
+
+  async uploadApartmentPhotos(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+    files: readonly MulterUploadedFile[] | undefined,
+    dto: UploadApartmentPhotosBodyDto,
+  ): Promise<ListApartmentPhotosResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const actorId = await this.assertApartmentAccess(
+      apartmentId,
+      user,
+      'write',
+    );
+
+    const startOrder =
+      dto.display_order ??
+      (await this.repository.findNextApartmentPhotoDisplayOrder(apartmentId));
+
+    const uploaded = await this.cloudinary.uploadImages(files, {
+      folder: `apartments/${apartmentIdRaw}`,
+      publicIdPrefix: 'apt',
+    });
+
+    let created: readonly ApartmentPhotoRecord[];
+    try {
+      created = await this.repository.createApartmentPhotos({
+        apartmentId,
+        items: uploaded.map((item, index) => ({
+          photoUrl: item.url,
+          publicId: item.public_id,
+          caption: dto.caption,
+          displayOrder: startOrder + index,
+        })),
+      });
+    } catch (error: unknown) {
+      await this.cleanupCloudinaryAssets(
+        uploaded.map((item) => item.public_id),
+      );
+      throw error;
+    }
+
+    this.logger.log(
+      {
+        actorId: actorId.toString(),
+        apartmentId: apartmentIdRaw,
+        count: created.length,
+      },
+      'Apartment photos uploaded',
+    );
+    return ListApartmentPhotosResponseDto.create({
+      items: created.map(toApartmentPhotoDto),
+    } satisfies ListApartmentPhotosResponseDto);
+  }
+
+  async reorderApartmentPhotos(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+    dto: ReorderApartmentPhotosDto,
+  ): Promise<ListApartmentPhotosResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const actorId = await this.assertApartmentAccess(
+      apartmentId,
+      user,
+      'write',
+    );
+
+    const reordered = await this.repository.reorderApartmentPhotos({
+      apartmentId,
+      items: dto.items.map((item) => ({
+        photoId: parseBigIntId(item.photo_id, 'photo_id'),
+        displayOrder: item.display_order,
+      })),
+    });
+
+    this.logger.log(
+      {
+        actorId: actorId.toString(),
+        apartmentId: apartmentIdRaw,
+        count: dto.items.length,
+      },
+      'Apartment photos reordered',
+    );
+    return ListApartmentPhotosResponseDto.create({
+      items: reordered.map(toApartmentPhotoDto),
+    } satisfies ListApartmentPhotosResponseDto);
+  }
+
+  async updateApartmentPhoto(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+    photoIdRaw: string,
+    dto: UpdateApartmentPhotoDto,
+  ): Promise<ApartmentPhotoResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const photoId = parseBigIntId(photoIdRaw, 'photoId');
+    const actorId = await this.assertApartmentAccess(
+      apartmentId,
+      user,
+      'write',
+    );
+
+    const updated = await this.repository.updateApartmentPhoto({
+      apartmentId,
+      photoId,
+      caption: dto.caption,
+      displayOrder: dto.display_order,
+    });
+
+    this.logger.log(
+      {
+        actorId: actorId.toString(),
+        apartmentId: apartmentIdRaw,
+        photoId: photoIdRaw,
+      },
+      'Apartment photo updated',
+    );
+    return toApartmentPhotoDto(updated);
+  }
+
+  async deleteApartmentPhoto(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+    photoIdRaw: string,
+  ): Promise<void> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const photoId = parseBigIntId(photoIdRaw, 'photoId');
+    const actorId = await this.assertApartmentAccess(
+      apartmentId,
+      user,
+      'write',
+    );
+
+    const deleted = await this.repository.deleteApartmentPhoto({
+      apartmentId,
+      photoId,
+    });
+
+    if (deleted.public_id) {
+      await this.cleanupCloudinaryAssets([deleted.public_id]);
+    }
+
+    this.logger.log(
+      {
+        actorId: actorId.toString(),
+        apartmentId: apartmentIdRaw,
+        photoId: photoIdRaw,
+      },
+      'Apartment photo deleted',
+    );
+  }
+
+  private async cleanupCloudinaryAssets(
+    publicIds: readonly string[],
+  ): Promise<void> {
+    if (publicIds.length === 0) {
+      return;
+    }
+
+    try {
+      if (publicIds.length === 1 && publicIds[0]) {
+        await this.cloudinary.deleteImage({
+          publicId: publicIds[0],
+          invalidate: true,
+        });
+      } else {
+        await this.cloudinary.deleteImages(publicIds, { invalidate: true });
+      }
+    } catch (error: unknown) {
+      // The database transaction is already consistent; a remote orphan is preferable
+      // to failing the HTTP request on cleanup.
+      this.logger.warn(
+        { err: error, publicIds },
+        'Failed to clean up Cloudinary apartment photo asset(s)',
+      );
+    }
   }
 
   private async assertApartmentAccess(

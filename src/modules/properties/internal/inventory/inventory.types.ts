@@ -125,11 +125,16 @@ export interface ApartmentAccessRecord {
 // Apartment Photos Inputs & Records
 // =========================================================
 
-export interface CreateApartmentPhotoInput {
-  readonly apartmentId: bigint;
+export interface CreateApartmentPhotoItemInput {
   readonly photoUrl: string;
+  readonly publicId: string;
   readonly caption?: string | undefined;
   readonly displayOrder: number;
+}
+
+export interface CreateApartmentPhotosInput {
+  readonly apartmentId: bigint;
+  readonly items: readonly CreateApartmentPhotoItemInput[];
 }
 
 export interface UpdateApartmentPhotoInput {
@@ -158,6 +163,7 @@ export interface ApartmentPhotoRecord {
   readonly id: bigint;
   readonly apartment_id: bigint;
   readonly photo_url: string;
+  readonly public_id: string | null;
   readonly caption: string | null;
   readonly display_order: number;
   readonly created_at: Date;
