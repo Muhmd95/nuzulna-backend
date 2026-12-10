@@ -23,12 +23,11 @@ Authorization: Bearer <access_token>
 | `200` | OK |
 | `201` | Created |
 | `204` | No Content |
-| `400` | Bad Request (Zod validation failure) |
+| `400` | Bad Request (Zod validation failure, staff specialization mismatch, or inactive assignee) |
 | `401` | Unauthorized (missing, invalid, or expired token) |
-| `403` | Forbidden (insufficient role, inactive account/staff, missing `can_assign_staff`, or out-of-scope `concern_code`) |
+| `403` | Forbidden (insufficient role or inactive account/staff) |
 | `404` | Not Found (assignment or staff member does not exist) |
 | `409` | Conflict (stale `row_version` optimistic lock failure, invalid `work_status` transition, or scheduling overlap) |
-| `422` | Unprocessable Entity (staff specialization mismatch or inactive assignee) |
 
 ### Module Dependency Rules
 
@@ -36,6 +35,7 @@ Per `test/support/module-boundaries.ts` and `docs/architecture/module-boundaries
 
 - `operations` depends **only** on `identity` (to verify moderators and active staff).
 - Domain request modules (`properties`, `rentals`, `viewings`) depend on `operations` through `OperationsFacade` — **never the reverse**.
+- `admin` manages user/staff/moderator provisioning (`/api/v1/admin/*`) and reads `v_admin_staff_overview`, while **only `moderator` users** create and manage staff assignments in `operations`.
 - This guarantees a strictly acyclic dependency graph (DAG) passing `npm run test:architecture`.
 
 ```mermaid
@@ -69,8 +69,8 @@ flowchart LR
 - **Provisioning:** Admins provision active moderators via `POST /api/v1/admin/moderators` (`account_status = 'active'`, `role_type = 'moderator'`, `moderators` row created).
 - **Guard Pipeline:**
   1. `JwtAuthGuard` validates the Bearer JWT and populates `@CurrentUser()`.
-  2. `RolesGuard` verifies **live against PostgreSQL** that `users.account_status = 'active'`, `users.role_type = 'moderator'` (or `'admin'`), and the matching subtype row exists.
-  3. **Operations Authorization Check:** Enforces `moderators.can_assign_staff === true` for assignment dispatch/mutation routes and checks `moderators.scope` against `concern_code` (`scope = 'all'` grants access to all concern types). **Admins bypass moderator scope and flag restrictions.**
+  2. `RolesGuard` verifies **live against PostgreSQL** that `users.account_status = 'active'`, `users.role_type = 'moderator'` (or `'staff'` on staff routes), and the matching subtype row exists.
+- **Full Moderator Access (No Scope Restrictions):** Every active `moderator` has full operational access across all `concern_code` values by role (`moderators.scope` and `moderation_scope_type` are removed). **Admins do not create or mutate assignments** — assignment dispatch and lifecycle management belong exclusively to `moderator` (and execution transitions to the assigned `staff`).
 
 ### Data Isolation (No HR Leakage)
 
@@ -90,9 +90,9 @@ Staff are divided into two operational specializations via a `staff_type` enum (
 
 - **Frontend UX Filtering:** When assigning a request of a known `concern_code` (e.g., `verification`), the portal calls `GET /api/v1/operations/staff?concern_code=verification`, automatically displaying only `active` `field` staff sorted by lowest active workload. In the full Staff Directory tab, moderators can browse both `field` and `office` staff.
 - **Backend Strict Validation:** On both `POST /operations/assignments` and `POST /operations/assignments/:assignmentId/reassign`, the service validates:
-  1. Target `users.account_status = 'active'` and `staff.status = 'active'`.
-  2. Target `staff.staff_type` matches the required type for `concern_code` (`422` if mismatched).
-  3. On `reassign`, `to_staff_id` differs from the current `staff_id`.
+  1. Target `users.account_status = 'active'` and `staff.status = 'active'` (`400 STAFF_INACTIVE` otherwise).
+  2. Target `staff.staff_type` matches the required type for `concern_code` (`400 STAFF_TYPE_MISMATCH` if mismatched).
+  3. On `reassign`, `to_staff_id` differs from the current `staff_id` (`409 SAME_STAFF_REASSIGNMENT`).
 
 ---
 
@@ -107,7 +107,7 @@ Moderator Portal Sidebar
 ├── 3. Staff Directory      (Field & Office staff list, live workload, availability check & calendar)
 └── [Future F5–F10 Tabs]
     ├── 4. Requests Inbox   (Unassigned verification, viewing, application, and extension requests)
-    └── 5. Moderation       (Listing moderation, review moderation, user moderation per can_* flags)
+    └── 5. Moderation       (Listing moderation, review moderation, user moderation)
 ```
 
 ### Simple 3-Section Dashboard
@@ -119,7 +119,7 @@ The dashboard opens to a clean, single-screen overview containing **3 sections**
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
-│  NUZULNA MODERATOR PORTAL               [Scope: ALL]   [Profile / Logout]  │
+│  NUZULNA MODERATOR PORTAL                               [Profile / Logout]  │
 ├────────────────────────────────────────────────────────────────────────────┤
 │  1. Pending Requests (12)                                   [ View All → ] │
 │   • Verification — Apartment #104 (Nasr City)   · 10m ago     [ Assign ]   │
@@ -213,8 +213,17 @@ Current tables in PostgreSQL (`0003`, `0010`): `staff_assignments` and `assignme
    ```
    *(Requires updating `admin/management` staff provisioning/update/list DTOs and views to support `staff_type`.)*
 
-2. **Unified Event Actor (`assignment_events.actor_user_id`):**
-   Currently `assignment_events.actor_mod_id` references `moderators(moderator_id)`, which prevents recording Staff transitions (`accept`, `decline`, `start`, `complete`, `handover`, `no_show`) or Admin actions. Replacing it with `actor_user_id` referencing `users(user_id)` covers Moderators, Staff, Admins, and System (`NULL`) uniformly:
+2. **Remove Moderator Scope (`moderators.scope` & `moderation_scope_type`):**
+   Moderators have full operational access across all `concern_code` values by role, so `moderators.scope` and `moderation_scope_type` are dropped *(along with updating `admin/management` DTOs/service/repo and `identity.enums.ts`)*:
+   ```sql
+   ALTER TABLE moderators
+     DROP COLUMN scope;
+
+   DROP TYPE moderation_scope_type;
+   ```
+
+3. **Unified Event Actor (`assignment_events.actor_user_id`):**
+   Currently `assignment_events.actor_mod_id` references `moderators(moderator_id)`, which prevents recording Staff transitions (`accept`, `decline`, `start`, `complete`, `no_show`). Replacing it with `actor_user_id` referencing `users(user_id)` covers Moderators, Staff, and System (`NULL`) uniformly:
    ```sql
    ALTER TABLE assignment_events
      DROP CONSTRAINT fk_assignment_events_actor,
@@ -224,11 +233,12 @@ Current tables in PostgreSQL (`0003`, `0010`): `staff_assignments` and `assignme
        FOREIGN KEY (actor_user_id) REFERENCES users (user_id) ON DELETE SET NULL;
    ```
 
-3. **Remove `note_added` from `assignment_event_type`:**
-   Drop `chk_assignment_events_note_added` and recreate `assignment_event_type` without `note_added` (leaving only lifecycle transition events):
+4. **Remove `note_added` and `handed_over` from assignment enums:**
+   Drop `chk_assignment_events_note_added`, `chk_assignment_events_reassigned`, and `chk_staff_assignments_closed_at`, then recreate `assignment_event_type` (without `note_added` and `handed_over`) and `assignment_work_status` (without `handed_over`), and restore the check constraints and column default:
    ```sql
    ALTER TABLE assignment_events
-     DROP CONSTRAINT chk_assignment_events_note_added;
+     DROP CONSTRAINT chk_assignment_events_note_added,
+     DROP CONSTRAINT chk_assignment_events_reassigned;
 
    ALTER TYPE assignment_event_type RENAME TO assignment_event_type_old;
 
@@ -238,7 +248,6 @@ Current tables in PostgreSQL (`0003`, `0010`): `staff_assignments` and `assignme
      'accepted',
      'started',
      'completed',
-     'handed_over',
      'cancelled',
      'declined',
      'no_show'
@@ -249,9 +258,46 @@ Current tables in PostgreSQL (`0003`, `0010`): `staff_assignments` and `assignme
      USING event_type::text::assignment_event_type;
 
    DROP TYPE assignment_event_type_old;
+
+   ALTER TABLE assignment_events
+     ADD CONSTRAINT chk_assignment_events_reassigned
+       CHECK (event_type <> 'reassigned' OR (from_staff_id IS NOT NULL AND to_staff_id IS NOT NULL));
+
+   ALTER TABLE staff_assignments
+     DROP CONSTRAINT chk_staff_assignments_closed_at,
+     ALTER COLUMN work_status DROP DEFAULT;
+
+   ALTER TYPE assignment_work_status RENAME TO assignment_work_status_old;
+
+   CREATE TYPE assignment_work_status AS ENUM (
+     'assigned',
+     'accepted',
+     'in_progress',
+     'completed',
+     'cancelled',
+     'declined',
+     'no_show'
+   );
+
+   ALTER TABLE staff_assignments
+     ALTER COLUMN work_status TYPE assignment_work_status
+     USING work_status::text::assignment_work_status,
+     ALTER COLUMN work_status SET DEFAULT 'assigned';
+
+   ALTER TABLE assignment_events
+     ALTER COLUMN from_status TYPE assignment_work_status
+     USING from_status::text::assignment_work_status,
+     ALTER COLUMN to_status TYPE assignment_work_status
+     USING to_status::text::assignment_work_status;
+
+   DROP TYPE assignment_work_status_old;
+
+   ALTER TABLE staff_assignments
+     ADD CONSTRAINT chk_staff_assignments_closed_at
+       CHECK (closed_at IS NULL OR work_status NOT IN ('assigned', 'accepted', 'in_progress'));
    ```
 
-4. **Operational & Keyset Indexes:**
+5. **Operational & Keyset Indexes:**
    ```sql
    CREATE INDEX idx_staff_assignments_created_keyset
      ON staff_assignments (created_at DESC, assignment_id DESC);
@@ -382,31 +428,27 @@ GROUP BY
 
 ```mermaid
 stateDiagram-v2
-    [*] --> assigned : POST /operations/assignments<br/>(Moderator / Admin / Facade)
+    [*] --> assigned : POST /operations/assignments<br/>(Moderator / Facade)
 
     assigned --> accepted : Staff accept
     assigned --> declined : Staff decline (reason required)
-    assigned --> cancelled : Moderator / Admin cancel
-    assigned --> assigned : Moderator / Admin reassign
+    assigned --> cancelled : Moderator cancel
+    assigned --> assigned : Moderator reassign
 
     accepted --> in_progress : Staff start
-    accepted --> handed_over : Staff handover (reason required)
     accepted --> no_show : Staff no-show
-    accepted --> cancelled : Moderator / Admin cancel
-    accepted --> assigned : Moderator / Admin reassign
+    accepted --> cancelled : Moderator cancel
+    accepted --> assigned : Moderator reassign
 
     in_progress --> completed : Staff complete (outcome_summary)
-    in_progress --> handed_over : Staff handover (reason required)
     in_progress --> no_show : Staff no-show
-    in_progress --> cancelled : Moderator / Admin cancel
-    in_progress --> assigned : Moderator / Admin reassign
+    in_progress --> cancelled : Moderator cancel
+    in_progress --> assigned : Moderator reassign
 
-    declined --> assigned : Moderator / Admin reassign
-    declined --> cancelled : Moderator / Admin cancel
-    handed_over --> assigned : Moderator / Admin reassign
-    handed_over --> cancelled : Moderator / Admin cancel
-    no_show --> assigned : Moderator / Admin reassign
-    no_show --> cancelled : Moderator / Admin cancel
+    declined --> assigned : Moderator reassign
+    declined --> cancelled : Moderator cancel
+    no_show --> assigned : Moderator reassign
+    no_show --> cancelled : Moderator cancel
 
     completed --> [*]
     cancelled --> [*]
@@ -416,15 +458,14 @@ stateDiagram-v2
 
 | From Status | Action | Allowed Actor | To Status | Field & Timestamp Side Effects | Event Logged (`assignment_events`) |
 | --- | --- | --- | --- | --- | --- |
-| *(new)* | Create assignment | Moderator, Admin, Facade | `assigned` | `assigned_at = now()`, `row_version = 1` | `created` (`to_status = 'assigned'`, `to_staff_id`) |
+| *(new)* | Create assignment | Moderator, Facade | `assigned` | `assigned_at = now()`, `row_version = 1` | `created` (`to_status = 'assigned'`, `to_staff_id`) |
 | `assigned` | `accept` | Assigned `staff` | `accepted` | `accepted_at = now()`, `row_version + 1` | `accepted` (`assigned` → `accepted`) |
 | `assigned` | `decline` | Assigned `staff` | `declined` | `closed_at = now()`, `closure_reason`, `row_version + 1` | `declined` (`assigned` → `declined`, `note = closure_reason`) |
 | `accepted` | `start` | Assigned `staff` | `in_progress` | `started_at = now()`, `row_version + 1` | `started` (`accepted` → `in_progress`) |
 | `in_progress` | `complete` | Assigned `staff` | `completed` | `completed_at = now()`, `closed_at = now()`, `outcome_summary`, `row_version + 1` | `completed` (`in_progress` → `completed`, `note = outcome_summary`) |
-| `accepted`, `in_progress` | `handover` | Assigned `staff` | `handed_over` | `closed_at = now()`, `closure_reason`, `row_version + 1` | `handed_over` (`from_status` → `handed_over`, `note = closure_reason`) |
 | `accepted`, `in_progress` | `no-show` | Assigned `staff` | `no_show` | `closed_at = now()`, `closure_reason`, `outcome_summary`, `row_version + 1` | `no_show` (`from_status` → `no_show`, `note`) |
-| `assigned`, `accepted`, `in_progress`, `declined`, `handed_over`, `no_show` | `reassign` | Moderator, Admin | `assigned` | `staff_id = to_staff_id`, `assigned_at = now()`, clears `accepted_at`/`started_at`/`closed_at`/`closure_reason`, `row_version + 1` | `reassigned` (`from_staff_id`, `to_staff_id`, `from_status` → `assigned`, `note = reason`) |
-| `assigned`, `accepted`, `in_progress`, `declined`, `handed_over`, `no_show` | `cancel` | Moderator, Admin | `cancelled` | `closed_at = now()`, `closure_reason`, `row_version + 1` | `cancelled` (`from_status` → `cancelled`, `note = closure_reason`) |
+| `assigned`, `accepted`, `in_progress`, `declined`, `no_show` | `reassign` | Moderator | `assigned` | `staff_id = to_staff_id`, `assigned_at = now()`, clears `accepted_at`/`started_at`/`closed_at`/`closure_reason`, `row_version + 1` | `reassigned` (`from_staff_id`, `to_staff_id`, `from_status` → `assigned`, `note = reason`) |
+| `assigned`, `accepted`, `in_progress`, `declined`, `no_show` | `cancel` | Moderator | `cancelled` | `closed_at = now()`, `closure_reason`, `row_version + 1` | `cancelled` (`from_status` → `cancelled`, `note = closure_reason`) |
 
 ### Database Check Constraints Enforced
 
@@ -451,8 +492,7 @@ stateDiagram-v2
 
 | Method | Path | Roles / Guard | Description |
 | --- | --- | --- | --- |
-| `GET` | `/operations/moderator/me` | `moderator` | Returns the authenticated moderator's `scope`, all `can_*` flags, and derived `allowed_concerns[]` so the portal configures visible sections. |
-| `GET` | `/operations/dashboard` | `moderator`, `admin` | Returns `active_tasks_count` + max 3 `active_tasks_preview` (scoped to `assigned_by_mod_id = currentModerator` where `work_status IN ('assigned', 'accepted', 'in_progress')`) and `active_staff_counts` (`total`, `field`, `office`) + max 3 `active_staff_preview` ordered by lowest active workload. |
+| `GET` | `/operations/dashboard` | `moderator` | Returns `active_tasks_count` + max 3 `active_tasks_preview` (assignments created by `currentModerator` where `work_status IN ('assigned', 'accepted', 'in_progress')`) and `active_staff_counts` (`total`, `field`, `office`) + max 3 `active_staff_preview` ordered by lowest active workload. |
 
 ---
 
@@ -460,22 +500,22 @@ stateDiagram-v2
 
 | Method | Path | Roles / Guard | Query / Params | Response / Behavior |
 | --- | --- | --- | --- | --- |
-| `GET` | `/operations/staff` | `moderator`, `admin` | Query: `status` (`active` \| `on_leave` \| `inactive`, default `active`), `staff_type` (`field` \| `office`), `concern_code` (maps automatically to `field` or `office`), `search` (matches `user_name`, `display_name`, `job_title`), `available_start`, `available_end` (paired ISO datetimes), `sort` (`workload_asc` \| `created_desc`, default `workload_asc`), keyset cursor (`after_staff_id`, `limit`). | Reads from `v_moderator_staff_directory` (no `salary`, `hire_date`, `national_id`). When `available_start`/`available_end` are supplied, computes `is_available_in_window` and `conflicting_slots_count` against scheduled active assignments. |
-| `GET` | `/operations/staff/:staffId/schedule` | `moderator`, `admin`, `staff` (own `:staffId` only) | Param: `staffId`<br>Query: `from` (ISO datetime), `to` (ISO datetime, `to > from`). | Returns staff summary (`staff_id`, `display_name`, `staff_type`, `working_hours`, `staff_status`) and overlapping scheduled assignments (`assignment_id`, `concern_code`, `work_status`, `priority`, `scheduled_start`, `scheduled_end`). |
+| `GET` | `/operations/staff` | `moderator` | Query: `status` (`active` \| `on_leave` \| `inactive`, default `active`), `staff_type` (`field` \| `office`), `concern_code` (maps automatically to `field` or `office`), `search` (matches `user_name`, `display_name`, `job_title`), `available_start`, `available_end` (paired ISO datetimes), `sort` (`workload_asc` \| `created_desc`, default `workload_asc`), keyset cursor (`after_staff_id`, `limit`). | Reads from `v_moderator_staff_directory` (no `salary`, `hire_date`, `national_id`). When `available_start`/`available_end` are supplied, computes `is_available_in_window` and `conflicting_slots_count` against scheduled active assignments. |
+| `GET` | `/operations/staff/:staffId/schedule` | `moderator`, `staff` (own `:staffId` only) | Param: `staffId`<br>Query: `from` (ISO datetime), `to` (ISO datetime, `to > from`). | Returns staff summary (`staff_id`, `display_name`, `staff_type`, `working_hours`, `staff_status`) and overlapping scheduled assignments (`assignment_id`, `concern_code`, `work_status`, `priority`, `scheduled_start`, `scheduled_end`). |
 
 ---
 
-### Group C — Assignments Management (Moderator & Admin)
+### Group C — Assignments Management (Moderator Only)
 
 | Method | Path | Roles / Guard | Request Body / Query | Behavior & Response |
 | --- | --- | --- | --- | --- |
-| `POST` | `/operations/assignments` | `moderator` (`can_assign_staff` + `scope`), `admin` | Body: `staff_id`, `concern_code`, `priority` (`normal` default), `scheduled_start?`, `scheduled_end?`, `due_at?`, `notes?` | Validates active staff, `staff_type` compatibility (`422`), schedule window (`scheduled_end > scheduled_start`), and optional slot conflict check (`409` if overlapping active scheduled assignment). Inserts `staff_assignments` + `assignment_events` (`created`, `actor_user_id`) atomically. Returns `201`. |
-| `GET` | `/operations/assignments` | `moderator` (filtered by `scope`), `admin` | Query: `concern_code`, `work_status` (single or comma-separated), `priority`, `staff_id`, `mine` (`boolean`: filters `assigned_by_mod_id = currentUser`), `active` (`boolean`: filters `assigned`, `accepted`, `in_progress`), `needs_reassign` (`boolean`: filters `declined`, `handed_over`, `no_show`), `scheduled_from`, `scheduled_to`, `after_created_at`, `after_assignment_id`, `limit`. | Keyset-paginated list of assignments (`items`, `next_cursor`, `has_more`) ordered by `(created_at DESC, assignment_id DESC)`. |
-| `GET` | `/operations/assignments/:assignmentId` | `moderator`, `admin`, `staff` (own assignment only) | Param: `assignmentId` | Full assignment details including assignee summary, assigning moderator ID, timestamps, `row_version`, and latest event summary. |
-| `PATCH` | `/operations/assignments/:assignmentId` | `moderator` (`can_assign_staff` + `scope`), `admin` | Body: `row_version` (required), plus at least one of `priority`, `scheduled_start`, `scheduled_end`, `due_at`, `notes`. | Updates open assignment (`assigned`, `accepted`, `in_progress`). Increments `row_version` (`409` on mismatch). |
-| `POST` | `/operations/assignments/:assignmentId/reassign` | `moderator` (`can_assign_staff` + `scope`), `admin` | Body: `to_staff_id`, `reason` (required), `row_version` (required), `scheduled_start?`, `scheduled_end?`, `due_at?` | Validates new staff is active and matches `concern_code` specialization (`422`), resets `work_status` to `assigned`, updates `assigned_at = now()`, clears prior execution timestamps, increments `row_version`, and appends `reassigned` event (`from_staff_id`, `to_staff_id`, `actor_user_id`, `note = reason`). |
-| `POST` | `/operations/assignments/:assignmentId/cancel` | `moderator` (`can_assign_staff` + `scope`), `admin` | Body: `closure_reason` (required), `row_version` (required) | Transitions non-terminal assignment to `cancelled`, sets `closed_at = now()`, increments `row_version`, and logs `cancelled` event. |
-| `GET` | `/operations/assignments/:assignmentId/events` | `moderator`, `admin`, `staff` (own assignment only) | Param: `assignmentId`<br>Query: `after_occurred_at`, `after_event_id`, `limit` | Returns keyset-paginated audit timeline ordered chronologically (`occurred_at DESC, event_id DESC` or ascending timeline) with `actor_user_id` and actor display name. |
+| `POST` | `/operations/assignments` | `moderator` | Body: `staff_id`, `concern_code`, `priority` (`normal` default), `scheduled_start?`, `scheduled_end?`, `due_at?`, `notes?` | Validates active staff (`400 STAFF_INACTIVE`), `staff_type` compatibility (`400 STAFF_TYPE_MISMATCH`), schedule window (`scheduled_end > scheduled_start`), and optional slot conflict check (`409` if overlapping active scheduled assignment). Inserts `staff_assignments` + `assignment_events` (`created`, `actor_user_id`) atomically. Returns `201`. |
+| `GET` | `/operations/assignments` | `moderator` | Query: `concern_code`, `work_status` (single or comma-separated, e.g. `declined,no_show`), `priority`, `staff_id`, `mine` (`boolean`: filters `assigned_by_mod_id = currentUser`), `active` (`boolean`: filters `assigned`, `accepted`, `in_progress`), `needs_reassign` (`boolean`: filters `declined`, `no_show`), `scheduled_from`, `scheduled_to`, `after_created_at`, `after_assignment_id`, `limit`. | Keyset-paginated list of assignments (`items`, `next_cursor`, `has_more`) ordered by `(created_at DESC, assignment_id DESC)`. |
+| `GET` | `/operations/assignments/:assignmentId` | `moderator`, `staff` (own assignment only) | Param: `assignmentId` | Full assignment details including assignee summary, assigning moderator ID, timestamps, `row_version`, and latest event summary. |
+| `PATCH` | `/operations/assignments/:assignmentId` | `moderator` | Body: `row_version` (required), plus at least one of `priority`, `scheduled_start`, `scheduled_end`, `due_at`, `notes`. | Updates open assignment (`assigned`, `accepted`, `in_progress`). Increments `row_version` (`409` on mismatch). |
+| `POST` | `/operations/assignments/:assignmentId/reassign` | `moderator` | Body: `to_staff_id`, `reason` (required), `row_version` (required), `scheduled_start?`, `scheduled_end?`, `due_at?` | Validates new staff is active (`400 STAFF_INACTIVE`) and matches `concern_code` specialization (`400 STAFF_TYPE_MISMATCH`), resets `work_status` to `assigned`, updates `assigned_at = now()`, clears prior execution timestamps, increments `row_version`, and appends `reassigned` event (`from_staff_id`, `to_staff_id`, `actor_user_id`, `note = reason`). |
+| `POST` | `/operations/assignments/:assignmentId/cancel` | `moderator` | Body: `closure_reason` (required), `row_version` (required) | Transitions non-terminal assignment to `cancelled`, sets `closed_at = now()`, increments `row_version`, and logs `cancelled` event. |
+| `GET` | `/operations/assignments/:assignmentId/events` | `moderator`, `staff` (own assignment only) | Param: `assignmentId`<br>Query: `after_occurred_at`, `after_event_id`, `limit` | Returns keyset-paginated audit timeline ordered chronologically (`occurred_at DESC, event_id DESC` or ascending timeline) with `actor_user_id` and actor display name. |
 
 ---
 
@@ -488,7 +528,6 @@ stateDiagram-v2
 | `POST` | `/operations/assignments/:assignmentId/decline` | `staff` (assignee only) | Body: `row_version`, `closure_reason` (required) | `assigned` → `declined` (`closed_at = now()`). Surfaces task for moderator reassignment. |
 | `POST` | `/operations/assignments/:assignmentId/start` | `staff` (assignee only) | Body: `row_version` | `accepted` → `in_progress` (`started_at = now()`). |
 | `POST` | `/operations/assignments/:assignmentId/complete` | `staff` (assignee only) | Body: `row_version`, `outcome_summary` (required) | `in_progress` → `completed` (`completed_at = now()`, `closed_at = now()`). |
-| `POST` | `/operations/assignments/:assignmentId/handover` | `staff` (assignee only) | Body: `row_version`, `closure_reason` (required) | `accepted` \| `in_progress` → `handed_over` (`closed_at = now()`). |
 | `POST` | `/operations/assignments/:assignmentId/no-show` | `staff` (assignee only) | Body: `row_version`, `closure_reason` (required), `outcome_summary?` | `accepted` \| `in_progress` → `no_show` (`closed_at = now()`). |
 
 ---
@@ -515,7 +554,7 @@ stateDiagram-v2
 Update `src/modules/operations/public/operations.types.ts` so its types match Prisma enums (`concern_type`, `assignment_work_status`, `assignment_priority`, `staff_type`) rather than placeholder strings:
 
 - `ConcernCode`: `'verification' | 'viewing' | 'application' | 'extension' | 'maintenance' | 'conversation'`
-- `AssignmentWorkStatus`: `'assigned' | 'accepted' | 'in_progress' | 'completed' | 'handed_over' | 'cancelled' | 'declined' | 'no_show'`
+- `AssignmentWorkStatus`: `'assigned' | 'accepted' | 'in_progress' | 'completed' | 'cancelled' | 'declined' | 'no_show'`
 - `AssignmentPriority`: `'low' | 'normal' | 'high' | 'urgent'`
 - `StaffSpecialization`: `'field' | 'office'`
 
@@ -566,7 +605,7 @@ src/modules/operations/
     │   ├── domain/
     │   │   └── assignment-rules.ts         # Pure TS: concern_code <-> staff_type mapping, state transition matrix
     │   ├── assignments.controller.ts       # Moderator dispatch + Dashboard + Staff work queue routes
-    │   ├── assignments.service.ts          # Authorization (scope/can_assign_staff), transitions, DTO mapping
+    │   ├── assignments.service.ts          # Role/ownership checks, state transitions, DTO mapping
     │   ├── assignments.repository.ts       # Prisma transactions (assignment + event) + keyset queries
     │   ├── assignments.types.ts            # CamelCase Input & snake_case Record interfaces
     │   ├── assignments.module.ts

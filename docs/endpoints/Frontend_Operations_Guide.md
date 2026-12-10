@@ -21,15 +21,14 @@ This guide explains how the frontend team should build and integrate the **Moder
 
 | `user.role_type` | Default Landing Route | Access Scope |
 | :--- | :--- | :--- |
-| `moderator` | `/moderator` | Moderator Portal (Dashboard, Assignments, Staff Directory & Schedules) |
+| `moderator` | `/moderator` | Moderator Portal (Dashboard, Assignments, Staff Directory & Schedules — full operational access) |
 | `staff` | `/staff` | Staff Work Queue (`/operations/me/assignments` + lifecycle actions) |
-| `admin` | `/admin` | Admin Portal (also permitted to call moderator Operations routes) |
+| `admin` | `/admin` | Admin Portal (user/HR management only — does not manage Operations assignments) |
 
 ### Moderator Portal Boot Sequence
 
 Once a `moderator` signs in (or completes silent refresh on reload):
-1. Call `GET /api/v1/operations/moderator/me` to fetch `scope`, `can_*` permission flags, and `allowed_concerns[]`.
-2. Call `GET /api/v1/operations/dashboard` to populate the **Active Tasks** and **Active Staff** dashboard sections.
+1. Call `GET /api/v1/operations/dashboard` to populate the **Active Tasks** and **Active Staff** dashboard sections (no separate moderator-config call needed — moderators have full operational access across all concern types).
 
 ---
 
@@ -37,8 +36,7 @@ Once a `moderator` signs in (or completes silent refresh on reload):
 
 ```mermaid
 flowchart TD
-    BOOT(["Authenticated Moderator"]) --> ME["GET /operations/moderator/me<br/>Load scope & can_* flags"]
-    ME --> DASH["GET /operations/dashboard<br/>Max 3 Active Tasks + Max 3 Active Staff"]
+    BOOT(["Authenticated Moderator"]) --> DASH["GET /operations/dashboard<br/>Max 3 Active Tasks + Max 3 Active Staff"]
 
     DASH -->|"View All Active Tasks"| LIST["GET /operations/assignments?mine=true&active=true"]
     DASH -->|"View All Active Staff"| STAFF["GET /operations/staff?status=active"]
@@ -54,8 +52,8 @@ flowchart TD
 
     STAFF_USER(["Authenticated Staff"]) --> QUEUE["GET /operations/me/assignments"]
     QUEUE -->|"assigned"| ACC_DEC["Accept / Decline"]
-    QUEUE -->|"accepted"| START["Start / Handover / No-Show"]
-    QUEUE -->|"in_progress"| DONE["Complete / Handover / No-Show"]
+    QUEUE -->|"accepted"| START["Start / No-Show"]
+    QUEUE -->|"in_progress"| DONE["Complete / No-Show"]
 ```
 
 ### 2.1 Moderator Dashboard (`/moderator`)
@@ -70,7 +68,7 @@ Keep the landing dashboard focused on **3 simple overview sections**. Every sect
 
 ### 2.2 Assignments List & Detail Drawer (`/moderator/assignments`)
 
-- **Filter Bar:** `concern_code`, `work_status`, `priority`, `staff_id`, `mine` (toggle: *"Created by me"*), `active` (toggle: *"Open tasks only"*), `needs_reassign` (toggle: *"Declined / Handed over / No-show"*), `scheduled_from`, `scheduled_to`.
+- **Filter Bar:** `concern_code`, `work_status`, `priority`, `staff_id`, `mine` (toggle: *"Created by me"*), `active` (toggle: *"Open tasks only"*), `needs_reassign` (toggle: *"Declined / No-show"*), `scheduled_from`, `scheduled_to`.
 - **Pagination:** Infinite scroll or **"Load More"** button using `next_cursor` (`after_created_at`, `after_assignment_id`) when `has_more === true`.
 - **Detail Drawer / Page:**
   - Displays assignment metadata, assignee info, timestamps, and `row_version`.
@@ -88,15 +86,15 @@ Keep the landing dashboard focused on **3 simple overview sections**. Every sect
 
 ### 2.4 Staff Work Queue (`/staff`)
 
-- **My Queue:** Calls `GET /operations/me/assignments` with tabs such as **All**, **Open** (`active=true`), and **Closed** (`completed`, `cancelled`, `declined`, `handed_over`, `no_show`).
+- **My Queue:** Calls `GET /operations/me/assignments` with tabs such as **All**, **Open** (`active=true`), and **Closed** (`completed`, `cancelled`, `declined`, `no_show`).
 - **Action Button Visibility Matrix:** Render action buttons strictly according to `work_status`:
 
 | Current `work_status` | Visible Action Buttons | Modal / Input Required |
 | :--- | :--- | :--- |
 | `assigned` | **Accept**, **Decline** | **Decline** requires `closure_reason` |
-| `accepted` | **Start Work**, **Handover**, **Mark No-Show** | **Handover** & **Mark No-Show** require `closure_reason` (`outcome_summary` optional for no-show) |
-| `in_progress` | **Complete**, **Handover**, **Mark No-Show** | **Complete** requires `outcome_summary`; **Handover** & **No-Show** require `closure_reason` |
-| `completed`, `cancelled`, `declined`, `handed_over`, `no_show` | *(None — read-only badge)* | Terminal or awaiting moderator reassignment |
+| `accepted` | **Start Work**, **Mark No-Show** | **Mark No-Show** requires `closure_reason` (`outcome_summary` optional) |
+| `in_progress` | **Complete**, **Mark No-Show** | **Complete** requires `outcome_summary`; **Mark No-Show** requires `closure_reason` |
+| `completed`, `cancelled`, `declined`, `no_show` | *(None — read-only badge)* | Terminal or awaiting moderator reassignment |
 
 ---
 
@@ -129,7 +127,6 @@ export type AssignmentWorkStatus =
   | 'accepted'
   | 'in_progress'
   | 'completed'
-  | 'handed_over'
   | 'cancelled'
   | 'declined'
   | 'no_show';
@@ -142,19 +139,9 @@ export type AssignmentEventType =
   | 'accepted'
   | 'started'
   | 'completed'
-  | 'handed_over'
   | 'cancelled'
   | 'declined'
   | 'no_show';
-
-export type ModerationScope =
-  | 'all'
-  | 'verifications'
-  | 'viewings'
-  | 'applications'
-  | 'extensions'
-  | 'maintenance'
-  | 'reviews';
 
 /** Client-side helper matching backend specialization validation. */
 export const CONCERN_TO_STAFF_TYPE: Record<ConcernCode, StaffType> = {
@@ -165,18 +152,6 @@ export const CONCERN_TO_STAFF_TYPE: Record<ConcernCode, StaffType> = {
   extension: 'office',
   conversation: 'office',
 };
-
-export interface ModeratorMeResponse {
-  moderator_id: string;
-  scope: ModerationScope;
-  can_assign_staff: boolean;
-  can_verify_students: boolean;
-  can_verify_apartments: boolean;
-  can_moderate_reviews: boolean;
-  can_moderate_listings: boolean;
-  can_manage_users: boolean;
-  allowed_concerns: ConcernCode[];
-}
 
 export interface DashboardActiveTaskPreview {
   assignment_id: string;
@@ -376,38 +351,10 @@ export interface StaffNoShowBody {
 
 ## 4. Endpoint Integration Reference
 
-### 4.1 `GET /api/v1/operations/moderator/me`
-Loads the current moderator's scope and permissions for UI configuration.
-
-- **Allowed roles:** `moderator`
-- **Response (`200 OK`):**
-  ```json
-  {
-    "moderator_id": "10",
-    "scope": "all",
-    "can_assign_staff": true,
-    "can_verify_students": true,
-    "can_verify_apartments": true,
-    "can_moderate_reviews": true,
-    "can_moderate_listings": true,
-    "can_manage_users": true,
-    "allowed_concerns": [
-      "verification",
-      "viewing",
-      "application",
-      "extension",
-      "maintenance",
-      "conversation"
-    ]
-  }
-  ```
-
----
-
-### 4.2 `GET /api/v1/operations/dashboard`
+### 4.1 `GET /api/v1/operations/dashboard`
 Returns the Moderator Dashboard overview: count + max 3 active tasks (owned by the current moderator and not yet completed) and count + max 3 active staff.
 
-- **Allowed roles:** `moderator`, `admin`
+- **Allowed roles:** `moderator`
 - **Response (`200 OK`):**
   ```json
   {
@@ -448,10 +395,10 @@ Returns the Moderator Dashboard overview: count + max 3 active tasks (owned by t
 
 ---
 
-### 4.3 `GET /api/v1/operations/staff`
+### 4.2 `GET /api/v1/operations/staff`
 Lists staff for dispatch and directory views (backed by `v_moderator_staff_directory`).
 
-- **Allowed roles:** `moderator`, `admin`
+- **Allowed roles:** `moderator`
 - **Query Params:**
   - `status`: `"active" | "on_leave" | "inactive"` (defaults to `"active"`)
   - `staff_type`: `"field" | "office"` (optional)
@@ -490,10 +437,10 @@ Lists staff for dispatch and directory views (backed by `v_moderator_staff_direc
 
 ---
 
-### 4.4 `GET /api/v1/operations/staff/:staffId/schedule`
+### 4.3 `GET /api/v1/operations/staff/:staffId/schedule`
 Returns a staff member's scheduled assignment slots inside a `[from, to]` window.
 
-- **Allowed roles:** `moderator`, `admin`, `staff` (own `:staffId` only)
+- **Allowed roles:** `moderator`, `staff` (own `:staffId` only)
 - **Query Params (required):** `from` (ISO UTC), `to` (ISO UTC, `to > from`)
 - **Response (`200 OK`):**
   ```json
@@ -523,10 +470,10 @@ Returns a staff member's scheduled assignment slots inside a `[from, to]` window
 
 ---
 
-### 4.5 `POST /api/v1/operations/assignments`
+### 4.4 `POST /api/v1/operations/assignments`
 Creates a new assignment and logs the initial `created` event atomically.
 
-- **Allowed roles:** `moderator` (`can_assign_staff` + `scope`), `admin`
+- **Allowed roles:** `moderator`
 - **Request Body:**
   ```json
   {
@@ -540,40 +487,40 @@ Creates a new assignment and logs the initial `created` event atomically.
   }
   ```
 - **Response (`201 Created`):** Full `AssignmentItem` with `work_status: "assigned"` and `row_version: 1`.
-- **Errors:** `400 VALIDATION_ERROR`, `403 MODERATOR_PERMISSION_DENIED`, `403 MODERATOR_SCOPE_DENIED`, `404 STAFF_NOT_FOUND`, `409 STAFF_SCHEDULE_CONFLICT`, `422 STAFF_INACTIVE`, `422 STAFF_TYPE_MISMATCH`.
+- **Errors:** `400 VALIDATION_ERROR`, `400 STAFF_INACTIVE`, `400 STAFF_TYPE_MISMATCH`, `404 STAFF_NOT_FOUND`, `409 STAFF_SCHEDULE_CONFLICT`.
 
 ---
 
-### 4.6 `GET /api/v1/operations/assignments`
+### 4.5 `GET /api/v1/operations/assignments`
 Lists assignments with filters and keyset pagination.
 
-- **Allowed roles:** `moderator` (auto-scoped by `moderators.scope`), `admin`
+- **Allowed roles:** `moderator`
 - **Query Params:**
   - `concern_code`: `ConcernCode`
-  - `work_status`: `AssignmentWorkStatus` or comma-separated list (e.g. `declined,handed_over`)
+  - `work_status`: `AssignmentWorkStatus` or comma-separated list (e.g. `declined,no_show`)
   - `priority`: `AssignmentPriority`
   - `staff_id`: `string`
   - `mine`: `boolean` (`true` filters `assigned_by_mod_id = currentUser`)
   - `active`: `boolean` (`true` filters `assigned`, `accepted`, `in_progress`)
-  - `needs_reassign`: `boolean` (`true` filters `declined`, `handed_over`, `no_show`)
+  - `needs_reassign`: `boolean` (`true` filters `declined`, `no_show`)
   - `scheduled_from`, `scheduled_to`: ISO UTC datetimes
   - `after_created_at`, `after_assignment_id`, `limit` (`1–100`, default `20`)
 - **Response (`200 OK`):** `KeysetPage<AssignmentItem, AssignmentKeysetCursor>`
 
 ---
 
-### 4.7 `GET /api/v1/operations/assignments/:assignmentId`
+### 4.6 `GET /api/v1/operations/assignments/:assignmentId`
 Gets full detail for a single assignment plus its latest lifecycle event.
 
-- **Allowed roles:** `moderator`, `admin`, `staff` (own assignment only)
+- **Allowed roles:** `moderator`, `staff` (own assignment only)
 - **Response (`200 OK`):** `AssignmentDetailResponse`
 
 ---
 
-### 4.8 `PATCH /api/v1/operations/assignments/:assignmentId`
+### 4.7 `PATCH /api/v1/operations/assignments/:assignmentId`
 Updates priority, scheduled window, `due_at`, or `notes` on an open assignment (`assigned`, `accepted`, `in_progress`).
 
-- **Allowed roles:** `moderator` (`can_assign_staff` + `scope`), `admin`
+- **Allowed roles:** `moderator`
 - **Request Body:**
   ```json
   {
@@ -589,10 +536,10 @@ Updates priority, scheduled window, `due_at`, or `notes` on an open assignment (
 
 ---
 
-### 4.9 `POST /api/v1/operations/assignments/:assignmentId/reassign`
+### 4.8 `POST /api/v1/operations/assignments/:assignmentId/reassign`
 Transfers an assignment to a different active, specialization-matching staff member, resets `work_status` to `assigned`, and logs a `reassigned` event.
 
-- **Allowed roles:** `moderator` (`can_assign_staff` + `scope`), `admin`
+- **Allowed roles:** `moderator`
 - **Request Body:**
   ```json
   {
@@ -604,14 +551,14 @@ Transfers an assignment to a different active, specialization-matching staff mem
   }
   ```
 - **Response (`200 OK`):** Updated `AssignmentItem` (`staff_id: "22"`, `work_status: "assigned"`, `row_version: 3`).
-- **Errors:** `409 ASSIGNMENT_VERSION_CONFLICT`, `409 INVALID_ASSIGNMENT_TRANSITION`, `409 SAME_STAFF_REASSIGNMENT`, `422 STAFF_TYPE_MISMATCH`, `422 STAFF_INACTIVE`.
+- **Errors:** `400 STAFF_TYPE_MISMATCH`, `400 STAFF_INACTIVE`, `409 ASSIGNMENT_VERSION_CONFLICT`, `409 INVALID_ASSIGNMENT_TRANSITION`, `409 SAME_STAFF_REASSIGNMENT`.
 
 ---
 
-### 4.10 `POST /api/v1/operations/assignments/:assignmentId/cancel`
+### 4.9 `POST /api/v1/operations/assignments/:assignmentId/cancel`
 Cancels any non-terminal assignment with a mandatory reason.
 
-- **Allowed roles:** `moderator` (`can_assign_staff` + `scope`), `admin`
+- **Allowed roles:** `moderator`
 - **Request Body:**
   ```json
   {
@@ -623,10 +570,10 @@ Cancels any non-terminal assignment with a mandatory reason.
 
 ---
 
-### 4.11 `GET /api/v1/operations/assignments/:assignmentId/events`
+### 4.10 `GET /api/v1/operations/assignments/:assignmentId/events`
 Returns the append-only lifecycle audit timeline for an assignment.
 
-- **Allowed roles:** `moderator`, `admin`, `staff` (own assignment only)
+- **Allowed roles:** `moderator`, `staff` (own assignment only)
 - **Query Params:** `after_occurred_at`, `after_event_id`, `limit` (`1–100`, default `20`)
 - **Response (`200 OK`):**
   ```json
@@ -653,7 +600,7 @@ Returns the append-only lifecycle audit timeline for an assignment.
 
 ---
 
-### 4.12 `GET /api/v1/operations/me/assignments`
+### 4.11 `GET /api/v1/operations/me/assignments`
 Lists assignments assigned to the authenticated staff user.
 
 - **Allowed roles:** `staff`
@@ -662,7 +609,7 @@ Lists assignments assigned to the authenticated staff user.
 
 ---
 
-### 4.13 Staff Lifecycle Action Endpoints
+### 4.12 Staff Lifecycle Action Endpoints
 All staff transition endpoints require `@Roles('staff')`, verify the caller is the assigned `staff_id`, and enforce optimistic locking via `row_version`:
 
 | Endpoint | Body | Transition |
@@ -671,7 +618,6 @@ All staff transition endpoints require `@Roles('staff')`, verify the caller is t
 | `POST /operations/assignments/:assignmentId/decline` | `{ "row_version": 1, "closure_reason": "..." }` | `assigned` → `declined` |
 | `POST /operations/assignments/:assignmentId/start` | `{ "row_version": 2 }` | `accepted` → `in_progress` |
 | `POST /operations/assignments/:assignmentId/complete` | `{ "row_version": 3, "outcome_summary": "..." }` | `in_progress` → `completed` |
-| `POST /operations/assignments/:assignmentId/handover` | `{ "row_version": 2, "closure_reason": "..." }` | `accepted` \| `in_progress` → `handed_over` |
 | `POST /operations/assignments/:assignmentId/no-show` | `{ "row_version": 2, "closure_reason": "...", "outcome_summary": "..." }` | `accepted` \| `in_progress` → `no_show` |
 
 ---
@@ -686,7 +632,7 @@ All staff transition endpoints require `@Roles('staff')`, verify the caller is t
    - Always clear `next_cursor` and reset `items` to `[]` whenever any filter or sort parameter changes.
 3. **Smart Staff Picker:**
    - When opening the Assign or Reassign modal for a given `concern_code`, call `GET /operations/staff?concern_code=${concernCode}&status=active` (and pass `available_start` + `available_end` if a schedule slot is entered).
-   - Use `CONCERN_TO_STAFF_TYPE[concernCode]` on the client to display clear labels (*"Showing Field Staff"* / *"Showing Office Staff"*).
+   - Use `CONCERN_TO_STAFF_TYPE[concernCode]` on the client to display clear labels (*"Showing Field Staff"* / *"Showing Office Staff"*), while still handling `400 STAFF_TYPE_MISMATCH`.
 4. **Opaque String IDs & UTC Timestamps:**
    - Never coerce `assignment_id`, `staff_id`, or `event_id` to JS `number` (`BigInt` strings can exceed `Number.MAX_SAFE_INTEGER`).
    - Send all dates in UTC ISO 8601 format (`date.toISOString()`) and format to the user's local timezone only in the UI layer.
@@ -699,7 +645,7 @@ Errors use the global `GlobalExceptionFilter` envelope described in [Frontend_Au
 
 ```json
 {
-  "statusCode": 422,
+  "statusCode": 400,
   "errorCode": "STAFF_TYPE_MISMATCH",
   "message": "Verification assignments require field staff.",
   "details": { "concern_code": "verification", "staff_type": "office" },
@@ -712,18 +658,16 @@ Errors use the global `GlobalExceptionFilter` envelope described in [Frontend_Au
 | HTTP | `errorCode` | Recommended Frontend Action |
 | :--- | :--- | :--- |
 | `400` | `VALIDATION_ERROR` | Map `details[].field` + `details[].message` to form inputs |
+| `400` | `STAFF_TYPE_MISMATCH` | Show inline error and refresh picker with `concern_code` filter |
+| `400` | `STAFF_INACTIVE` | Refresh active staff list (`status=active`) |
 | `403` | `INSUFFICIENT_ROLE` | Redirect user to their allowed portal or show 403 page |
 | `403` | `ACCOUNT_UNAVAILABLE` | Clear session state and show suspended/inactive account notice |
-| `403` | `MODERATOR_PERMISSION_DENIED` | Disable Assign / Reassign / Cancel controls (`can_assign_staff === false`) |
-| `403` | `MODERATOR_SCOPE_DENIED` | Hide or mark concern types outside `allowed_concerns` as restricted |
 | `404` | `ASSIGNMENT_NOT_FOUND` | Close detail drawer and remove item from cached list |
 | `404` | `STAFF_NOT_FOUND` | Refresh staff directory dropdown |
 | `409` | `ASSIGNMENT_VERSION_CONFLICT` | Re-fetch `GET /operations/assignments/:id` and prompt user to retry |
 | `409` | `INVALID_ASSIGNMENT_TRANSITION` | Refresh assignment detail so UI buttons sync with latest `work_status` |
 | `409` | `STAFF_SCHEDULE_CONFLICT` | Highlight schedule picker and offer **View Schedule** for that staff member |
 | `409` | `SAME_STAFF_REASSIGNMENT` | Show inline validation error on `to_staff_id` selector |
-| `422` | `STAFF_TYPE_MISMATCH` | Show inline error and refresh picker with `concern_code` filter |
-| `422` | `STAFF_INACTIVE` | Refresh active staff list (`status=active`) |
 
 ---
 
@@ -743,7 +687,6 @@ import type {
   EventKeysetCursor,
   KeysetPage,
   ModeratorDashboardResponse,
-  ModeratorMeResponse,
   ReassignAssignmentBody,
   StaffCompleteBody,
   StaffDirectoryItem,
@@ -776,9 +719,6 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
 }
 
 export const operationsApi = {
-  getModeratorMe: () =>
-    apiFetch('/operations/moderator/me').then((r) => parseJson<ModeratorMeResponse>(r)),
-
   getDashboard: () =>
     apiFetch('/operations/dashboard').then((r) => parseJson<ModeratorDashboardResponse>(r)),
 
@@ -894,12 +834,6 @@ export const operationsApi = {
       body: JSON.stringify(body),
     }).then((r) => parseJson<AssignmentItem>(r)),
 
-  handoverAssignment: (assignmentId: string, body: StaffReasonBody) =>
-    apiFetch(`/operations/assignments/${assignmentId}/handover`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }).then((r) => parseJson<AssignmentItem>(r)),
-
   noShowAssignment: (assignmentId: string, body: StaffNoShowBody) =>
     apiFetch(`/operations/assignments/${assignmentId}/no-show`, {
       method: 'POST',
@@ -916,4 +850,4 @@ export const operationsApi = {
 > **Contract-First Handoff:** This guide defines the agreed API contract for **F4 (Operations Module)** ahead of backend route implementation so the frontend team can build layouts, state management, and MSW/stub mocks in parallel.
 
 - **Pending Requests Dashboard Card:** The **Pending Requests** section (max 3 items + **View All**) will connect to domain endpoints delivered in **F5 (`Properties`)**, **F7 (`Viewings` & `Rentals`)**, and **F9 (`Rentals` extensions)**. Until those slices ship, mock the Pending Requests list on the client and wire **Assign** either to a standalone **Create Assignment** modal (`POST /operations/assignments`) or to a local mock queue.
-- **No Notes Endpoint:** `assignment_events` tracks lifecycle transitions only (`created`, `reassigned`, `accepted`, `started`, `completed`, `handed_over`, `cancelled`, `declined`, `no_show`). Use the `notes` field on `POST` / `PATCH /operations/assignments` for operational instructions.
+- **No Notes Endpoint:** `assignment_events` tracks lifecycle transitions only (`created`, `reassigned`, `accepted`, `started`, `completed`, `cancelled`, `declined`, `no_show`). Use the `notes` field on `POST` / `PATCH /operations/assignments` for operational instructions.
