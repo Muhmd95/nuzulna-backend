@@ -8,6 +8,7 @@ import type {
 } from '../../../identity/public/auth.types.js';
 import {
   AmenityResponseDto,
+  ApartmentAmenityResponseDto,
   ApartmentDetailResponseDto,
   ApartmentPhotoResponseDto,
   ApartmentResponseDto,
@@ -16,14 +17,18 @@ import {
   CreateRoomDto,
   ListAmenitiesQueryDto,
   ListAmenitiesResponseDto,
+  ListApartmentAmenitiesResponseDto,
   ListApartmentsQueryDto,
   ListApartmentsResponseDto,
   ListMyApartmentsQueryDto,
   ListRoomsResponseDto,
+  ReplaceApartmentAmenitiesDto,
   RoomResponseDto,
   UpdateAmenityDto,
+  UpdateApartmentAmenityDto,
   UpdateApartmentDto,
   UpdateRoomDto,
+  UpsertApartmentAmenityDto,
 } from './dto/inventory.dto.js';
 import { InventoryRepository } from './inventory.repository.js';
 import type {
@@ -428,6 +433,146 @@ export class InventoryService {
     );
   }
 
+  // =========================================================
+  // Apartment Amenities
+  // =========================================================
+
+  async listApartmentAmenities(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+  ): Promise<ListApartmentAmenitiesResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    await this.assertApartmentAccess(apartmentId, user, 'read');
+
+    const rows = await this.repository.findApartmentAmenities(apartmentId);
+
+    return ListApartmentAmenitiesResponseDto.create({
+      items: rows.map(toApartmentAmenityItem),
+    } satisfies ListApartmentAmenitiesResponseDto);
+  }
+
+  async replaceApartmentAmenities(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+    dto: ReplaceApartmentAmenitiesDto,
+  ): Promise<ListApartmentAmenitiesResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const actorId = await this.assertApartmentAccess(
+      apartmentId,
+      user,
+      'write',
+    );
+
+    const rows = await this.repository.replaceApartmentAmenities({
+      apartmentId,
+      items: dto.items.map((item) => ({
+        amenityId: parseBigIntId(item.amenity_id, 'amenity_id'),
+        quantity: item.quantity,
+      })),
+    });
+
+    this.logger.log(
+      {
+        actorId: actorId.toString(),
+        apartmentId: apartmentIdRaw,
+        count: rows.length,
+      },
+      'Apartment amenities replaced',
+    );
+    return ListApartmentAmenitiesResponseDto.create({
+      items: rows.map(toApartmentAmenityItem),
+    } satisfies ListApartmentAmenitiesResponseDto);
+  }
+
+  async upsertApartmentAmenity(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+    amenityIdRaw: string,
+    dto: UpsertApartmentAmenityDto,
+  ): Promise<ApartmentAmenityResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const amenityId = parseBigIntId(amenityIdRaw, 'amenityId');
+    const actorId = await this.assertApartmentAccess(
+      apartmentId,
+      user,
+      'write',
+    );
+
+    const saved = await this.repository.upsertApartmentAmenity({
+      apartmentId,
+      amenityId,
+      quantity: dto.quantity,
+    });
+
+    this.logger.log(
+      {
+        actorId: actorId.toString(),
+        apartmentId: apartmentIdRaw,
+        amenityId: amenityIdRaw,
+        quantity: dto.quantity,
+      },
+      'Apartment amenity upserted',
+    );
+    return toApartmentAmenityResponse(saved);
+  }
+
+  async updateApartmentAmenity(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+    amenityIdRaw: string,
+    dto: UpdateApartmentAmenityDto,
+  ): Promise<ApartmentAmenityResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const amenityId = parseBigIntId(amenityIdRaw, 'amenityId');
+    const actorId = await this.assertApartmentAccess(
+      apartmentId,
+      user,
+      'write',
+    );
+
+    const updated = await this.repository.updateApartmentAmenity({
+      apartmentId,
+      amenityId,
+      quantity: dto.quantity,
+    });
+
+    this.logger.log(
+      {
+        actorId: actorId.toString(),
+        apartmentId: apartmentIdRaw,
+        amenityId: amenityIdRaw,
+        quantity: dto.quantity,
+      },
+      'Apartment amenity quantity updated',
+    );
+    return toApartmentAmenityResponse(updated);
+  }
+
+  async deleteApartmentAmenity(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+    amenityIdRaw: string,
+  ): Promise<void> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const amenityId = parseBigIntId(amenityIdRaw, 'amenityId');
+    const actorId = await this.assertApartmentAccess(
+      apartmentId,
+      user,
+      'write',
+    );
+
+    await this.repository.deleteApartmentAmenity({ apartmentId, amenityId });
+
+    this.logger.log(
+      {
+        actorId: actorId.toString(),
+        apartmentId: apartmentIdRaw,
+        amenityId: amenityIdRaw,
+      },
+      'Apartment amenity deleted',
+    );
+  }
+
   private async assertApartmentAccess(
     apartmentId: bigint,
     user: AuthenticatedUser,
@@ -614,6 +759,15 @@ function toApartmentDetailDto(
     rooms: record.rooms.map(toRoomDto),
     amenities: record.apartment_amenities.map(toApartmentAmenityItem),
   } satisfies ApartmentDetailResponseDto);
+}
+
+function toApartmentAmenityResponse(
+  record: ApartmentAmenityWithCatalogRecord,
+): ApartmentAmenityResponseDto {
+  return ApartmentAmenityResponseDto.create({
+    apartment_id: record.apartment_id.toString(),
+    ...toApartmentAmenityItem(record),
+  } satisfies ApartmentAmenityResponseDto);
 }
 
 function toApartmentAmenityItem(record: ApartmentAmenityWithCatalogRecord): {

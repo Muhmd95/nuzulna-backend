@@ -9,6 +9,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
@@ -27,6 +28,8 @@ import type { AuthenticatedUser } from '../../../identity/public/auth.types.js';
 import {
   AmenityIdParamDto,
   AmenityResponseDto,
+  ApartmentAmenityParamsDto,
+  ApartmentAmenityResponseDto,
   ApartmentDetailResponseDto,
   ApartmentIdParamDto,
   ApartmentResponseDto,
@@ -35,15 +38,19 @@ import {
   CreateRoomDto,
   ListAmenitiesQueryDto,
   ListAmenitiesResponseDto,
+  ListApartmentAmenitiesResponseDto,
   ListApartmentsQueryDto,
   ListApartmentsResponseDto,
   ListMyApartmentsQueryDto,
   ListRoomsResponseDto,
+  ReplaceApartmentAmenitiesDto,
   RoomParamsDto,
   RoomResponseDto,
   UpdateAmenityDto,
+  UpdateApartmentAmenityDto,
   UpdateApartmentDto,
   UpdateRoomDto,
+  UpsertApartmentAmenityDto,
 } from './dto/inventory.dto.js';
 import { InventoryService } from './inventory.service.js';
 
@@ -569,5 +576,201 @@ export class InventoryController {
     @Param() params: RoomParamsDto,
   ): Promise<void> {
     await this.service.deleteRoom(user, params.apartmentId, params.roomNumber);
+  }
+
+  // =========================================================
+  // Apartment Amenities
+  // =========================================================
+
+  @Roles('landlord', 'staff', 'moderator', 'admin')
+  @Get('apartments/:apartmentId/amenities')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'List amenities linked to an apartment' })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ListApartmentAmenitiesResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid apartmentId format',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner, staff, moderator, or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment not found',
+  })
+  async listApartmentAmenities(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: ApartmentIdParamDto,
+  ): Promise<ListApartmentAmenitiesResponseDto> {
+    return this.service.listApartmentAmenities(user, params.apartmentId);
+  }
+
+  @Roles('landlord', 'admin')
+  @Put('apartments/:apartmentId/amenities')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Replace the full amenity set of an apartment (owner or admin)',
+  })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ListApartmentAmenitiesResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment or catalog amenity not found',
+  })
+  async replaceApartmentAmenities(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: ApartmentIdParamDto,
+    @Body() dto: ReplaceApartmentAmenitiesDto,
+  ): Promise<ListApartmentAmenitiesResponseDto> {
+    return this.service.replaceApartmentAmenities(
+      user,
+      params.apartmentId,
+      dto,
+    );
+  }
+
+  @Roles('landlord', 'admin')
+  @Put('apartments/:apartmentId/amenities/:amenityId')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Attach or update a single apartment amenity (owner or admin)',
+  })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiParam({ name: 'amenityId', description: 'Catalog amenity ID' })
+  @ApiResponse({ status: HttpStatus.OK, type: ApartmentAmenityResponseDto })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment or catalog amenity not found',
+  })
+  async upsertApartmentAmenity(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: ApartmentAmenityParamsDto,
+    @Body() dto: UpsertApartmentAmenityDto,
+  ): Promise<ApartmentAmenityResponseDto> {
+    return this.service.upsertApartmentAmenity(
+      user,
+      params.apartmentId,
+      params.amenityId,
+      dto,
+    );
+  }
+
+  @Roles('landlord', 'admin')
+  @Patch('apartments/:apartmentId/amenities/:amenityId')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary:
+      'Update the quantity of an existing apartment amenity (owner or admin)',
+  })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiParam({ name: 'amenityId', description: 'Catalog amenity ID' })
+  @ApiResponse({ status: HttpStatus.OK, type: ApartmentAmenityResponseDto })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment or apartment amenity link not found',
+  })
+  async updateApartmentAmenity(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: ApartmentAmenityParamsDto,
+    @Body() dto: UpdateApartmentAmenityDto,
+  ): Promise<ApartmentAmenityResponseDto> {
+    return this.service.updateApartmentAmenity(
+      user,
+      params.apartmentId,
+      params.amenityId,
+      dto,
+    );
+  }
+
+  @Roles('landlord', 'admin')
+  @Delete('apartments/:apartmentId/amenities/:amenityId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Remove an amenity link from an apartment (owner or admin)',
+  })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiParam({ name: 'amenityId', description: 'Catalog amenity ID' })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Apartment amenity removed',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid apartmentId or amenityId format',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment or apartment amenity link not found',
+  })
+  async deleteApartmentAmenity(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: ApartmentAmenityParamsDto,
+  ): Promise<void> {
+    await this.service.deleteApartmentAmenity(
+      user,
+      params.apartmentId,
+      params.amenityId,
+    );
   }
 }

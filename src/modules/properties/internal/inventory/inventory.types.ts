@@ -223,6 +223,8 @@ export interface UpsertApartmentAmenityInput {
   readonly quantity: number;
 }
 
+export type UpdateApartmentAmenityInput = UpsertApartmentAmenityInput;
+
 export interface DeleteApartmentAmenityInput {
   readonly apartmentId: bigint;
   readonly amenityId: bigint;

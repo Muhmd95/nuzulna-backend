@@ -446,7 +446,7 @@ export class ReplaceApartmentAmenitiesDto extends createZodDto(
   ReplaceApartmentAmenitiesSchema,
 ) {}
 
-export const UpsertApartmentAmenitySchema = z.object({
+const ApartmentAmenityQuantitySchema = z.object({
   quantity: z
     .number()
     .int('quantity must be an integer.')
@@ -454,8 +454,16 @@ export const UpsertApartmentAmenitySchema = z.object({
     .describe('Quantity of this amenity in the apartment (>= 1)'),
 });
 
+export const UpsertApartmentAmenitySchema = ApartmentAmenityQuantitySchema;
+
 export class UpsertApartmentAmenityDto extends createZodDto(
   UpsertApartmentAmenitySchema,
+) {}
+
+export const UpdateApartmentAmenitySchema = ApartmentAmenityQuantitySchema;
+
+export class UpdateApartmentAmenityDto extends createZodDto(
+  UpdateApartmentAmenitySchema,
 ) {}
 
 export const ApartmentAmenityItemSchema = z.object({

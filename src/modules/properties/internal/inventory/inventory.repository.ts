@@ -6,21 +6,26 @@ import type { Prisma } from '../../../../generated/prisma/client.js';
 import type {
   AmenityRecord,
   ApartmentAccessRecord,
+  ApartmentAmenityWithCatalogRecord,
   ApartmentDetailRecord,
   ApartmentRecord,
   CreateAmenityInput,
   CreateApartmentInput,
   CreateRoomInput,
+  DeleteApartmentAmenityInput,
   KeysetCursorInput,
   KeysetPageResult,
   ListAmenitiesInput,
   ListApartmentsInput,
   ListMyApartmentsInput,
+  ReplaceApartmentAmenitiesInput,
   RoomCompositeKeyInput,
   RoomRecord,
   UpdateAmenityInput,
+  UpdateApartmentAmenityInput,
   UpdateApartmentInput,
   UpdateRoomInput,
+  UpsertApartmentAmenityInput,
 } from './inventory.types.js';
 
 const AMENITY_SELECT = {
@@ -436,6 +441,112 @@ export class InventoryRepository {
           apartment_id_room_number: {
             apartment_id: input.apartmentId,
             room_number: input.roomNumber,
+          },
+        },
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  // =========================================================
+  // Apartment Amenities
+  // =========================================================
+
+  async findApartmentAmenities(
+    apartmentId: bigint,
+  ): Promise<readonly ApartmentAmenityWithCatalogRecord[]> {
+    return this.prisma.apartment_amenities.findMany({
+      where: { apartment_id: apartmentId },
+      orderBy: { amenity_id: 'asc' },
+      select: APARTMENT_AMENITY_SELECT,
+    });
+  }
+
+  async replaceApartmentAmenities(
+    input: ReplaceApartmentAmenitiesInput,
+  ): Promise<readonly ApartmentAmenityWithCatalogRecord[]> {
+    try {
+      await this.prisma.apartment_amenities.deleteMany({
+        where: { apartment_id: input.apartmentId },
+      });
+
+      if (input.items.length > 0) {
+        await this.prisma.apartment_amenities.createMany({
+          data: input.items.map((item) => ({
+            apartment_id: input.apartmentId,
+            amenity_id: item.amenityId,
+            quantity: item.quantity,
+          })),
+        });
+      }
+
+      return await this.prisma.apartment_amenities.findMany({
+        where: { apartment_id: input.apartmentId },
+        orderBy: { amenity_id: 'asc' },
+        select: APARTMENT_AMENITY_SELECT,
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  async upsertApartmentAmenity(
+    input: UpsertApartmentAmenityInput,
+  ): Promise<ApartmentAmenityWithCatalogRecord> {
+    try {
+      return await this.prisma.apartment_amenities.upsert({
+        where: {
+          apartment_id_amenity_id: {
+            apartment_id: input.apartmentId,
+            amenity_id: input.amenityId,
+          },
+        },
+        create: {
+          apartment_id: input.apartmentId,
+          amenity_id: input.amenityId,
+          quantity: input.quantity,
+        },
+        update: {
+          quantity: input.quantity,
+        },
+        select: APARTMENT_AMENITY_SELECT,
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  async updateApartmentAmenity(
+    input: UpdateApartmentAmenityInput,
+  ): Promise<ApartmentAmenityWithCatalogRecord> {
+    try {
+      return await this.prisma.apartment_amenities.update({
+        where: {
+          apartment_id_amenity_id: {
+            apartment_id: input.apartmentId,
+            amenity_id: input.amenityId,
+          },
+        },
+        data: {
+          quantity: input.quantity,
+        },
+        select: APARTMENT_AMENITY_SELECT,
+      });
+    } catch (error: unknown) {
+      mapInventoryPersistenceError(error);
+    }
+  }
+
+  async deleteApartmentAmenity(
+    input: DeleteApartmentAmenityInput,
+  ): Promise<void> {
+    try {
+      await this.prisma.apartment_amenities.delete({
+        where: {
+          apartment_id_amenity_id: {
+            apartment_id: input.apartmentId,
+            amenity_id: input.amenityId,
           },
         },
       });

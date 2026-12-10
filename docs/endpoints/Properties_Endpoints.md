@@ -181,8 +181,9 @@ Binary image bytes are never stored in PostgreSQL; `apartment_photos.photo_url` 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
 | `GET` | `/apartments/:apartmentId/amenities` | Bearer (owner/staff/mod/admin) | List amenities linked to an apartment with `quantity`, `name`, and `category` | `apartment_amenities`, `amenities` |
-| `PUT` | `/apartments/:apartmentId/amenities` | Bearer (owner/admin) | Replace the apartment's full amenity set in one transaction. Body: `{ items: [{ amenity_id, quantity }] }` (`quantity >= 1`) | `apartment_amenities`, `amenities` (check) |
+| `PUT` | `/apartments/:apartmentId/amenities` | Bearer (owner/admin) | Replace the apartment's full amenity set. Body: `{ items: [{ amenity_id, quantity }] }` (`quantity >= 1`) | `apartment_amenities`, `amenities` (check) |
 | `PUT` | `/apartments/:apartmentId/amenities/:amenityId` | Bearer (owner/admin) | Attach or update a single amenity on the apartment (`UPSERT` on `(apartment_id, amenity_id)`). Body: `{ quantity }` (`>= 1`) | `apartment_amenities`, `amenities` (check) |
+| `PATCH` | `/apartments/:apartmentId/amenities/:amenityId` | Bearer (owner/admin) | Update `quantity` (`>= 1`) of an existing amenity link on the apartment (`404` if not attached). Body: `{ quantity }` | `apartment_amenities` |
 | `DELETE` | `/apartments/:apartmentId/amenities/:amenityId` | Bearer (owner/admin) | Remove an amenity link from the apartment | `apartment_amenities` |
 
 ---
@@ -345,11 +346,11 @@ GET /me/apartments?after_created_at=2026-11-20T12:00:00Z&after_id=105&limit=25
 
 | # | Internal Sub-module | Prefix(es) | Endpoints | Auth |
 | --- | --- | --- | ---:| --- |
-| 1 | `inventory` | `/apartments/*`, `/me/apartments`, `/amenities/*`, `/admin/amenities/*` | 26 | Mixed (2 public) |
+| 1 | `inventory` | `/apartments/*`, `/me/apartments`, `/amenities/*`, `/admin/amenities/*` | 27 | Mixed (2 public) |
 | 2 | `verification` | `/apartments/:id/verification*`, `/verification-requests/*`, `/moderation/verification-requests` | 11 | All authed |
 | 3 | `listings` | `/listings/*`, `/me/listings`, `/apartments/:id/listings`, `/moderation/listings` | 9 | Mixed (1 public, 2 public/optional-auth) |
 | 4 | `properties.facade.ts` & `public/` | *(none — cross-module boundary)* | 0 | — |
-| | **Total** | | **46** | |
+| | **Total** | | **47** | |
 
 ---
 
