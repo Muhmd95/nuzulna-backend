@@ -1,8 +1,8 @@
 import type {
   account_status,
   gender_type,
-  moderation_scope_type,
   staff_status,
+  staff_type,
   user_role_type,
 } from '../../../../generated/prisma/enums.js';
 
@@ -72,10 +72,12 @@ export interface CreateStaffInput extends BaseProvisionInput {
   readonly hireDate: Date;
   readonly workingHours: number;
   readonly status: staff_status;
+  readonly staffType: staff_type;
 }
 
 export interface AdminListStaffInput extends KeysetCursorInput {
   readonly status?: staff_status | undefined;
+  readonly staffType?: staff_type | undefined;
   readonly search?: string | undefined;
   readonly minSalary?: number | undefined;
   readonly maxSalary?: number | undefined;
@@ -87,6 +89,7 @@ export interface UpdateStaffInput {
   readonly salary?: number | undefined;
   readonly workingHours?: number | undefined;
   readonly status?: staff_status | undefined;
+  readonly staffType?: staff_type | undefined;
 }
 
 export interface StaffMemberRecord {
@@ -96,6 +99,7 @@ export interface StaffMemberRecord {
   readonly hire_date: Date;
   readonly working_hours: number;
   readonly status: staff_status;
+  readonly staff_type: staff_type;
   readonly updated_at: Date;
   readonly users: {
     readonly user_name: string;
@@ -106,8 +110,28 @@ export interface StaffMemberRecord {
   };
 }
 
+export interface AdminStaffOverviewRecord {
+  readonly staff_id: bigint;
+  readonly user_name: string;
+  readonly email: string;
+  readonly phone_number: string | null;
+  readonly national_id: string;
+  readonly display_name: string | null;
+  readonly job_title: string;
+  readonly staff_type: staff_type;
+  readonly salary: number;
+  readonly hire_date: Date;
+  readonly working_hours: number;
+  readonly staff_status: staff_status;
+  readonly account_status: account_status;
+  readonly active_assignments_count: number;
+  readonly total_completed_count: number;
+  readonly total_declined_count: number;
+  readonly created_at: Date;
+  readonly updated_at: Date;
+}
+
 export interface CreateModeratorInput extends BaseProvisionInput {
-  readonly scope: moderation_scope_type;
   readonly canAssignStaff: boolean;
   readonly canVerifyStudents: boolean;
   readonly canVerifyApartments: boolean;
@@ -117,14 +141,12 @@ export interface CreateModeratorInput extends BaseProvisionInput {
 }
 
 export interface AdminListModeratorsInput extends KeysetCursorInput {
-  readonly scope?: moderation_scope_type | undefined;
   readonly accountStatus?: account_status | undefined;
   readonly search?: string | undefined;
 }
 
 export interface UpdateModeratorInput {
   readonly moderatorId: bigint;
-  readonly scope?: moderation_scope_type | undefined;
   readonly canAssignStaff?: boolean | undefined;
   readonly canVerifyStudents?: boolean | undefined;
   readonly canVerifyApartments?: boolean | undefined;
@@ -135,7 +157,6 @@ export interface UpdateModeratorInput {
 
 export interface ModeratorRecord {
   readonly moderator_id: bigint;
-  readonly scope: moderation_scope_type;
   readonly can_assign_staff: boolean;
   readonly can_verify_students: boolean;
   readonly can_verify_apartments: boolean;

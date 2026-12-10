@@ -170,9 +170,8 @@ export class ManagementController {
   }
 
   @Get('staff')
-  @Roles('admin', 'moderator')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'List staff members (admin and moderator)' })
+  @ApiOperation({ summary: 'List staff members' })
   @ApiResponse({ status: HttpStatus.OK, type: AdminListStaffResponseDto })
   async listStaff(
     @Query() query: AdminListStaffQueryDto,
@@ -238,7 +237,7 @@ export class ManagementController {
 
   @Patch('moderators/:moderatorId')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Update moderator scope or permission flags' })
+  @ApiOperation({ summary: 'Update moderator permission flags' })
   @ApiParam({ name: 'moderatorId', description: 'Moderator user ID' })
   @ApiResponse({ status: HttpStatus.OK, type: ModeratorResponseDto })
   @ApiResponse({

@@ -4,7 +4,6 @@ import {
   gender_type,
   landlord_owner_type,
   languages,
-  moderation_scope_type,
   staff_status,
   user_role_type,
   verification_purpose,
@@ -64,18 +63,6 @@ export const StaffStatus = {
   INACTIVE: staff_status.inactive,
 } as const;
 export type StaffStatus = (typeof StaffStatus)[keyof typeof StaffStatus];
-
-export const ModerationScopeType = {
-  ALL: moderation_scope_type.all,
-  VERIFICATIONS: moderation_scope_type.verifications,
-  VIEWINGS: moderation_scope_type.viewings,
-  APPLICATIONS: moderation_scope_type.applications,
-  EXTENSIONS: moderation_scope_type.extensions,
-  MAINTENANCE: moderation_scope_type.maintenance,
-  REVIEWS: moderation_scope_type.reviews,
-} as const;
-export type ModerationScopeType =
-  (typeof ModerationScopeType)[keyof typeof ModerationScopeType];
 
 export const Language = {
   ENGLISH: languages.english,
