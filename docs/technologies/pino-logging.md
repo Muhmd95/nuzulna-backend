@@ -53,15 +53,23 @@ The `genReqId` handler:
 2. Reuses the existing ID or generates a fresh cryptographic UUID (`randomUUID()`).
 3. Attaches `x-request-id` to the HTTP response header so clients and frontend apps can reference it for support.
 
-### Feature 3: Automatic Sensitive Data Redaction
-To prevent accidental leakage of PII or credentials, sensitive paths are automatically masked:
+### Feature 3: Compact Serializers & Sensitive Data Redaction
+To keep logs readable and prevent leaking PII or raw HTTP headers:
+- Custom `serializers` keep only `req: { id, method, url }` and `res: { statusCode }` (stripping verbose request/response header dumps).
+- `quietReqLogger: true` prevents attaching the `req` object to business service logs.
+- `customLogLevel` maps `4xx` responses to `warn` and `5xx` responses to `error`.
+- Sensitive paths are redacted as defense-in-depth:
 ```typescript
 redact: {
   paths: [
     'req.headers.authorization',
     'req.headers.cookie',
     'req.body.password',
+    'req.body.new_password',
+    'req.body.current_password',
     'req.body.token',
+    'req.body.refresh_token',
+    'req.body.otp',
   ],
   censor: '[REDACTED]',
 }
@@ -69,14 +77,14 @@ redact: {
 
 ### Feature 4: Environment-Aware Output Formatting
 - **In Development (`NODE_ENV=development`)**:
-  Uses `pino-pretty` to print colorized, human-friendly single lines with timestamps and active `[traceId]` tags:
+  Uses `pino-pretty` to print thin, colorized single lines with `HH:MM:ss` timestamps, `[traceId:spanId]`, and concise HTTP summaries (`customSuccessMessage` / `customErrorMessage`):
   ```text
-  [2026-11-14 16:30:15.123 +0200] INFO: [4bf92f3577b34da6a3ce929d0e0e4736] request completed {"res":{"statusCode":200},"responseTime":12}
+  [09:16:03] INFO: [4bf92f3577b34da6a3ce929d0e0e4736:00f067aa0ba902b7] GET /api/v1/admin/users -> 200 (12ms)
   ```
 - **In Production (`NODE_ENV=production`)**:
   Emits high-performance, single-line NDJSON directly to `stdout`, ready for ingestion by Grafana Loki, ELK, Datadog, or AWS CloudWatch:
   ```json
-  {"level":30,"time":1763130615123,"traceId":"4bf92f3577b34da6a3ce929d0e0e4736","spanId":"00f067aa0ba902b7","msg":"request completed","req":{"method":"GET","url":"/api/v1/health"},"res":{"statusCode":200},"responseTime":12}
+  {"level":30,"time":1763130615123,"traceId":"4bf92f3577b34da6a3ce929d0e0e4736","spanId":"00f067aa0ba902b7","msg":"GET /api/v1/health -> 200 (12ms)","req":{"id":"...","method":"GET","url":"/api/v1/health"},"res":{"statusCode":200},"responseTime":12}
   ```
 
 ---
