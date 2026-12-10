@@ -1,0 +1,228 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaService } from '../../../../../platform/database/prisma.service.js';
+import { InventoryRepository } from '../inventory.repository.js';
+
+describe('InventoryRepository', () => {
+  const now = new Date('2026-12-01T10:00:00.000Z');
+
+  it('lists amenities with keyset pagination and computes nextCursor when extra row exists', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        id: 10n,
+        name: 'Wi-Fi',
+        category: 'connectivity',
+        created_at: new Date('2026-12-02T10:00:00.000Z'),
+        updated_at: now,
+      },
+      {
+        id: 9n,
+        name: 'AC',
+        category: 'comfort',
+        created_at: new Date('2026-12-01T10:00:00.000Z'),
+        updated_at: now,
+      },
+    ]);
+    const repo = new InventoryRepository({
+      amenities: { findMany },
+    } as unknown as PrismaService);
+
+    const page = await repo.findAmenities({
+      name: 'wi',
+      limit: 1,
+      cursor: { afterCreatedAt: now, afterId: 20n },
+    });
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+        take: 2,
+      }),
+    );
+    expect(page.items).toHaveLength(1);
+    expect(page.nextCursor).toEqual({
+      afterCreatedAt: new Date('2026-12-02T10:00:00.000Z'),
+      afterId: 10n,
+    });
+  });
+
+  it('maps duplicate amenity name and restricting FK on deleteAmenity to DomainError.conflict', async () => {
+    const create = vi.fn().mockRejectedValue({
+      code: 'P2002',
+      meta: { target: ['uq_amenities_name'] },
+    });
+    const del = vi.fn().mockRejectedValue({
+      code: 'P2003',
+      meta: {
+        driverAdapterError: {
+          cause: {
+            originalCode: '23503',
+            constraint: 'fk_apartment_amenities_amenity',
+          },
+        },
+      },
+    });
+    const repo = new InventoryRepository({
+      amenities: { create, delete: del },
+    } as unknown as PrismaService);
+
+    await expect(repo.createAmenity({ name: 'Wi-Fi' })).rejects.toMatchObject({
+      code: 'AMENITY_ALREADY_EXISTS',
+      category: 'CONFLICT',
+    });
+
+    await expect(repo.deleteAmenity(5n)).rejects.toMatchObject({
+      code: 'AMENITY_IN_USE',
+      category: 'CONFLICT',
+    });
+  });
+
+  it('creates rooms with capacity=1, maps pk_rooms conflict, and checks active listings', async () => {
+    const create = vi.fn().mockRejectedValue({
+      code: 'P2002',
+      meta: {
+        driverAdapterError: {
+          cause: { originalCode: '23505', constraint: 'pk_rooms' },
+        },
+      },
+    });
+    const count = vi.fn().mockResolvedValue(1);
+    const del = vi.fn().mockRejectedValue({
+      code: 'P2003',
+      meta: {
+        driverAdapterError: {
+          cause: {
+            originalCode: '23503',
+            constraint: 'fk_contracts_rental_application',
+          },
+        },
+      },
+    });
+    const repo = new InventoryRepository({
+      rooms: { create, delete: del },
+      listings: { count },
+    } as unknown as PrismaService);
+
+    await expect(
+      repo.createRoom({
+        apartmentId: 1n,
+        roomNumber: 1,
+        hasPrivateBathroom: true,
+        furnished: true,
+      }),
+    ).rejects.toMatchObject({
+      code: 'ROOM_ALREADY_EXISTS',
+      category: 'CONFLICT',
+    });
+
+    await expect(
+      repo.hasActiveListingForRoom({ apartmentId: 1n, roomNumber: 1 }),
+    ).resolves.toBe(true);
+    expect(count).toHaveBeenCalledWith({
+      where: {
+        apartment_id: 1n,
+        room_number: 1,
+        listing_status: { in: ['published', 'paused'] },
+      },
+    });
+
+    await expect(
+      repo.deleteRoom({ apartmentId: 1n, roomNumber: 1 }),
+    ).rejects.toMatchObject({
+      code: 'RESOURCE_HAS_ACTIVE_CONTRACTS',
+      category: 'CONFLICT',
+    });
+  });
+
+  it('replaces apartment amenities without transaction and maps missing amenity_id FK to 404', async () => {
+    const deleteMany = vi.fn().mockResolvedValue({ count: 1 });
+    const createMany = vi.fn().mockResolvedValue({ count: 2 });
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        apartment_id: 3n,
+        amenity_id: 7n,
+        quantity: 2,
+        amenities: { id: 7n, name: 'AC', category: 'comfort' },
+      },
+    ]);
+    const repo = new InventoryRepository({
+      apartment_amenities: { deleteMany, createMany, findMany },
+    } as unknown as PrismaService);
+
+    const rows = await repo.replaceApartmentAmenities({
+      apartmentId: 3n,
+      items: [{ amenityId: 7n, quantity: 2 }],
+    });
+
+    expect(deleteMany).toHaveBeenCalledWith({ where: { apartment_id: 3n } });
+    expect(createMany).toHaveBeenCalledWith({
+      data: [{ apartment_id: 3n, amenity_id: 7n, quantity: 2 }],
+    });
+    expect(rows).toHaveLength(1);
+
+    const update = vi.fn().mockRejectedValue({ code: 'P2025' });
+    const repoNotFound = new InventoryRepository({
+      apartment_amenities: { update },
+    } as unknown as PrismaService);
+
+    await expect(
+      repoNotFound.updateApartmentAmenity({
+        apartmentId: 3n,
+        amenityId: 99n,
+        quantity: 4,
+      }),
+    ).rejects.toMatchObject({
+      code: 'RESOURCE_NOT_FOUND',
+      category: 'NOT_FOUND',
+    });
+  });
+
+  it('reorders apartment photos directly on prisma and throws PHOTO_NOT_FOUND on mismatched IDs', async () => {
+    const findMany = vi.fn().mockResolvedValueOnce([{ id: 1n }]);
+    const update = vi.fn();
+    const repo = new InventoryRepository({
+      apartment_photos: { findMany, update },
+    } as unknown as PrismaService);
+
+    await expect(
+      repo.reorderApartmentPhotos({
+        apartmentId: 5n,
+        items: [
+          { photoId: 1n, displayOrder: 0 },
+          { photoId: 2n, displayOrder: 1 },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      code: 'PHOTO_NOT_FOUND',
+      category: 'NOT_FOUND',
+    });
+    expect(update).not.toHaveBeenCalled();
+
+    const ordered = [
+      {
+        id: 2n,
+        apartment_id: 5n,
+        photo_url: 'https://cdn.example/2.webp',
+        public_id: 'nuzulna/apartments/5/apt_2',
+        caption: null,
+        display_order: 0,
+        created_at: now,
+        updated_at: now,
+      },
+    ];
+    findMany
+      .mockResolvedValueOnce([{ id: 1n }, { id: 2n }])
+      .mockResolvedValueOnce(ordered);
+    update.mockResolvedValue({});
+
+    const result = await repo.reorderApartmentPhotos({
+      apartmentId: 5n,
+      items: [
+        { photoId: 2n, displayOrder: 0 },
+        { photoId: 1n, displayOrder: 1 },
+      ],
+    });
+
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(result).toEqual(ordered);
+  });
+});
