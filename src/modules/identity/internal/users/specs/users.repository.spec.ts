@@ -154,8 +154,6 @@ describe('UsersRepository', () => {
     });
   });
 
-  
-
   it('clears the picture only when one is stored', async () => {
     const { repository, profiles } = createSut();
     profiles.findUnique.mockResolvedValue({
@@ -199,8 +197,14 @@ describe('UsersRepository', () => {
 
     profiles.update.mockRejectedValueOnce({ code: 'P2025' });
     await expect(
-      repository.updateHousemateStatus({ userId: 42n, openToHousemates: false }),
-    ).rejects.toMatchObject({ code: 'PROFILE_NOT_FOUND', category: 'NOT_FOUND' });
+      repository.updateHousemateStatus({
+        userId: 42n,
+        openToHousemates: false,
+      }),
+    ).rejects.toMatchObject({
+      code: 'PROFILE_NOT_FOUND',
+      category: 'NOT_FOUND',
+    });
   });
 
   it('queries public housemates excluding caller with keyset cursor and filters', async () => {

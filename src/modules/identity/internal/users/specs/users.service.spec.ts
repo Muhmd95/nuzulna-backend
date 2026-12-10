@@ -402,17 +402,17 @@ describe('UsersService', () => {
     };
     repositoryMock.findLandlordByUserId.mockResolvedValueOnce(landlordRow);
 
-    await expect(
-      service.getMyLandlordProfile(landlordCaller),
-    ).resolves.toEqual({
-      landlord_id: '42',
-      owner_type: 'agency',
-      business_name: 'Nuzulna Homes',
-      business_phone: '01000000000',
-      registration_no: 'REG-1',
-      about: 'Trusted agency',
-      created_at: '2026-12-01T10:00:00.000Z',
-      updated_at: '2026-12-02T10:00:00.000Z',
-    });
+    await expect(service.getMyLandlordProfile(landlordCaller)).resolves.toEqual(
+      {
+        landlord_id: '42',
+        owner_type: 'agency',
+        business_name: 'Nuzulna Homes',
+        business_phone: '01000000000',
+        registration_no: 'REG-1',
+        about: 'Trusted agency',
+        created_at: '2026-12-01T10:00:00.000Z',
+        updated_at: '2026-12-02T10:00:00.000Z',
+      },
+    );
   });
 });
