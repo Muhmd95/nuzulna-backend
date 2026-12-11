@@ -8,6 +8,7 @@ import { TelemetryModule } from './platform/telemetry/telemetry.module.js';
 import { AppLoggerModule } from './platform/logger/logger.module.js';
 import { NotificationsModule } from './platform/notifications/notifications.module.js';
 import { CloudinaryModule } from './platform/cloudinary/cloudinary.module.js';
+import { MailerModule } from './platform/mailer/mailer.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { OperationsModule } from './modules/operations/operations.module.js';
 import { PropertiesModule } from './modules/properties/properties.module.js';
@@ -28,6 +29,7 @@ import { AdminModule } from './modules/admin/admin.module.js';
     AppLoggerModule,
     NotificationsModule,
     CloudinaryModule,
+    MailerModule,
     IdentityModule,
     OperationsModule,
     PropertiesModule,

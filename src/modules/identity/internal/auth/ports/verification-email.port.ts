@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
 import { ConfigurationService } from '../../../../../platform/configuration/configuration.service.js';
+import { MailerService } from '../../../../../platform/mailer/mailer.service.js';
 
 export const VERIFICATION_EMAIL_PORT = Symbol('VERIFICATION_EMAIL_PORT');
 
@@ -87,5 +88,55 @@ export class DevVerificationEmailAdapter implements VerificationEmailPort {
       'Password reset email dispatch queued without external mail provider',
     );
     return Promise.resolve();
+  }
+}
+
+/**
+ * SMTP email-delivery adapter backed by MailerService.
+ * Falls back to DevVerificationEmailAdapter when MAIL_HOST is not configured.
+ */
+@Injectable()
+export class SmtpVerificationEmailAdapter implements VerificationEmailPort {
+  private readonly devFallback: DevVerificationEmailAdapter;
+
+  constructor(
+    @Inject(MailerService)
+    private readonly mailer: MailerService,
+    @Inject(ConfigurationService)
+    private readonly config: ConfigurationService,
+    @Inject(Logger)
+    logger: Logger,
+  ) {
+    this.devFallback = new DevVerificationEmailAdapter(config, logger);
+  }
+
+  async sendAccountVerificationOtp(
+    payload: VerificationEmailPayload,
+  ): Promise<void> {
+    if (!this.config.isMailerConfigured) {
+      return this.devFallback.sendAccountVerificationOtp(payload);
+    }
+
+    await this.mailer.sendMail({
+      to: payload.email,
+      subject: 'Nuzulna — Verify your email address',
+      text: `Hi ${payload.userName},\n\nYour Nuzulna verification code is: ${payload.otp}\n\nThis code expires at ${payload.expiresAt.toISOString()}.\n`,
+      html: `<p>Hi ${payload.userName},</p><p>Your Nuzulna verification code is: <strong>${payload.otp}</strong></p><p>This code expires at ${payload.expiresAt.toISOString()}.</p>`,
+    });
+  }
+
+  async sendPasswordResetLink(
+    payload: PasswordResetEmailPayload,
+  ): Promise<void> {
+    if (!this.config.isMailerConfigured) {
+      return this.devFallback.sendPasswordResetLink(payload);
+    }
+
+    await this.mailer.sendMail({
+      to: payload.email,
+      subject: 'Nuzulna — Reset your password',
+      text: `Hi ${payload.userName},\n\nReset your Nuzulna password using this link:\n${payload.resetUrl}\n\nThis link expires at ${payload.expiresAt.toISOString()}.\n`,
+      html: `<p>Hi ${payload.userName},</p><p>Reset your Nuzulna password using this link:</p><p><a href="${payload.resetUrl}">${payload.resetUrl}</a></p><p>This link expires at ${payload.expiresAt.toISOString()}.</p>`,
+    });
   }
 }

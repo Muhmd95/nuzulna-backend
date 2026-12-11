@@ -86,6 +86,33 @@ export const envSchema = z
       )
       .default('nuzulna'),
     UPLOAD_MAX_FILE_SIZE_MB: z.coerce.number().int().min(1).max(20).default(5),
+    MAIL_HOST: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
+    MAIL_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    MAIL_SECURE: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    MAIL_USER: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
+    MAIL_PASS: z
+      .string()
+      .min(1)
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
+    MAIL_FROM: z
+      .string()
+      .trim()
+      .min(1)
+      .default('Nuzulna <no-reply@nuzulna.local>'),
   })
   .superRefine((data, ctx) => {
     if (
@@ -118,6 +145,16 @@ export const envSchema = z
           });
         }
       }
+    }
+
+    if ((data.MAIL_USER !== undefined) !== (data.MAIL_PASS !== undefined)) {
+      const missingKey =
+        data.MAIL_USER === undefined ? 'MAIL_USER' : 'MAIL_PASS';
+      ctx.addIssue({
+        code: 'custom',
+        path: [missingKey],
+        message: `${missingKey} is required when SMTP authentication is partially configured.`,
+      });
     }
   });
 
