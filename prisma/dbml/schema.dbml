@@ -35,11 +35,11 @@ Table apartment_photos {
   id BigInt [pk, increment]
   apartment_id BigInt [not null]
   photo_url String [not null]
+  public_id String
   caption String
   display_order Int [not null, default: 0]
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
-  public_id String
   apartments apartments [not null]
 
   Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'

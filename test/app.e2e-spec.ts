@@ -10,11 +10,14 @@ import { AuthenticationRepository } from '../src/modules/identity/internal/auth/
 import { UsersRepository } from '../src/modules/identity/internal/users/users.repository.js';
 import { AssignmentsRepository } from '../src/modules/operations/internal/assignments/assignments.repository.js';
 import { SchedulesRepository } from '../src/modules/operations/internal/schedules/schedules.repository.js';
+import { InventoryRepository } from '../src/modules/properties/internal/inventory/inventory.repository.js';
 import {
   CurrentUser,
   Public,
 } from '../src/modules/identity/public/auth.decorators.js';
 import type { AuthenticatedUser } from '../src/modules/identity/public/auth.types.js';
+import { Prisma } from '../src/generated/prisma/client.js';
+import { CloudinaryService } from '../src/platform/cloudinary/cloudinary.service.js';
 import { configureHttp } from '../src/platform/http/configure-http.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { DomainError } from '../src/shared/errors/index.js';
@@ -912,6 +915,45 @@ describe('Operations API (e2e)', () => {
     findAssignmentsMock.mockReset();
     transitionAssignmentByStaffMock.mockReset();
     findStaffDirectoryMock.mockReset();
+describe('Properties Inventory (e2e)', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+  const prismaFindUserMock = vi.fn();
+  const findAmenitiesMock = vi.fn();
+  const createAmenityMock = vi.fn();
+  const createApartmentMock = vi.fn();
+  const findApartmentAccessInfoMock = vi.fn();
+  const countApartmentRoomsMock = vi.fn();
+  const updateApartmentMock = vi.fn();
+  const hasActiveListingForRoomMock = vi.fn();
+  const deleteRoomMock = vi.fn();
+  const updateApartmentAmenityMock = vi.fn();
+  const findNextApartmentPhotoDisplayOrderMock = vi.fn();
+  const createApartmentPhotosMock = vi.fn();
+  const uploadImagesMock = vi.fn();
+
+  beforeEach(async () => {
+    prismaFindUserMock.mockReset();
+    findAmenitiesMock.mockReset();
+    createAmenityMock.mockReset();
+    createApartmentMock.mockReset();
+    findApartmentAccessInfoMock.mockReset();
+    countApartmentRoomsMock.mockReset();
+    updateApartmentMock.mockReset();
+    hasActiveListingForRoomMock.mockReset();
+    deleteRoomMock.mockReset();
+    updateApartmentAmenityMock.mockReset();
+    findNextApartmentPhotoDisplayOrderMock.mockReset();
+    createApartmentPhotosMock.mockReset();
+    uploadImagesMock.mockReset();
+
+    prismaFindUserMock.mockResolvedValue({
+      role_type: 'admin',
+      account_status: 'active',
+      admins: { admin_id: 1n },
+      moderators: null,
+      staff: null,
+    });
 
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
@@ -958,6 +1000,28 @@ describe('Operations API (e2e)', () => {
       .overrideProvider(SchedulesRepository)
       .useValue({
         findStaffDirectory: findStaffDirectoryMock,
+        users: { findUnique: prismaFindUserMock },
+      })
+      .overrideProvider(CloudinaryService)
+      .useValue({
+        uploadImages: uploadImagesMock,
+        deleteImage: vi.fn(),
+        deleteImages: vi.fn(),
+      })
+      .overrideProvider(InventoryRepository)
+      .useValue({
+        findAmenities: findAmenitiesMock,
+        createAmenity: createAmenityMock,
+        createApartment: createApartmentMock,
+        findApartmentAccessInfo: findApartmentAccessInfoMock,
+        countApartmentRooms: countApartmentRoomsMock,
+        updateApartment: updateApartmentMock,
+        hasActiveListingForRoom: hasActiveListingForRoomMock,
+        deleteRoom: deleteRoomMock,
+        updateApartmentAmenity: updateApartmentAmenityMock,
+        findNextApartmentPhotoDisplayOrder:
+          findNextApartmentPhotoDisplayOrderMock,
+        createApartmentPhotos: createApartmentPhotosMock,
       })
       .compile();
 
@@ -973,6 +1037,7 @@ describe('Operations API (e2e)', () => {
 
   async function tokenFor(
     role: 'moderator' | 'staff' | 'admin',
+    role: 'standard' | 'landlord' | 'admin',
     userId: string,
   ): Promise<string> {
     return jwtService.signAsync({
@@ -1135,6 +1200,213 @@ describe('Operations API (e2e)', () => {
       assignment_id: '45',
       work_status: 'accepted',
       row_version: 2,
+  it('allows public GET /api/v1/amenities and enforces RolesGuard on POST /api/v1/admin/amenities', async () => {
+    const ts = new Date('2026-12-01T10:00:00.000Z');
+    findAmenitiesMock.mockResolvedValue({
+      items: [
+        {
+          id: 1n,
+          name: 'Wi-Fi',
+          category: 'connectivity',
+          created_at: ts,
+          updated_at: ts,
+        },
+      ],
+      nextCursor: null,
+    });
+
+    const publicRes = await request(app.getHttpServer())
+      .get('/api/v1/amenities')
+      .expect(200);
+    expect(publicRes.body).toEqual({
+      items: [
+        {
+          amenity_id: '1',
+          name: 'Wi-Fi',
+          category: 'connectivity',
+          created_at: '2026-12-01T10:00:00.000Z',
+          updated_at: '2026-12-01T10:00:00.000Z',
+        },
+      ],
+      next_cursor: null,
+    });
+
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/amenities')
+      .send({ name: 'AC' })
+      .expect(401);
+
+    const landlordToken = await tokenFor('landlord', '10');
+    const forbiddenRes = await request(app.getHttpServer())
+      .post('/api/v1/admin/amenities')
+      .set('Authorization', `Bearer ${landlordToken}`)
+      .send({ name: 'AC' })
+      .expect(403);
+    expect(forbiddenRes.body).toMatchObject({
+      statusCode: 403,
+      errorCode: 'INSUFFICIENT_ROLE',
+    });
+
+    const adminToken = await tokenFor('admin', '1');
+    createAmenityMock.mockResolvedValue({
+      id: 2n,
+      name: 'AC',
+      category: 'comfort',
+      created_at: ts,
+      updated_at: ts,
+    });
+    const createdRes = await request(app.getHttpServer())
+      .post('/api/v1/admin/amenities')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'AC', category: 'comfort' })
+      .expect(201);
+    expect(createdRes.body).toMatchObject({
+      amenity_id: '2',
+      name: 'AC',
+      category: 'comfort',
+    });
+  });
+
+  it('validates apartment creation, enforces 422 on room/bedroom guards, and supports PATCH amenity + multipart photo upload', async () => {
+    const landlordToken = await tokenFor('landlord', '10');
+    const standardToken = await tokenFor('standard', '42');
+    const ts = new Date('2026-12-01T10:00:00.000Z');
+
+    await request(app.getHttpServer())
+      .post('/api/v1/apartments')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({})
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/apartments')
+      .set('Authorization', `Bearer ${landlordToken}`)
+      .send({
+        neighborhood: 'Maadi',
+        city: 'Cairo',
+        street_address: '12 Nile St',
+        latitude: 120,
+        longitude: 31.2357,
+        floor_number: 3,
+        total_area_m2: 100,
+      })
+      .expect(400);
+
+    createApartmentMock.mockResolvedValue({
+      id: 50n,
+      landlord_id: 10n,
+      neighborhood: 'Maadi',
+      city: 'Cairo',
+      street_address: '12 Nile St',
+      latitude: new Prisma.Decimal('30.04440000'),
+      longitude: new Prisma.Decimal('31.23570000'),
+      floor_number: 3,
+      total_area_m2: new Prisma.Decimal('100.00'),
+      bedroom_count: 2,
+      bathroom_count: 1,
+      furnished: true,
+      rating: null,
+      created_at: ts,
+      updated_at: ts,
+    });
+
+    const createdApt = await request(app.getHttpServer())
+      .post('/api/v1/apartments')
+      .set('Authorization', `Bearer ${landlordToken}`)
+      .send({
+        neighborhood: 'Maadi',
+        city: 'Cairo',
+        street_address: '12 Nile St',
+        latitude: 30.0444,
+        longitude: 31.2357,
+        floor_number: 3,
+        total_area_m2: 100,
+        bedroom_count: 2,
+      })
+      .expect(201);
+    expect(createdApt.body).toMatchObject({
+      apartment_id: '50',
+      landlord_id: '10',
+      rating: null,
+    });
+
+    findApartmentAccessInfoMock.mockResolvedValue({
+      id: 50n,
+      landlord_id: 10n,
+    });
+    hasActiveListingForRoomMock.mockResolvedValueOnce(true);
+
+    const roomBlocked = await request(app.getHttpServer())
+      .delete('/api/v1/apartments/50/rooms/1')
+      .set('Authorization', `Bearer ${landlordToken}`)
+      .expect(422);
+    expect(roomBlocked.body).toMatchObject({
+      statusCode: 422,
+      errorCode: 'ROOM_HAS_ACTIVE_LISTING',
+    });
+
+    updateApartmentAmenityMock.mockResolvedValue({
+      apartment_id: 50n,
+      amenity_id: 2n,
+      quantity: 3,
+      amenities: { id: 2n, name: 'AC', category: 'comfort' },
+    });
+    const patchedAmenity = await request(app.getHttpServer())
+      .patch('/api/v1/apartments/50/amenities/2')
+      .set('Authorization', `Bearer ${landlordToken}`)
+      .send({ quantity: 3 })
+      .expect(200);
+    expect(patchedAmenity.body).toEqual({
+      apartment_id: '50',
+      amenity_id: '2',
+      name: 'AC',
+      category: 'comfort',
+      quantity: 3,
+    });
+
+    findNextApartmentPhotoDisplayOrderMock.mockResolvedValue(0);
+    uploadImagesMock.mockResolvedValue([
+      {
+        public_id: 'nuzulna/apartments/50/apt_1',
+        url: 'https://cdn.example/apt_1.webp',
+        width: 800,
+        height: 600,
+        format: 'webp',
+        bytes: 1200,
+      },
+    ]);
+    createApartmentPhotosMock.mockResolvedValue([
+      {
+        id: 8n,
+        apartment_id: 50n,
+        photo_url: 'https://cdn.example/apt_1.webp',
+        public_id: 'nuzulna/apartments/50/apt_1',
+        caption: 'Living room',
+        display_order: 0,
+        created_at: ts,
+        updated_at: ts,
+      },
+    ]);
+
+    const uploadedPhotos = await request(app.getHttpServer())
+      .post('/api/v1/apartments/50/photos')
+      .set('Authorization', `Bearer ${landlordToken}`)
+      .field('caption', 'Living room')
+      .attach('files', Buffer.from('fake-jpeg'), {
+        filename: 'living.jpg',
+        contentType: 'image/jpeg',
+      })
+      .expect(201);
+    expect(uploadedPhotos.body).toMatchObject({
+      items: [
+        {
+          photo_id: '8',
+          apartment_id: '50',
+          photo_url: 'https://cdn.example/apt_1.webp',
+          caption: 'Living room',
+          display_order: 0,
+        },
+      ],
     });
   });
 });
