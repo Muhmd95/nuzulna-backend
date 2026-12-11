@@ -4,7 +4,10 @@ import { AssignmentsService } from './internal/assignments/assignments.service.j
 import { SchedulesService } from './internal/schedules/schedules.service.js';
 import type {
   AvailableStaffSummary,
+  CancelStaffAssignmentInput,
+  CompleteStaffAssignmentInput,
   CreateStaffAssignmentInput,
+  ListStaffAssignmentsQuery,
   StaffAssignmentSummary,
   StaffAvailabilityQuery,
 } from './public/operations.types.js';
@@ -26,10 +29,30 @@ export class OperationsFacade {
     return this.assignments.createAssignmentFromFacade(input, tx);
   }
 
+  async cancelAssignment(
+    input: CancelStaffAssignmentInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<StaffAssignmentSummary> {
+    return this.assignments.cancelAssignmentFromFacade(input, tx);
+  }
+
+  async completeAssignment(
+    input: CompleteStaffAssignmentInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<StaffAssignmentSummary> {
+    return this.assignments.completeAssignmentFromFacade(input, tx);
+  }
+
   async getAssignmentSummary(
     assignmentId: bigint,
   ): Promise<StaffAssignmentSummary | null> {
     return this.assignments.getAssignmentSummary(assignmentId);
+  }
+
+  async listStaffAssignments(
+    query: ListStaffAssignmentsQuery,
+  ): Promise<readonly StaffAssignmentSummary[]> {
+    return this.assignments.listStaffAssignmentsForFacade(query);
   }
 
   async getStaffAvailability(

@@ -27,7 +27,7 @@ export interface StaffTargetRecord {
   };
 }
 
-export interface AssignmentRecord {
+export interface AssignmentSummaryRecord {
   readonly assignment_id: bigint;
   readonly concern_code: concern_type;
   readonly work_status: assignment_work_status;
@@ -37,6 +37,10 @@ export interface AssignmentRecord {
   readonly scheduled_start: Date | null;
   readonly scheduled_end: Date | null;
   readonly due_at: Date | null;
+  readonly row_version: number;
+}
+
+export interface AssignmentRecord extends AssignmentSummaryRecord {
   readonly assigned_at: Date;
   readonly accepted_at: Date | null;
   readonly started_at: Date | null;
@@ -45,7 +49,6 @@ export interface AssignmentRecord {
   readonly closure_reason: string | null;
   readonly notes: string | null;
   readonly outcome_summary: string | null;
-  readonly row_version: number;
   readonly created_at: Date;
   readonly updated_at: Date;
   readonly staff: {
@@ -190,9 +193,22 @@ export interface ReassignAssignmentRepoInput {
 
 export interface CancelAssignmentRepoInput {
   readonly assignmentId: bigint;
-  readonly actorUserId: bigint;
+  readonly actorUserId?: bigint | undefined;
   readonly closureReason: string;
-  readonly rowVersion: number;
+  readonly rowVersion?: number | undefined;
+  readonly idempotentIfCancelled?: boolean | undefined;
+}
+
+export interface CompleteAssignmentFromFacadeRepoInput {
+  readonly assignmentId: bigint;
+  readonly actorUserId?: bigint | undefined;
+  readonly outcomeSummary?: string | undefined;
+}
+
+export interface ListStaffAssignmentsSummaryRepoInput {
+  readonly staffId: bigint;
+  readonly concernCode?: concern_type | undefined;
+  readonly workStatuses?: readonly assignment_work_status[] | undefined;
 }
 
 export interface StaffTransitionRepoInput {

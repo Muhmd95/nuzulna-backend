@@ -24,6 +24,24 @@ export interface CreateStaffAssignmentInput {
   readonly notes?: string | undefined;
 }
 
+export interface CancelStaffAssignmentInput {
+  readonly assignmentId: bigint;
+  readonly actorUserId?: bigint | undefined;
+  readonly closureReason: string;
+}
+
+export interface CompleteStaffAssignmentInput {
+  readonly assignmentId: bigint;
+  readonly actorUserId?: bigint | undefined;
+  readonly outcomeSummary?: string | undefined;
+}
+
+export interface ListStaffAssignmentsQuery {
+  readonly staffId: bigint;
+  readonly concernCode?: ConcernCode | undefined;
+  readonly workStatuses?: readonly AssignmentWorkStatus[] | undefined;
+}
+
 export interface StaffAssignmentSummary {
   readonly assignmentId: bigint;
   readonly concernCode: ConcernCode;

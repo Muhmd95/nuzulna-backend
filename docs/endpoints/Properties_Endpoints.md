@@ -58,14 +58,14 @@ flowchart TD
     DETAILS --> VREQ["POST /apartments/:id/verification-requests<br/>status = pending"]
     VREQ --> MODQ["Moderator: GET /moderation/verification-requests"]
     MODQ --> ASSIGN["Moderator: POST /verification-requests/:requestId/assign<br/>OperationsFacade → staff_assignments (concern = verification)<br/>status → assigned"]
-    MODQ -->|"Pre-inspection rejection"| REJECT_PRE["Moderator: POST /verification-requests/:requestId/reject<br/>status → cancelled (cancel_reason set)<br/>NO row added to apartment_verifications"]
+    MODQ -->|"Pre-inspection rejection"| REJECT_PRE["Moderator: POST /staff/verification-requests/:requestId/reject<br/>status → cancelled (cancel_reason set)<br/>NO row added to apartment_verifications"]
     ASSIGN --> INSPECT{Inspection outcome?}
 
-    INSPECT -->|"Rejected / failed"| REJECT_POST["Staff / Mod: POST /verification-requests/:requestId/reject<br/>status → cancelled (cancel_reason set)<br/>NO row added to apartment_verifications"]
+    INSPECT -->|"Rejected / failed"| REJECT_POST["Staff / Mod: POST /staff/verification-requests/:requestId/reject<br/>status → cancelled (cancel_reason set)<br/>NO row added to apartment_verifications"]
     REJECT_PRE --> FIX["Landlord fixes apartment, rooms,<br/>photos, or amenities"]
     REJECT_POST --> FIX
     FIX --> VREQ
-    INSPECT -->|"Passed"| VERIFY["Staff / Mod: POST /verification-requests/:requestId/verify<br/>Insert apartment_verifications (PK = request_id, result = passed)<br/>status → completed"]
+    INSPECT -->|"Passed"| VERIFY["Staff / Mod: POST /staff/verification-requests/:requestId/verify<br/>Insert apartment_verifications (PK = request_id, result = passed)<br/>status → completed"]
     VERIFY --> ELIGIBLE([Apartment verified for publication])
 
     ELIGIBLE --> PUB["POST /listings<br/>rental_mode = whole | rooms<br/>listing_status = published"]
@@ -95,11 +95,11 @@ flowchart TD
 flowchart TD
     L([Landlord]) --> REQ["POST /apartments/:apartmentId/verification-requests<br/>status = pending, assignment_id = NULL"]
     REQ -->|"Landlord withdraws"| CANCEL1["POST /verification-requests/:requestId/cancel<br/>status → cancelled, cancelled_at stamped<br/>NO apartment_verifications row"]
-    REQ -->|"Moderator rejects"| REJECT1["POST /verification-requests/:requestId/reject<br/>status → cancelled, cancel_reason stamped<br/>NO apartment_verifications row"]
+    REQ -->|"Moderator rejects"| REJECT1["POST /staff/verification-requests/:requestId/reject<br/>status → cancelled, cancel_reason stamped<br/>NO apartment_verifications row"]
     REQ -->|"Moderator dispatches"| DISPATCH["POST /verification-requests/:requestId/assign<br/>Creates staff_assignments via OperationsFacade<br/>status → assigned, assignment_id NOT NULL"]
     DISPATCH -->|"Landlord / Mod cancels"| CANCEL2["POST /verification-requests/:requestId/cancel<br/>status → cancelled + cancel linked assignment<br/>NO apartment_verifications row"]
-    DISPATCH -->|"Rejected on inspection"| REJECT2["POST /verification-requests/:requestId/reject<br/>status → cancelled, cancel_reason stamped + close assignment<br/>NO apartment_verifications row"]
-    DISPATCH -->|"Passed inspection"| PASS["POST /verification-requests/:requestId/verify<br/>Writes apartment_verifications (PK = request_id, result = passed)<br/>status → completed + completes staff_assignments"]
+    DISPATCH -->|"Rejected on inspection"| REJECT2["POST /staff/verification-requests/:requestId/reject<br/>status → cancelled, cancel_reason stamped + close assignment<br/>NO apartment_verifications row"]
+    DISPATCH -->|"Passed inspection"| PASS["POST /staff/verification-requests/:requestId/verify<br/>Writes apartment_verifications (PK = request_id, result = passed)<br/>status → completed + completes staff_assignments"]
     PASS --> OK([Eligible for POST /listings])
     REJECT1 --> RETRY([Landlord fixes inventory & submits new request])
     REJECT2 --> RETRY
@@ -197,7 +197,7 @@ Binary image bytes are never stored in PostgreSQL; images are uploaded via `mult
 | --- | --- | --- | --- | --- |
 | `POST` | `/apartments/:apartmentId/verification-requests` | Bearer (owner) | Submit a physical inspection request (`status = 'pending'`, `assignment_id = NULL`). Body: `{ requested_date?, notes? }`. `409` if an open (`pending`/`assigned`) request already exists for this apartment | `verification_requests`, `apartments` (check) |
 | `GET` | `/apartments/:apartmentId/verification-requests` | Bearer (owner/mod/admin) | List verification requests for an apartment (newest first), including `cancel_reason` for cancelled/rejected requests and linked `apartment_verifications` if completed | `verification_requests`, `apartment_verifications` |
-| `GET` | `/verification-requests/:requestId` | Bearer (owner/assigned staff/mod/admin) | Get single verification request, `assignment_id` reference, rejection/cancel reason (if any), and attached `apartment_verifications` record when passed (staff access validated via `OperationsFacade`) | `verification_requests`, `apartment_verifications` |
+| `GET` | `/verification-requests/:requestId` | Bearer (owner/mod/admin) | Get single verification request, `assignment_id` reference, rejection/cancel reason (if any), and attached `apartment_verifications` record when passed | `verification_requests`, `apartment_verifications` |
 | `POST` | `/verification-requests/:requestId/cancel` | Bearer (owner/mod/admin) | Withdraw/cancel an open request (`status IN ('pending', 'assigned')`). Body: `{ cancel_reason? }`. Sets `status = 'cancelled'`, `cancelled_at = now()`; cancels linked `staff_assignments` via `OperationsFacade` if assigned. **Adds no row to `apartment_verifications`.** `422` if already `completed`/`cancelled` | `verification_requests` |
 
 ## 2.2 Moderation Queue & Staff Dispatch
@@ -206,14 +206,15 @@ Binary image bytes are never stored in PostgreSQL; images are uploaded via `mult
 | --- | --- | --- | --- | --- |
 | `GET` | `/moderation/verification-requests` | Bearer (mod [`can_verify_apartments`] / admin) | Supervisory queue of verification requests across apartments. Filters: `status` (`pending`, `assigned`, `completed`, `cancelled`), `apartment_id`, `created_at` range. Keyset on `(created_at, id)` | `verification_requests`, `apartments`, `apartment_verifications` |
 | `POST` | `/verification-requests/:requestId/assign` | Bearer (mod [`can_assign_staff` & `can_verify_apartments`] / admin) | Dispatch field staff. Body: `{ staff_id, scheduled_start?, scheduled_end?, due_at?, priority?, notes? }`. Calls `OperationsFacade.createAssignment` (`concern_code = 'verification'`), attaches `assignment_id`, sets `status = 'assigned'`. `422` if request not `pending` | `verification_requests` |
-| `GET` | `/verification-requests/assigned` | Bearer (staff) | List verification requests linked to the calling staff member's assignments (resolved via `OperationsFacade`). Filters: `status` | `verification_requests`, `apartments` |
+| `GET` | `/staff/verification-requests` | Bearer (staff) | List verification requests linked to the calling staff member's assignments (resolved via `OperationsFacade`). Filters: `status` | `verification_requests`, `apartments` |
+| `GET` | `/staff/verification-requests/:requestId` | Bearer (assigned staff/mod/admin) | Get single verification request for staff inspection (`assignment_id`, notes, rejection/cancel reason, and attached `apartment_verifications` if passed; staff ownership validated via `OperationsFacade`) | `verification_requests`, `apartment_verifications` |
 
 ## 2.3 Verification Decisions & Records
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
-| `POST` | `/verification-requests/:requestId/verify` | Bearer (assigned staff / mod [`can_verify_apartments`]) | Approve/pass verification and create the `apartment_verifications` record (`PK = request_id`). Requires `status = 'assigned'` (and active assignment ownership via `OperationsFacade` when called by staff). Body: `{ findings?, verification_date? }`. Atomically inserts `apartment_verifications` with `result = 'passed'`, sets `verification_requests.status = 'completed'`, and completes the `staff_assignments` work order via `OperationsFacade`. `409` if already verified | `apartment_verifications`, `verification_requests` |
-| `POST` | `/verification-requests/:requestId/reject` | Bearer (assigned staff / mod [`can_verify_apartments`] / admin) | Reject a verification request (`status IN ('pending', 'assigned')`). Body: `{ reason }`. **Inserts NO row into `apartment_verifications`.** Sets `verification_requests.status = 'cancelled'`, `cancelled_at = now()`, `cancel_reason = reason`, and closes/cancels any linked `staff_assignments` via `OperationsFacade`. `422` if already `completed` or `cancelled` | `verification_requests` |
+| `POST` | `/staff/verification-requests/:requestId/verify` | Bearer (assigned staff / mod [`can_verify_apartments`] / admin) | Approve/pass verification and create the `apartment_verifications` record (`PK = request_id`). Requires `status = 'assigned'` (and active assignment ownership via `OperationsFacade` when called by staff). Body: `{ findings?, verification_date? }`. Atomically inserts `apartment_verifications` with `result = 'passed'`, sets `verification_requests.status = 'completed'`, and completes the `staff_assignments` work order via `OperationsFacade`. `409` if already verified | `apartment_verifications`, `verification_requests` |
+| `POST` | `/staff/verification-requests/:requestId/reject` | Bearer (assigned staff / mod [`can_verify_apartments`] / admin) | Reject a verification request (`status IN ('pending', 'assigned')`). Body: `{ reason }`. **Inserts NO row into `apartment_verifications`.** Sets `verification_requests.status = 'cancelled'`, `cancelled_at = now()`, `cancel_reason = reason`, and closes/cancels any linked `staff_assignments` via `OperationsFacade`. `422` if already `completed` or `cancelled` | `verification_requests` |
 | `GET` | `/apartments/:apartmentId/verifications` | Bearer (owner/staff/mod/admin) | List `apartment_verifications` records for an apartment ordered by `verification_date DESC` (contains only passed/verified records; rejected requests appear in `/verification-requests`) | `apartment_verifications`, `verification_requests` |
 | `GET` | `/apartments/:apartmentId/verifications/latest` | Bearer (owner/staff/mod/admin) | Return the most recent `apartment_verifications` record (`result = 'passed'`, `verification_date`, `findings`) used to gate listing publication (`404` if never verified) | `apartment_verifications`, `verification_requests` |
 
@@ -270,15 +271,15 @@ No HTTP endpoints. Provides the cross-module boundary consumed by `Rentals`, `Vi
 pending (default, assignment_id IS NULL)
    │
    ├── POST /verification-requests/:requestId/cancel ──► cancelled (withdrawn; NO apartment_verifications row)
-   ├── POST /verification-requests/:requestId/reject ──► cancelled (rejected pre-inspection; cancel_reason set; NO apartment_verifications row)
+   ├── POST /staff/verification-requests/:requestId/reject ──► cancelled (rejected pre-inspection; cancel_reason set; NO apartment_verifications row)
    │
    ▼  POST /verification-requests/:requestId/assign (via OperationsFacade)
 assigned (assignment_id NOT NULL)
    │
    ├── POST /verification-requests/:requestId/cancel ──► cancelled (cancels assignment; NO apartment_verifications row)
-   ├── POST /verification-requests/:requestId/reject ──► cancelled (rejected on inspection; cancel_reason set; closes assignment; NO apartment_verifications row)
+   ├── POST /staff/verification-requests/:requestId/reject ──► cancelled (rejected on inspection; cancel_reason set; closes assignment; NO apartment_verifications row)
    │
-   ▼  POST /verification-requests/:requestId/verify (inserts apartment_verifications with result = 'passed')
+   ▼  POST /staff/verification-requests/:requestId/verify (inserts apartment_verifications with result = 'passed')
 completed (apartment_verifications row exists)
 ```
 
@@ -346,10 +347,10 @@ GET /me/apartments?after_created_at=2026-11-20T12:00:00Z&after_id=105&limit=25
 | # | Internal Sub-module | Prefix(es) | Endpoints | Auth |
 | --- | --- | --- | ---:| --- |
 | 1 | `inventory` | `/apartments/*`, `/me/apartments`, `/amenities/*`, `/admin/amenities/*` | 26 | Mixed (2 public) |
-| 2 | `verification` | `/apartments/:id/verification*`, `/verification-requests/*`, `/moderation/verification-requests` | 11 | All authed |
+| 2 | `verification` | `/apartments/:id/verification*`, `/verification-requests/*`, `/moderation/verification-requests`, `/staff/verification-requests/*` | 12 | All authed |
 | 3 | `listings` | `/listings/*`, `/me/listings`, `/apartments/:id/listings`, `/moderation/listings` | 9 | Mixed (1 public, 2 public/optional-auth) |
 | 4 | `properties.facade.ts` & `public/` | *(none — cross-module boundary)* | 0 | — |
-| | **Total** | | **46** | |
+| | **Total** | | **47** | |
 
 ---
 
