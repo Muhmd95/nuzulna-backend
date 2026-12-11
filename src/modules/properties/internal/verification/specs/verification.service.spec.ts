@@ -27,6 +27,13 @@ const MODERATOR: AuthenticatedUser = {
   roles: ['moderator'],
 };
 
+const ADMIN: AuthenticatedUser = {
+  userId: '1',
+  sessionId: '44444444-4444-4444-8444-444444444444',
+  roleType: 'admin',
+  roles: ['admin'],
+};
+
 function requestRecord(
   overrides: Partial<VerificationRequestRecord> = {},
 ): VerificationRequestRecord {
@@ -255,5 +262,144 @@ describe('VerificationService (landlord & request lifecycle)', () => {
     );
     expect(cancelled.status).toBe('cancelled');
     expect(cancelled.verification).toBeNull();
+  });
+
+  it('lists moderation verification requests with filters and keyset pagination', async () => {
+    const { service, repositoryMock } = createSut();
+    const ts = new Date('2026-12-10T10:00:00.000Z');
+
+    await expect(
+      service.listModerationVerificationRequests(LANDLORD, { limit: 25 }),
+    ).rejects.toMatchObject({
+      code: 'INSUFFICIENT_ROLE',
+      category: 'FORBIDDEN',
+    });
+
+    repositoryMock.findModerationVerificationRequestsKeyset.mockResolvedValue({
+      items: [requestRecord()],
+      nextCursor: { afterCreatedAt: ts, afterId: 101n },
+    });
+
+    const page = await service.listModerationVerificationRequests(MODERATOR, {
+      status: 'pending',
+      apartment_id: '50',
+      created_from: '2026-12-01T00:00:00.000Z',
+      created_to: '2026-12-12T00:00:00.000Z',
+      limit: 25,
+    });
+
+    expect(
+      repositoryMock.findModerationVerificationRequestsKeyset,
+    ).toHaveBeenCalledWith({
+      status: 'pending',
+      apartmentId: 50n,
+      createdFrom: new Date('2026-12-01T00:00:00.000Z'),
+      createdTo: new Date('2026-12-12T00:00:00.000Z'),
+      cursor: undefined,
+      limit: 25,
+    });
+    expect(page.items).toHaveLength(1);
+    expect(page.next_cursor).toEqual({
+      after_created_at: ts.toISOString(),
+      after_id: '101',
+    });
+  });
+
+  it('assigns pending requests via OperationsFacade in transaction and omits assignedByModId for admin callers', async () => {
+    const { service, repositoryMock, operationsFacadeMock, fakeTx } =
+      createSut();
+
+    repositoryMock.findVerificationRequestAccessInfo.mockResolvedValueOnce({
+      id: 101n,
+      apartment_id: 50n,
+      assignment_id: 45n,
+      status: 'assigned',
+      apartments: { id: 50n, landlord_id: 10n },
+    });
+    await expect(
+      service.assignVerificationRequest(MODERATOR, '101', {
+        staff_id: '18',
+        priority: 'high',
+      }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_VERIFICATION_TRANSITION',
+      category: 'UNPROCESSABLE',
+    });
+
+    repositoryMock.findVerificationRequestAccessInfo.mockResolvedValueOnce({
+      id: 101n,
+      apartment_id: 50n,
+      assignment_id: null,
+      status: 'pending',
+      apartments: { id: 50n, landlord_id: 10n },
+    });
+    operationsFacadeMock.createAssignment.mockResolvedValueOnce({
+      assignmentId: 45n,
+    });
+    repositoryMock.assignVerificationRequest.mockResolvedValueOnce(
+      requestRecord({ status: 'assigned', assignment_id: 45n }),
+    );
+
+    const modAssigned = await service.assignVerificationRequest(
+      MODERATOR,
+      '101',
+      {
+        staff_id: '18',
+        priority: 'high',
+        scheduled_start: '2026-12-12T10:00:00.000Z',
+        scheduled_end: '2026-12-12T11:30:00.000Z',
+        notes: 'Verify room count',
+      },
+    );
+
+    expect(operationsFacadeMock.createAssignment).toHaveBeenNthCalledWith(
+      1,
+      {
+        staffId: 18n,
+        concernCode: 'verification',
+        actorUserId: 2n,
+        assignedByModId: 2n,
+        priority: 'high',
+        scheduledStart: new Date('2026-12-12T10:00:00.000Z'),
+        scheduledEnd: new Date('2026-12-12T11:30:00.000Z'),
+        notes: 'Verify room count',
+      },
+      fakeTx,
+    );
+    expect(repositoryMock.assignVerificationRequest).toHaveBeenCalledWith(
+      { requestId: 101n, assignmentId: 45n },
+      fakeTx,
+    );
+    expect(modAssigned.status).toBe('assigned');
+    expect(modAssigned.assignment_id).toBe('45');
+
+    repositoryMock.findVerificationRequestAccessInfo.mockResolvedValueOnce({
+      id: 102n,
+      apartment_id: 50n,
+      assignment_id: null,
+      status: 'pending',
+      apartments: { id: 50n, landlord_id: 10n },
+    });
+    operationsFacadeMock.createAssignment.mockResolvedValueOnce({
+      assignmentId: 46n,
+    });
+    repositoryMock.assignVerificationRequest.mockResolvedValueOnce(
+      requestRecord({ id: 102n, status: 'assigned', assignment_id: 46n }),
+    );
+
+    await service.assignVerificationRequest(ADMIN, '102', {
+      staff_id: '18',
+      priority: 'normal',
+    });
+    expect(operationsFacadeMock.createAssignment).toHaveBeenNthCalledWith(
+      2,
+      {
+        staffId: 18n,
+        concernCode: 'verification',
+        actorUserId: 1n,
+        priority: 'normal',
+      },
+      fakeTx,
+    );
   });
 });

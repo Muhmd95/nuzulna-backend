@@ -8,9 +8,11 @@ import type {
 import { OperationsFacade } from '../../../operations/operations.facade.js';
 import {
   ApartmentVerificationResponseDto,
+  AssignVerificationDto,
   CancelVerificationRequestDto,
   CreateVerificationRequestDto,
   ListApartmentVerificationRequestsQueryDto,
+  ListModerationVerificationRequestsQueryDto,
   ListVerificationRequestsResponseDto,
   VerificationRequestResponseDto,
 } from './dto/verification.dto.js';
@@ -169,6 +171,105 @@ export class VerificationService {
       'Verification request cancelled',
     );
     return toVerificationRequestDto(cancelled);
+  }
+
+  async listModerationVerificationRequests(
+    user: AuthenticatedUser,
+    query: ListModerationVerificationRequestsQueryDto,
+  ): Promise<ListVerificationRequestsResponseDto> {
+    assertRole(user, ['moderator', 'admin']);
+    const cursor = parseKeysetCursor(query);
+
+    const page = await this.repository.findModerationVerificationRequestsKeyset(
+      {
+        ...(query.status !== undefined ? { status: query.status } : {}),
+        ...(query.apartment_id !== undefined
+          ? { apartmentId: parseBigIntId(query.apartment_id, 'apartment_id') }
+          : {}),
+        ...(query.created_from !== undefined
+          ? { createdFrom: new Date(query.created_from) }
+          : {}),
+        ...(query.created_to !== undefined
+          ? { createdTo: new Date(query.created_to) }
+          : {}),
+        cursor,
+        limit: query.limit,
+      },
+    );
+
+    return ListVerificationRequestsResponseDto.create({
+      items: page.items.map(toVerificationRequestDto),
+      next_cursor: toNextCursorDto(page.nextCursor),
+    } satisfies ListVerificationRequestsResponseDto);
+  }
+
+  async assignVerificationRequest(
+    user: AuthenticatedUser,
+    requestIdRaw: string,
+    dto: AssignVerificationDto,
+  ): Promise<VerificationRequestResponseDto> {
+    const callerId = assertRole(user, ['moderator', 'admin']);
+    const requestId = parseBigIntId(requestIdRaw, 'requestId');
+    const staffId = parseBigIntId(dto.staff_id, 'staff_id');
+    const isModerator = hasAnyRole(user, ['moderator']);
+
+    const assigned = await this.repository.runInTransaction(async (tx) => {
+      const access = await this.repository.findVerificationRequestAccessInfo(
+        requestId,
+        tx,
+      );
+      if (!access) {
+        throw DomainError.notFound(
+          'VERIFICATION_REQUEST_NOT_FOUND',
+          'Verification request not found.',
+        );
+      }
+
+      if (access.status !== 'pending') {
+        throw DomainError.unprocessable(
+          'INVALID_VERIFICATION_TRANSITION',
+          `Cannot assign verification request in '${access.status}' status.`,
+        );
+      }
+
+      const assignment = await this.operationsFacade.createAssignment(
+        {
+          staffId,
+          concernCode: 'verification',
+          actorUserId: callerId,
+          ...(isModerator ? { assignedByModId: callerId } : {}),
+          priority: dto.priority,
+          ...(dto.scheduled_start !== undefined
+            ? { scheduledStart: new Date(dto.scheduled_start) }
+            : {}),
+          ...(dto.scheduled_end !== undefined
+            ? { scheduledEnd: new Date(dto.scheduled_end) }
+            : {}),
+          ...(dto.due_at !== undefined ? { dueAt: new Date(dto.due_at) } : {}),
+          ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
+        },
+        tx,
+      );
+
+      return this.repository.assignVerificationRequest(
+        {
+          requestId,
+          assignmentId: assignment.assignmentId,
+        },
+        tx,
+      );
+    });
+
+    this.logger.log(
+      {
+        actorId: callerId.toString(),
+        requestId: requestIdRaw,
+        assignmentId: assigned.assignment_id?.toString(),
+        staffId: dto.staff_id,
+      },
+      'Verification request assigned to field staff',
+    );
+    return toVerificationRequestDto(assigned);
   }
 
   private async assertApartmentOwner(

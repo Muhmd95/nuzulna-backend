@@ -23,9 +23,11 @@ import {
 import type { AuthenticatedUser } from '../../../identity/public/auth.types.js';
 import {
   ApartmentIdParamDto,
+  AssignVerificationDto,
   CancelVerificationRequestDto,
   CreateVerificationRequestDto,
   ListApartmentVerificationRequestsQueryDto,
+  ListModerationVerificationRequestsQueryDto,
   ListVerificationRequestsResponseDto,
   RequestIdParamDto,
   VerificationRequestResponseDto,
@@ -200,5 +202,83 @@ export class VerificationController {
     @Body() dto: CancelVerificationRequestDto,
   ): Promise<VerificationRequestResponseDto> {
     return this.service.cancelVerificationRequest(user, params.requestId, dto);
+  }
+
+  // =========================================================
+  // Moderation Queue & Dispatch
+  // =========================================================
+
+  @Roles('moderator', 'admin')
+  @Get('moderation/verification-requests')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List verification requests across apartments (moderator/admin)',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ListVerificationRequestsResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid query parameters',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Moderator or admin role required',
+  })
+  async listModerationVerificationRequests(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ListModerationVerificationRequestsQueryDto,
+  ): Promise<ListVerificationRequestsResponseDto> {
+    return this.service.listModerationVerificationRequests(user, query);
+  }
+
+  @Roles('moderator', 'admin')
+  @Post('verification-requests/:requestId/assign')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Dispatch field staff to a pending verification request (moderator/admin)',
+  })
+  @ApiParam({ name: 'requestId', description: 'Verification request ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: VerificationRequestResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description:
+      'Request validation failed, inactive staff, or staff type mismatch',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Moderator or admin role required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Verification request or target staff member not found',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Staff schedule conflict',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    description: 'Verification request is not in pending status',
+  })
+  async assignVerificationRequest(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: RequestIdParamDto,
+    @Body() dto: AssignVerificationDto,
+  ): Promise<VerificationRequestResponseDto> {
+    return this.service.assignVerificationRequest(user, params.requestId, dto);
   }
 }

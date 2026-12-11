@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
 import type {
+  AssignVerificationDto,
   CancelVerificationRequestDto,
   CreateVerificationRequestDto,
   ListApartmentVerificationRequestsQueryDto,
+  ListModerationVerificationRequestsQueryDto,
 } from '../dto/verification.dto.js';
 import { VerificationController } from '../verification.controller.js';
 import type { VerificationService } from '../verification.service.js';
@@ -28,6 +30,8 @@ function createSut() {
     listApartmentVerificationRequests: vi.fn(),
     getVerificationRequestById: vi.fn(),
     cancelVerificationRequest: vi.fn(),
+    listModerationVerificationRequests: vi.fn(),
+    assignVerificationRequest: vi.fn(),
   };
 
   return {
@@ -84,6 +88,35 @@ describe('VerificationController', () => {
       LANDLORD,
       '101',
       cancelDto,
+    );
+  });
+
+  it('delegates moderation queue and assign endpoints to VerificationService', async () => {
+    const { controller, serviceMock } = createSut();
+    const modQuery = {
+      status: 'pending',
+      limit: 25,
+    } as ListModerationVerificationRequestsQueryDto;
+    const assignDto = {
+      staff_id: '18',
+      priority: 'high',
+    } as AssignVerificationDto;
+
+    await controller.listModerationVerificationRequests(MODERATOR, modQuery);
+    await controller.assignVerificationRequest(
+      MODERATOR,
+      { requestId: '101' },
+      assignDto,
+    );
+
+    expect(serviceMock.listModerationVerificationRequests).toHaveBeenCalledWith(
+      MODERATOR,
+      modQuery,
+    );
+    expect(serviceMock.assignVerificationRequest).toHaveBeenCalledWith(
+      MODERATOR,
+      '101',
+      assignDto,
     );
   });
 });
