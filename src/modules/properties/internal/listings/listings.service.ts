@@ -7,9 +7,14 @@ import type {
   AuthUserRole,
 } from '../../../identity/public/auth.types.js';
 import {
+  CreateListingDto,
   ListingDetailResponseDto,
   ListingResponseDto,
+  ListListingsResponseDto,
+  ListMyListingsQueryDto,
   PublicListingSummaryDto,
+  UpdateListingDto,
+  UpdateListingStatusDto,
 } from './dto/listings.dto.js';
 import { ListingsRepository } from './listings.repository.js';
 import type {
@@ -34,6 +39,216 @@ export class ListingsService {
     @Inject(Logger)
     private readonly logger: Logger,
   ) {}
+
+  async createListing(
+    user: AuthenticatedUser,
+    dto: CreateListingDto,
+  ): Promise<ListingResponseDto> {
+    const apartmentId = parseBigIntId(dto.apartment_id, 'apartment_id');
+    const landlordId = await this.assertApartmentOwner(apartmentId, user);
+
+    if (dto.rental_mode === 'rooms') {
+      if (dto.room_number === undefined) {
+        throw DomainError.validation(
+          'ROOM_NUMBER_REQUIRED',
+          'room_number is required when rental_mode is rooms.',
+          { field: 'room_number' },
+        );
+      }
+      const exists = await this.repository.roomExists(
+        apartmentId,
+        dto.room_number,
+      );
+      if (!exists) {
+        throw DomainError.unprocessable(
+          'ROOM_NOT_FOUND',
+          'Target room does not exist in this apartment.',
+          {
+            apartment_id: dto.apartment_id,
+            room_number: dto.room_number,
+          },
+        );
+      }
+    }
+
+    const isVerified = await this.repository.hasPassedVerification(apartmentId);
+    if (!isVerified) {
+      throw DomainError.unprocessable(
+        'LISTING_APARTMENT_NOT_VERIFIED',
+        'Apartment must pass physical inspection verification before publishing a listing.',
+        { apartment_id: dto.apartment_id },
+      );
+    }
+
+    const created = await this.repository.createListing({
+      apartmentId,
+      ...(dto.room_number !== undefined ? { roomNumber: dto.room_number } : {}),
+      title: dto.title,
+      rentalMode: dto.rental_mode,
+      description: dto.description,
+      rent: dto.rent,
+      deposit: dto.deposit,
+      paymentFrequency: dto.payment_frequency,
+      ...(dto.rules !== undefined ? { rules: dto.rules } : {}),
+      publishedAt: new Date(),
+    });
+
+    this.logger.log(
+      {
+        landlordId: landlordId.toString(),
+        listingId: created.id.toString(),
+        apartmentId: dto.apartment_id,
+        rentalMode: created.rental_mode,
+      },
+      'Listing created and published',
+    );
+    return toListingDto(created);
+  }
+
+  async listMyListings(
+    user: AuthenticatedUser,
+    query: ListMyListingsQueryDto,
+  ): Promise<ListListingsResponseDto> {
+    const landlordId = assertRole(user, ['landlord']);
+    const cursor = parseKeysetCursor(query);
+    const apartmentId =
+      query.apartment_id !== undefined
+        ? parseBigIntId(query.apartment_id, 'apartment_id')
+        : undefined;
+
+    const page = await this.repository.findMyListingsKeyset({
+      landlordId,
+      listingStatus: query.listing_status,
+      rentalMode: query.rental_mode,
+      apartmentId,
+      cursor,
+      limit: query.limit,
+    });
+
+    return ListListingsResponseDto.create({
+      items: page.items.map(toListingDto),
+      next_cursor: toNextCursorDto(page.nextCursor),
+    } satisfies ListListingsResponseDto);
+  }
+
+  async updateListing(
+    user: AuthenticatedUser,
+    listingIdRaw: string,
+    dto: UpdateListingDto,
+  ): Promise<ListingResponseDto> {
+    const listingId = parseBigIntId(listingIdRaw, 'listingId');
+    const { callerId, listing } = await this.assertListingAccess(
+      listingId,
+      user,
+      'owner_or_admin',
+    );
+
+    if (listing.listing_status === 'archived') {
+      throw DomainError.unprocessable(
+        'LISTING_ARCHIVED_IMMUTABLE',
+        'Archived listings cannot be modified.',
+      );
+    }
+
+    const updated = await this.repository.updateListing({
+      listingId,
+      title: dto.title,
+      description: dto.description,
+      rent: dto.rent,
+      deposit: dto.deposit,
+      paymentFrequency: dto.payment_frequency,
+      rules: dto.rules,
+    });
+
+    this.logger.log(
+      { actorId: callerId.toString(), listingId: listingIdRaw },
+      'Listing updated',
+    );
+    return toListingDto(updated);
+  }
+
+  async updateListingStatus(
+    user: AuthenticatedUser,
+    listingIdRaw: string,
+    dto: UpdateListingStatusDto,
+  ): Promise<ListingResponseDto> {
+    const listingId = parseBigIntId(listingIdRaw, 'listingId');
+    const { callerId, listing } = await this.assertListingAccess(
+      listingId,
+      user,
+      'moderation',
+    );
+
+    const currentStatus = listing.listing_status;
+    const targetStatus = dto.listing_status;
+
+    if (currentStatus === 'archived') {
+      throw DomainError.unprocessable(
+        'LISTING_ARCHIVED_TERMINAL',
+        'Archived listings cannot be reopened or transitioned.',
+      );
+    }
+
+    if (currentStatus === targetStatus) {
+      throw DomainError.unprocessable(
+        'INVALID_LISTING_STATUS_TRANSITION',
+        `Listing is already ${currentStatus}.`,
+      );
+    }
+
+    let pausedAt: Date | null | undefined;
+    if (currentStatus === 'published' && targetStatus === 'paused') {
+      pausedAt = new Date();
+    } else if (currentStatus === 'paused' && targetStatus === 'published') {
+      const isVerified = await this.repository.hasPassedVerification(
+        listing.apartment_id,
+      );
+      if (!isVerified) {
+        throw DomainError.unprocessable(
+          'LISTING_APARTMENT_NOT_VERIFIED',
+          'Apartment must have a passed verification before resuming this listing.',
+          { apartment_id: listing.apartment_id.toString() },
+        );
+      }
+      pausedAt = null;
+    }
+
+    const updated = await this.repository.updateListingStatus({
+      listingId,
+      listingStatus: targetStatus,
+      pausedAt,
+    });
+
+    this.logger.log(
+      {
+        actorId: callerId.toString(),
+        listingId: listingIdRaw,
+        fromStatus: currentStatus,
+        toStatus: targetStatus,
+      },
+      'Listing status updated',
+    );
+    return toListingDto(updated);
+  }
+
+  async deleteListing(
+    user: AuthenticatedUser,
+    listingIdRaw: string,
+  ): Promise<void> {
+    const listingId = parseBigIntId(listingIdRaw, 'listingId');
+    const { callerId } = await this.assertListingAccess(
+      listingId,
+      user,
+      'owner_or_admin',
+    );
+
+    await this.repository.deleteListing(listingId);
+
+    this.logger.log(
+      { actorId: callerId.toString(), listingId: listingIdRaw },
+      'Listing deleted',
+    );
+  }
 
   protected async assertApartmentOwner(
     apartmentId: bigint,
