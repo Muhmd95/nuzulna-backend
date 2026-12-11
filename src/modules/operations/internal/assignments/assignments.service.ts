@@ -37,6 +37,7 @@ import {
   ModeratorDashboardResponseDto,
   type ReassignAssignmentDto,
   type StaffCompleteAssignmentDto,
+  StaffDashboardResponseDto,
   type StaffNoShowAssignmentDto,
   type StaffTransitionReasonDto,
   type StaffTransitionVersionDto,
@@ -72,6 +73,31 @@ export class AssignmentsService {
         toDashboardStaffPreview,
       ),
     } satisfies ModeratorDashboardResponseDto);
+  }
+
+  async getStaffDashboard(
+    actor: AuthenticatedUser,
+  ): Promise<StaffDashboardResponseDto> {
+    const data = await this.repository.getStaffDashboardData(
+      BigInt(actor.userId),
+    );
+
+    return StaffDashboardResponseDto.create({
+      staff: {
+        staff_id: data.staff.staff_id.toString(),
+        user_name: data.staff.user_name,
+        display_name: data.staff.display_name,
+        job_title: data.staff.job_title,
+        staff_type: data.staff.staff_type,
+        working_hours: data.staff.working_hours,
+        staff_status: data.staff.staff_status,
+      },
+      counts: data.counts,
+      pending_acceptance_preview:
+        data.pendingAcceptancePreview.map(toAssignmentItem),
+      upcoming_schedule_preview:
+        data.upcomingSchedulePreview.map(toAssignmentItem),
+    } satisfies StaffDashboardResponseDto);
   }
 
   async createAssignment(
@@ -192,6 +218,12 @@ export class AssignmentsService {
         : {}),
       ...(workStatuses !== undefined ? { workStatuses } : {}),
       ...(query.priority !== undefined ? { priority: query.priority } : {}),
+      ...(query.scheduled_from !== undefined
+        ? { scheduledFrom: new Date(query.scheduled_from) }
+        : {}),
+      ...(query.scheduled_to !== undefined
+        ? { scheduledTo: new Date(query.scheduled_to) }
+        : {}),
       ...(query.after_created_at !== undefined
         ? { afterCreatedAt: new Date(query.after_created_at) }
         : {}),
