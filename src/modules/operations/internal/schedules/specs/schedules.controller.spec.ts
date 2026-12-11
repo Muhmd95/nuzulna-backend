@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
 import type {
+  GetOperationsStaffByIdQueryDto,
   GetStaffScheduleQueryDto,
   ListOperationsStaffQueryDto,
 } from '../dto/schedules.dto.js';
@@ -18,7 +19,9 @@ describe('SchedulesController', () => {
   function createSut() {
     const serviceMock = {
       listStaff: vi.fn(),
+      getStaffById: vi.fn(),
       getStaffSchedule: vi.fn(),
+      getMySchedule: vi.fn(),
     };
     const controller = new SchedulesController(
       serviceMock as unknown as SchedulesService,
@@ -38,16 +41,26 @@ describe('SchedulesController', () => {
     } as GetStaffScheduleQueryDto;
 
     await controller.listStaff(listQuery);
+    await controller.getStaffById(
+      { staffId: '18' },
+      {} as GetOperationsStaffByIdQueryDto,
+    );
     await controller.getStaffSchedule(
       MOD_ACTOR,
       { staffId: '18' },
       scheduleQuery,
     );
+    await controller.getMySchedule(MOD_ACTOR, scheduleQuery);
 
     expect(serviceMock.listStaff).toHaveBeenCalledWith(listQuery);
+    expect(serviceMock.getStaffById).toHaveBeenCalledWith('18', {});
     expect(serviceMock.getStaffSchedule).toHaveBeenCalledWith(
       MOD_ACTOR,
       '18',
+      scheduleQuery,
+    );
+    expect(serviceMock.getMySchedule).toHaveBeenCalledWith(
+      MOD_ACTOR,
       scheduleQuery,
     );
   });

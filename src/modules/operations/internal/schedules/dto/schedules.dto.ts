@@ -101,6 +101,44 @@ export class ListOperationsStaffQueryDto extends createZodDto(
   ListOperationsStaffQuerySchema,
 ) {}
 
+export const GetOperationsStaffByIdQuerySchema = z
+  .object({
+    available_start: z
+      .string()
+      .datetime({ message: 'available_start must be an ISO 8601 datetime.' })
+      .optional()
+      .describe('Window start to check scheduling availability'),
+    available_end: z
+      .string()
+      .datetime({ message: 'available_end must be an ISO 8601 datetime.' })
+      .optional()
+      .describe('Window end to check scheduling availability'),
+  })
+  .refine(
+    (data) =>
+      (data.available_start === undefined) ===
+      (data.available_end === undefined),
+    {
+      message: 'available_start and available_end must be provided together.',
+      path: ['available_start'],
+    },
+  )
+  .refine(
+    (data) =>
+      data.available_start === undefined ||
+      data.available_end === undefined ||
+      new Date(data.available_end).getTime() >
+        new Date(data.available_start).getTime(),
+    {
+      message: 'available_end must be after available_start.',
+      path: ['available_end'],
+    },
+  );
+
+export class GetOperationsStaffByIdQueryDto extends createZodDto(
+  GetOperationsStaffByIdQuerySchema,
+) {}
+
 export const StaffDirectoryItemSchema = z.object({
   staff_id: z.string(),
   user_name: z.string(),
