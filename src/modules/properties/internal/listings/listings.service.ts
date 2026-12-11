@@ -8,10 +8,14 @@ import type {
 } from '../../../identity/public/auth.types.js';
 import {
   CreateListingDto,
+  ListApartmentListingsQueryDto,
   ListingDetailResponseDto,
   ListingResponseDto,
   ListListingsResponseDto,
+  ListModerationListingsQueryDto,
   ListMyListingsQueryDto,
+  ListPublicListingsQueryDto,
+  ListPublicListingsResponseDto,
   PublicListingSummaryDto,
   UpdateListingDto,
   UpdateListingStatusDto,
@@ -248,6 +252,105 @@ export class ListingsService {
       { actorId: callerId.toString(), listingId: listingIdRaw },
       'Listing deleted',
     );
+  }
+
+  async listPublicListings(
+    query: ListPublicListingsQueryDto,
+  ): Promise<ListPublicListingsResponseDto> {
+    const cursor = parsePublishedKeysetCursor(query);
+
+    const page = await this.repository.findPublicListingsKeyset({
+      city: query.city,
+      neighborhood: query.neighborhood,
+      rentalMode: query.rental_mode,
+      paymentFrequency: query.payment_frequency,
+      minRent: query.min_rent,
+      maxRent: query.max_rent,
+      furnished: query.furnished,
+      cursor,
+      limit: query.limit,
+    });
+
+    return ListPublicListingsResponseDto.create({
+      items: page.items.map(toPublicListingDto),
+      next_cursor: toPublishedNextCursorDto(page.nextCursor),
+    } satisfies ListPublicListingsResponseDto);
+  }
+
+  async listApartmentListings(
+    apartmentIdRaw: string,
+    query: ListApartmentListingsQueryDto,
+  ): Promise<ListListingsResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const apartment =
+      await this.repository.findApartmentAccessInfo(apartmentId);
+
+    if (!apartment) {
+      throw DomainError.notFound('APARTMENT_NOT_FOUND', 'Apartment not found.');
+    }
+
+    const cursor = parseKeysetCursor(query);
+    const page = await this.repository.findPublishedApartmentListingsKeyset({
+      apartmentId,
+      rentalMode: query.rental_mode,
+      cursor,
+      limit: query.limit,
+    });
+
+    return ListListingsResponseDto.create({
+      items: page.items.map(toListingDto),
+      next_cursor: toNextCursorDto(page.nextCursor),
+    } satisfies ListListingsResponseDto);
+  }
+
+  async getPublicListingById(
+    listingIdRaw: string,
+  ): Promise<ListingDetailResponseDto> {
+    const listingId = parseBigIntId(listingIdRaw, 'listingId');
+    const listing =
+      await this.repository.findPublishedListingDetailById(listingId);
+
+    if (!listing) {
+      throw DomainError.notFound('LISTING_NOT_FOUND', 'Listing not found.');
+    }
+
+    return toListingDetailDto(listing);
+  }
+
+  async listModerationListings(
+    user: AuthenticatedUser,
+    query: ListModerationListingsQueryDto,
+  ): Promise<ListListingsResponseDto> {
+    assertRole(user, ['moderator', 'admin']);
+    const cursor = parseKeysetCursor(query);
+    const apartmentId =
+      query.apartment_id !== undefined
+        ? parseBigIntId(query.apartment_id, 'apartment_id')
+        : undefined;
+    const landlordId =
+      query.landlord_id !== undefined
+        ? parseBigIntId(query.landlord_id, 'landlord_id')
+        : undefined;
+
+    const page = await this.repository.findModerationListingsKeyset({
+      listingStatus: query.listing_status,
+      rentalMode: query.rental_mode,
+      apartmentId,
+      landlordId,
+      createdFrom:
+        query.created_from !== undefined
+          ? new Date(query.created_from)
+          : undefined,
+      createdTo:
+        query.created_to !== undefined ? new Date(query.created_to) : undefined,
+      cursor,
+      limit: query.limit,
+    });
+
+    return ListListingsResponseDto.create({
+      items: page.items.map(toListingDto),
+      next_cursor: toNextCursorDto(page.nextCursor),
+    } satisfies ListListingsResponseDto);
   }
 
   protected async assertApartmentOwner(
