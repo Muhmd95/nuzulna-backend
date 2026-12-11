@@ -605,4 +605,60 @@ describe('VerificationService (landlord & request lifecycle)', () => {
     expect(rejected.status).toBe('cancelled');
     expect(rejected.verification).toBeNull();
   });
+
+  it('lists apartment verifications and returns latest passed verification or 404', async () => {
+    const { service, repositoryMock } = createSut();
+    const ts = new Date('2026-12-12T11:00:00.000Z');
+    repositoryMock.findApartmentAccessInfo.mockResolvedValue({
+      id: 50n,
+      landlord_id: 10n,
+    });
+
+    await expect(
+      service.listApartmentVerifications(OTHER_LANDLORD, '50'),
+    ).rejects.toMatchObject({
+      code: 'APARTMENT_ACCESS_DENIED',
+      category: 'FORBIDDEN',
+    });
+
+    repositoryMock.findApartmentVerifications.mockResolvedValueOnce([
+      {
+        request_id: 101n,
+        verification_date: ts,
+        result: 'passed',
+        findings: 'Passed inspection',
+        created_at: ts,
+        updated_at: ts,
+      },
+    ]);
+    const list = await service.listApartmentVerifications(STAFF, '50');
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).toMatchObject({
+      request_id: '101',
+      result: 'passed',
+      findings: 'Passed inspection',
+    });
+
+    repositoryMock.findLatestApartmentVerification
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        request_id: 101n,
+        verification_date: ts,
+        result: 'passed',
+        findings: null,
+        created_at: ts,
+        updated_at: ts,
+      });
+
+    await expect(
+      service.getLatestApartmentVerification(LANDLORD, '50'),
+    ).rejects.toMatchObject({
+      code: 'VERIFICATION_NOT_FOUND',
+      category: 'NOT_FOUND',
+    });
+
+    const latest = await service.getLatestApartmentVerification(LANDLORD, '50');
+    expect(latest.request_id).toBe('101');
+    expect(latest.result).toBe('passed');
+  });
 });

@@ -23,10 +23,12 @@ import {
 import type { AuthenticatedUser } from '../../../identity/public/auth.types.js';
 import {
   ApartmentIdParamDto,
+  ApartmentVerificationResponseDto,
   AssignVerificationDto,
   CancelVerificationRequestDto,
   CreateVerificationRequestDto,
   ListApartmentVerificationRequestsQueryDto,
+  ListApartmentVerificationsResponseDto,
   ListModerationVerificationRequestsQueryDto,
   ListStaffVerificationRequestsQueryDto,
   ListVerificationRequestsResponseDto,
@@ -435,5 +437,81 @@ export class VerificationController {
     @Body() dto: RejectVerificationRequestDto,
   ): Promise<VerificationRequestResponseDto> {
     return this.service.rejectVerificationRequest(user, params.requestId, dto);
+  }
+
+  // =========================================================
+  // Apartment Verified Records
+  // =========================================================
+
+  @Roles('landlord', 'staff', 'moderator', 'admin')
+  @Get('apartments/:apartmentId/verifications')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'List passed verification inspection records for an apartment (newest first)',
+  })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ListApartmentVerificationsResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid apartmentId format',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner, staff, moderator, or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment not found',
+  })
+  async listApartmentVerifications(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: ApartmentIdParamDto,
+  ): Promise<ListApartmentVerificationsResponseDto> {
+    return this.service.listApartmentVerifications(user, params.apartmentId);
+  }
+
+  @Roles('landlord', 'staff', 'moderator', 'admin')
+  @Get('apartments/:apartmentId/verifications/latest')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get the latest passed verification record for an apartment',
+  })
+  @ApiParam({ name: 'apartmentId', description: 'Apartment ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ApartmentVerificationResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid apartmentId format',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Owner, staff, moderator, or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Apartment not found or never verified',
+  })
+  async getLatestApartmentVerification(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: ApartmentIdParamDto,
+  ): Promise<ApartmentVerificationResponseDto> {
+    return this.service.getLatestApartmentVerification(
+      user,
+      params.apartmentId,
+    );
   }
 }

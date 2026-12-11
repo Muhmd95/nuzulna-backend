@@ -12,6 +12,7 @@ import {
   CancelVerificationRequestDto,
   CreateVerificationRequestDto,
   ListApartmentVerificationRequestsQueryDto,
+  ListApartmentVerificationsResponseDto,
   ListModerationVerificationRequestsQueryDto,
   ListStaffVerificationRequestsQueryDto,
   ListVerificationRequestsResponseDto,
@@ -459,6 +460,47 @@ export class VerificationService {
       'Verification request rejected',
     );
     return toVerificationRequestDto(rejected);
+  }
+
+  async listApartmentVerifications(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+  ): Promise<ListApartmentVerificationsResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    await this.assertApartmentReadAccess(apartmentId, user, [
+      'staff',
+      'moderator',
+      'admin',
+    ]);
+
+    const items = await this.repository.findApartmentVerifications(apartmentId);
+
+    return ListApartmentVerificationsResponseDto.create({
+      items: items.map(toApartmentVerificationDto),
+    } satisfies ListApartmentVerificationsResponseDto);
+  }
+
+  async getLatestApartmentVerification(
+    user: AuthenticatedUser,
+    apartmentIdRaw: string,
+  ): Promise<ApartmentVerificationResponseDto> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    await this.assertApartmentReadAccess(apartmentId, user, [
+      'staff',
+      'moderator',
+      'admin',
+    ]);
+
+    const latest =
+      await this.repository.findLatestApartmentVerification(apartmentId);
+    if (!latest) {
+      throw DomainError.notFound(
+        'VERIFICATION_NOT_FOUND',
+        'Apartment has no passed verification record.',
+      );
+    }
+
+    return toApartmentVerificationDto(latest);
   }
 
   private async assertApartmentOwner(

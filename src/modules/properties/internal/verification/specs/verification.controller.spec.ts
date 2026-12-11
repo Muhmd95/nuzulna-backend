@@ -46,6 +46,8 @@ function createSut() {
     getStaffVerificationRequestById: vi.fn(),
     verifyVerificationRequest: vi.fn(),
     rejectVerificationRequest: vi.fn(),
+    listApartmentVerifications: vi.fn(),
+    getLatestApartmentVerification: vi.fn(),
   };
 
   return {
@@ -175,6 +177,24 @@ describe('VerificationController', () => {
       STAFF,
       '101',
       rejectDto,
+    );
+  });
+
+  it('delegates apartment verified record reads to VerificationService', async () => {
+    const { controller, serviceMock } = createSut();
+
+    await controller.listApartmentVerifications(STAFF, { apartmentId: '50' });
+    await controller.getLatestApartmentVerification(STAFF, {
+      apartmentId: '50',
+    });
+
+    expect(serviceMock.listApartmentVerifications).toHaveBeenCalledWith(
+      STAFF,
+      '50',
+    );
+    expect(serviceMock.getLatestApartmentVerification).toHaveBeenCalledWith(
+      STAFF,
+      '50',
     );
   });
 });
