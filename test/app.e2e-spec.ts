@@ -915,45 +915,6 @@ describe('Operations API (e2e)', () => {
     findAssignmentsMock.mockReset();
     transitionAssignmentByStaffMock.mockReset();
     findStaffDirectoryMock.mockReset();
-describe('Properties Inventory (e2e)', () => {
-  let app: INestApplication<App>;
-  let jwtService: JwtService;
-  const prismaFindUserMock = vi.fn();
-  const findAmenitiesMock = vi.fn();
-  const createAmenityMock = vi.fn();
-  const createApartmentMock = vi.fn();
-  const findApartmentAccessInfoMock = vi.fn();
-  const countApartmentRoomsMock = vi.fn();
-  const updateApartmentMock = vi.fn();
-  const hasActiveListingForRoomMock = vi.fn();
-  const deleteRoomMock = vi.fn();
-  const updateApartmentAmenityMock = vi.fn();
-  const findNextApartmentPhotoDisplayOrderMock = vi.fn();
-  const createApartmentPhotosMock = vi.fn();
-  const uploadImagesMock = vi.fn();
-
-  beforeEach(async () => {
-    prismaFindUserMock.mockReset();
-    findAmenitiesMock.mockReset();
-    createAmenityMock.mockReset();
-    createApartmentMock.mockReset();
-    findApartmentAccessInfoMock.mockReset();
-    countApartmentRoomsMock.mockReset();
-    updateApartmentMock.mockReset();
-    hasActiveListingForRoomMock.mockReset();
-    deleteRoomMock.mockReset();
-    updateApartmentAmenityMock.mockReset();
-    findNextApartmentPhotoDisplayOrderMock.mockReset();
-    createApartmentPhotosMock.mockReset();
-    uploadImagesMock.mockReset();
-
-    prismaFindUserMock.mockResolvedValue({
-      role_type: 'admin',
-      account_status: 'active',
-      admins: { admin_id: 1n },
-      moderators: null,
-      staff: null,
-    });
 
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
@@ -1000,28 +961,6 @@ describe('Properties Inventory (e2e)', () => {
       .overrideProvider(SchedulesRepository)
       .useValue({
         findStaffDirectory: findStaffDirectoryMock,
-        users: { findUnique: prismaFindUserMock },
-      })
-      .overrideProvider(CloudinaryService)
-      .useValue({
-        uploadImages: uploadImagesMock,
-        deleteImage: vi.fn(),
-        deleteImages: vi.fn(),
-      })
-      .overrideProvider(InventoryRepository)
-      .useValue({
-        findAmenities: findAmenitiesMock,
-        createAmenity: createAmenityMock,
-        createApartment: createApartmentMock,
-        findApartmentAccessInfo: findApartmentAccessInfoMock,
-        countApartmentRooms: countApartmentRoomsMock,
-        updateApartment: updateApartmentMock,
-        hasActiveListingForRoom: hasActiveListingForRoomMock,
-        deleteRoom: deleteRoomMock,
-        updateApartmentAmenity: updateApartmentAmenityMock,
-        findNextApartmentPhotoDisplayOrder:
-          findNextApartmentPhotoDisplayOrderMock,
-        createApartmentPhotos: createApartmentPhotosMock,
       })
       .compile();
 
@@ -1037,7 +976,6 @@ describe('Properties Inventory (e2e)', () => {
 
   async function tokenFor(
     role: 'moderator' | 'staff' | 'admin',
-    role: 'standard' | 'landlord' | 'admin',
     userId: string,
   ): Promise<string> {
     return jwtService.signAsync({
@@ -1200,6 +1138,102 @@ describe('Properties Inventory (e2e)', () => {
       assignment_id: '45',
       work_status: 'accepted',
       row_version: 2,
+    });
+  });
+});
+
+describe('Properties Inventory (e2e)', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+  const prismaFindUserMock = vi.fn();
+  const findAmenitiesMock = vi.fn();
+  const createAmenityMock = vi.fn();
+  const createApartmentMock = vi.fn();
+  const findApartmentAccessInfoMock = vi.fn();
+  const countApartmentRoomsMock = vi.fn();
+  const updateApartmentMock = vi.fn();
+  const hasActiveListingForRoomMock = vi.fn();
+  const deleteRoomMock = vi.fn();
+  const updateApartmentAmenityMock = vi.fn();
+  const findNextApartmentPhotoDisplayOrderMock = vi.fn();
+  const createApartmentPhotosMock = vi.fn();
+  const uploadImagesMock = vi.fn();
+
+  beforeEach(async () => {
+    prismaFindUserMock.mockReset();
+    findAmenitiesMock.mockReset();
+    createAmenityMock.mockReset();
+    createApartmentMock.mockReset();
+    findApartmentAccessInfoMock.mockReset();
+    countApartmentRoomsMock.mockReset();
+    updateApartmentMock.mockReset();
+    hasActiveListingForRoomMock.mockReset();
+    deleteRoomMock.mockReset();
+    updateApartmentAmenityMock.mockReset();
+    findNextApartmentPhotoDisplayOrderMock.mockReset();
+    createApartmentPhotosMock.mockReset();
+    uploadImagesMock.mockReset();
+
+    prismaFindUserMock.mockResolvedValue({
+      role_type: 'admin',
+      account_status: 'active',
+      admins: { admin_id: 1n },
+      moderators: null,
+      staff: null,
+    });
+
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(PrismaService)
+      .useValue({
+        users: { findUnique: prismaFindUserMock },
+      })
+      .overrideProvider(CloudinaryService)
+      .useValue({
+        uploadImages: uploadImagesMock,
+        deleteImage: vi.fn(),
+        deleteImages: vi.fn(),
+      })
+      .overrideProvider(InventoryRepository)
+      .useValue({
+        findAmenities: findAmenitiesMock,
+        createAmenity: createAmenityMock,
+        createApartment: createApartmentMock,
+        findApartmentAccessInfo: findApartmentAccessInfoMock,
+        countApartmentRooms: countApartmentRoomsMock,
+        updateApartment: updateApartmentMock,
+        hasActiveListingForRoom: hasActiveListingForRoomMock,
+        deleteRoom: deleteRoomMock,
+        updateApartmentAmenity: updateApartmentAmenityMock,
+        findNextApartmentPhotoDisplayOrder:
+          findNextApartmentPhotoDisplayOrderMock,
+        createApartmentPhotos: createApartmentPhotosMock,
+      })
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    configureHttp(app);
+    await app.init();
+    jwtService = app.get(JwtService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  async function tokenFor(
+    role: 'standard' | 'landlord' | 'admin',
+    userId: string,
+  ): Promise<string> {
+    return jwtService.signAsync({
+      sub: userId,
+      user_id: userId,
+      session_id: '11111111-1111-4111-8111-111111111111',
+      roles: [role],
+    });
+  }
+
   it('allows public GET /api/v1/amenities and enforces RolesGuard on POST /api/v1/admin/amenities', async () => {
     const ts = new Date('2026-12-01T10:00:00.000Z');
     findAmenitiesMock.mockResolvedValue({
