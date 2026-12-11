@@ -69,6 +69,18 @@ describe('VerificationRepository', () => {
         },
       });
 
+    const createVerification = vi.fn().mockRejectedValueOnce({
+      code: 'P2002',
+      meta: {
+        driverAdapterError: {
+          cause: {
+            originalCode: '23505',
+            constraint: 'pk_apartment_verifications',
+          },
+        },
+      },
+    });
+
     const update = vi
       .fn()
       .mockRejectedValueOnce({
@@ -78,17 +90,6 @@ describe('VerificationRepository', () => {
             cause: {
               originalCode: '23505',
               constraint: 'uq_verification_requests_assignment',
-            },
-          },
-        },
-      })
-      .mockRejectedValueOnce({
-        code: 'P2002',
-        meta: {
-          driverAdapterError: {
-            cause: {
-              originalCode: '23505',
-              constraint: 'pk_apartment_verifications',
             },
           },
         },
@@ -107,6 +108,7 @@ describe('VerificationRepository', () => {
 
     const repo = new VerificationRepository({
       verification_requests: { create, update },
+      apartment_verifications: { create: createVerification },
     } as unknown as PrismaService);
 
     await expect(

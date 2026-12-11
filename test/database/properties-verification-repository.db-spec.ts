@@ -1,3 +1,8 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { ConfigurationService } from '../../src/platform/configuration/configuration.service.js';
+import { PrismaService } from '../../src/platform/database/prisma.service.js';
+import { AssignmentsRepository } from '../../src/modules/operations/internal/assignments/assignments.repository.js';
+import { VerificationRepository } from '../../src/modules/properties/internal/verification/verification.repository.js';
 import {
   expectSqlError,
   firstRow,
@@ -5,6 +10,12 @@ import {
   unique,
   uniqueNationalId,
 } from './support/db.js';
+
+class RollbackTransactionSignal extends Error {
+  constructor() {
+    super('ROLLBACK_TEST_TRANSACTION');
+  }
+}
 
 describe('verification_requests indexes and uniqueness (PostgreSQL)', () => {
   it('creates partial unique and keyset indexes on verification_requests', async () => {
@@ -148,6 +159,285 @@ describe('verification_requests indexes and uniqueness (PostgreSQL)', () => {
         ),
       );
       expect(thirdReq.id).toBeTruthy();
+    });
+  });
+
+  describe('VerificationRepository (PostgreSQL)', () => {
+    const databaseUrl = process.env.DATABASE_URL;
+    if (!databaseUrl) {
+      throw new Error('DATABASE_URL must be set to run database tests.');
+    }
+
+    const prisma = new PrismaService({
+      databaseUrl,
+      dbPoolMax: 5,
+      dbPoolIdleTimeoutMs: 10_000,
+      dbPoolConnectionTimeoutMs: 10_000,
+    } as ConfigurationService);
+
+    beforeAll(async () => {
+      await prisma.$connect();
+    });
+
+    afterAll(async () => {
+      await prisma.onModuleDestroy();
+    });
+
+    it('persists verification requests, assignment links, rejections, and passed reports inside a rolled-back transaction', async () => {
+      try {
+        await prisma.$transaction(
+          async (tx) => {
+            const landlordSuffix = unique('ver_repo_landlord');
+            const modSuffix = unique('ver_repo_mod');
+            const staffSuffix = unique('ver_repo_staff');
+
+            const landlordUser = await tx.users.create({
+              data: {
+                user_name: landlordSuffix,
+                email: `${landlordSuffix}@example.test`,
+                national_id: uniqueNationalId(),
+                role_type: 'landlord',
+                account_status: 'active',
+                email_verified_at: new Date(),
+                landlords: {
+                  create: {
+                    owner_type: 'individual',
+                    business_phone: '+201000000010',
+                  },
+                },
+              },
+              select: { user_id: true },
+            });
+
+            const modUser = await tx.users.create({
+              data: {
+                user_name: modSuffix,
+                email: `${modSuffix}@example.test`,
+                national_id: uniqueNationalId(),
+                role_type: 'moderator',
+                account_status: 'active',
+                email_verified_at: new Date(),
+                moderators: { create: {} },
+              },
+              select: { user_id: true },
+            });
+
+            const staffUser = await tx.users.create({
+              data: {
+                user_name: staffSuffix,
+                email: `${staffSuffix}@example.test`,
+                national_id: uniqueNationalId(),
+                role_type: 'staff',
+                account_status: 'active',
+                email_verified_at: new Date(),
+                staff: {
+                  create: {
+                    job_title: 'Field Inspector',
+                    salary: 9500,
+                    hire_date: new Date('2026-12-01'),
+                    working_hours: 40,
+                    status: 'active',
+                    staff_type: 'field',
+                  },
+                },
+              },
+              select: { user_id: true },
+            });
+
+            const apartment = await tx.apartments.create({
+              data: {
+                landlord_id: landlordUser.user_id,
+                neighborhood: 'Maadi',
+                city: 'Cairo',
+                street_address: '15 Road 9',
+                latitude: 29.9602,
+                longitude: 31.2569,
+                floor_number: 2,
+                total_area_m2: 120,
+              },
+              select: { id: true },
+            });
+
+            const verificationRepo = new VerificationRepository(
+              tx as unknown as PrismaService,
+            );
+            const assignmentsRepo = new AssignmentsRepository(
+              tx as unknown as PrismaService,
+            );
+
+            // 1. Create pending request + verify duplicate open request maps to 409.
+            const req1 = await verificationRepo.createVerificationRequest({
+              apartmentId: apartment.id,
+              notes: 'Initial inspection',
+            });
+            expect(req1.status).toBe('pending');
+
+            await tx.$executeRawUnsafe('SAVEPOINT dup_open_req');
+            await expect(
+              verificationRepo.createVerificationRequest({
+                apartmentId: apartment.id,
+              }),
+            ).rejects.toMatchObject({
+              code: 'VERIFICATION_REQUEST_ALREADY_OPEN',
+              category: 'CONFLICT',
+            });
+            await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT dup_open_req');
+
+            // 2. Assign field staff via AssignmentsRepository + VerificationRepository, then reject.
+            const assignment1 = await assignmentsRepo.createAssignment(
+              {
+                staffId: staffUser.user_id,
+                assignedByModId: modUser.user_id,
+                actorUserId: modUser.user_id,
+                concernCode: 'verification',
+                priority: 'high',
+              },
+              tx,
+            );
+            const assigned1 = await verificationRepo.assignVerificationRequest(
+              {
+                requestId: req1.id,
+                assignmentId: assignment1.assignment_id,
+              },
+              tx,
+            );
+            expect(assigned1.status).toBe('assigned');
+            expect(assigned1.assignment_id).toBe(assignment1.assignment_id);
+
+            await assignmentsRepo.cancelAssignment(
+              {
+                assignmentId: assignment1.assignment_id,
+                actorUserId: staffUser.user_id,
+                closureReason: 'Photos mismatch',
+                idempotentIfCancelled: true,
+              },
+              tx,
+            );
+            const rejected1 = await verificationRepo.rejectVerificationRequest(
+              {
+                requestId: req1.id,
+                cancelledAt: new Date(),
+                cancelReason: 'Photos mismatch',
+              },
+              tx,
+            );
+            expect(rejected1.status).toBe('cancelled');
+            expect(rejected1.apartment_verifications).toBeNull();
+            expect(
+              await verificationRepo.findLatestApartmentVerification(
+                apartment.id,
+              ),
+            ).toBeNull();
+
+            // 3. Submit second request, assign, and pass verification atomically.
+            const req2 = await verificationRepo.createVerificationRequest({
+              apartmentId: apartment.id,
+              notes: 'Re-inspection after photo fix',
+            });
+            const assignment2 = await assignmentsRepo.createAssignment(
+              {
+                staffId: staffUser.user_id,
+                assignedByModId: modUser.user_id,
+                actorUserId: modUser.user_id,
+                concernCode: 'verification',
+                priority: 'normal',
+              },
+              tx,
+            );
+            await verificationRepo.assignVerificationRequest(
+              {
+                requestId: req2.id,
+                assignmentId: assignment2.assignment_id,
+              },
+              tx,
+            );
+
+            const completed =
+              await verificationRepo.completeVerificationWithReport(
+                {
+                  requestId: req2.id,
+                  verificationDate: new Date('2026-12-11T12:00:00.000Z'),
+                  findings: 'Matches rooms and photos',
+                },
+                tx,
+              );
+            await assignmentsRepo.completeAssignmentFromFacade(
+              {
+                assignmentId: assignment2.assignment_id,
+                actorUserId: staffUser.user_id,
+                outcomeSummary: 'Matches rooms and photos',
+              },
+              tx,
+            );
+
+            expect(completed.status).toBe('completed');
+            expect(completed.apartment_verifications?.result).toBe('passed');
+
+            // Duplicate report insert hits pk_apartment_verifications -> 409.
+            await tx.$executeRawUnsafe('SAVEPOINT dup_report');
+            await expect(
+              verificationRepo.completeVerificationWithReport(
+                {
+                  requestId: req2.id,
+                  verificationDate: new Date(),
+                },
+                tx,
+              ),
+            ).rejects.toMatchObject({
+              code: 'APARTMENT_ALREADY_VERIFIED',
+              category: 'CONFLICT',
+            });
+            await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT dup_report');
+
+            // 4. Keyset & verified record reads.
+            const modPage1 =
+              await verificationRepo.findModerationVerificationRequestsKeyset({
+                apartmentId: apartment.id,
+                limit: 1,
+              });
+            expect(modPage1.items).toHaveLength(1);
+            expect(modPage1.nextCursor).not.toBeNull();
+
+            const modPage2 =
+              await verificationRepo.findModerationVerificationRequestsKeyset({
+                apartmentId: apartment.id,
+                cursor: modPage1.nextCursor ?? undefined,
+                limit: 1,
+              });
+            expect(modPage2.items).toHaveLength(1);
+
+            const staffPage =
+              await verificationRepo.findStaffVerificationRequestsKeyset({
+                assignmentIds: [
+                  assignment1.assignment_id,
+                  assignment2.assignment_id,
+                ],
+                status: 'completed',
+                limit: 10,
+              });
+            expect(staffPage.items).toHaveLength(1);
+            expect(staffPage.items[0]?.id).toBe(req2.id);
+
+            const verifications =
+              await verificationRepo.findApartmentVerifications(apartment.id);
+            expect(verifications).toHaveLength(1);
+            expect(verifications[0]?.request_id).toBe(req2.id);
+
+            const latest =
+              await verificationRepo.findLatestApartmentVerification(
+                apartment.id,
+              );
+            expect(latest?.request_id).toBe(req2.id);
+
+            throw new RollbackTransactionSignal();
+          },
+          { maxWait: 10_000, timeout: 30_000 },
+        );
+      } catch (error: unknown) {
+        if (!(error instanceof RollbackTransactionSignal)) {
+          throw error;
+        }
+      }
     });
   });
 });

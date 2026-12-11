@@ -2816,6 +2816,525 @@ paths:
       summary: List platform-wide listings across all statuses (moderator/admin)
       tags:
         - Properties - Listings
+  /api/v1/apartments/{apartmentId}/verification-requests:
+    post:
+      operationId: VerificationController_createVerificationRequest
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateVerificationRequestDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerificationRequestResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Apartment owner landlord access required
+        "404":
+          description: Apartment not found
+        "409":
+          description: An open verification request already exists for this apartment
+      security:
+        - JWT-auth: []
+      summary: Submit a physical inspection verification request for an owned apartment
+      tags:
+        - Properties - Verification
+    get:
+      operationId: VerificationController_listApartmentVerificationRequests
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListVerificationRequestsResponseDto"
+        "400":
+          description: Invalid apartmentId or query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner, moderator, or admin access required
+        "404":
+          description: Apartment not found
+      security:
+        - JWT-auth: []
+      summary: List verification requests for an apartment (newest first)
+      tags:
+        - Properties - Verification
+  /api/v1/verification-requests/{requestId}:
+    get:
+      operationId: VerificationController_getVerificationRequestById
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Verification request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerificationRequestResponseDto"
+        "400":
+          description: Invalid requestId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner, moderator, or admin access required
+        "404":
+          description: Verification request not found
+      security:
+        - JWT-auth: []
+      summary: Get a single verification request (owner, moderator, or admin)
+      tags:
+        - Properties - Verification
+  /api/v1/verification-requests/{requestId}/cancel:
+    post:
+      operationId: VerificationController_cancelVerificationRequest
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Verification request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelVerificationRequestDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerificationRequestResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner, moderator, or admin access required
+        "404":
+          description: Verification request not found
+        "422":
+          description: Verification request is already completed or cancelled
+      security:
+        - JWT-auth: []
+      summary: Withdraw or cancel an open verification request (owner, moderator, or
+        admin)
+      tags:
+        - Properties - Verification
+  /api/v1/moderation/verification-requests:
+    get:
+      operationId: VerificationController_listModerationVerificationRequests
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by verification request status
+          schema:
+            type: string
+            enum:
+              - pending
+              - assigned
+              - completed
+              - cancelled
+        - name: apartment_id
+          required: false
+          in: query
+          description: Optional filter by apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: created_from
+          required: false
+          in: query
+          description: Optional lower bound (inclusive) on created_at
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: created_to
+          required: false
+          in: query
+          description: Optional upper bound (inclusive) on created_at
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListVerificationRequestsResponseDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Moderator or admin role required
+      security:
+        - JWT-auth: []
+      summary: List verification requests across apartments (moderator/admin)
+      tags:
+        - Properties - Verification
+  /api/v1/verification-requests/{requestId}/assign:
+    post:
+      operationId: VerificationController_assignVerificationRequest
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Verification request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignVerificationDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerificationRequestResponseDto"
+        "400":
+          description: Request validation failed, inactive staff, or staff type mismatch
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Moderator or admin role required
+        "404":
+          description: Verification request or target staff member not found
+        "409":
+          description: Staff schedule conflict
+        "422":
+          description: Verification request is not in pending status
+      security:
+        - JWT-auth: []
+      summary: Dispatch field staff to a pending verification request (moderator/admin)
+      tags:
+        - Properties - Verification
+  /api/v1/staff/verification-requests:
+    get:
+      operationId: VerificationController_listStaffVerificationRequests
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by verification request status
+          schema:
+            type: string
+            enum:
+              - pending
+              - assigned
+              - completed
+              - cancelled
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListVerificationRequestsResponseDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Staff role required
+      security:
+        - JWT-auth: []
+      summary: List verification requests assigned to the calling staff member
+      tags:
+        - Properties - Verification
+  /api/v1/staff/verification-requests/{requestId}:
+    get:
+      operationId: VerificationController_getStaffVerificationRequestById
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Verification request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerificationRequestResponseDto"
+        "400":
+          description: Invalid requestId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Assigned staff, moderator, or admin access required
+        "404":
+          description: Verification request not found
+      security:
+        - JWT-auth: []
+      summary: Get a single verification request for inspection (assigned staff,
+        moderator, or admin)
+      tags:
+        - Properties - Verification
+  /api/v1/staff/verification-requests/{requestId}/verify:
+    post:
+      operationId: VerificationController_verifyVerificationRequest
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Verification request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyApartmentDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerificationRequestResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Assigned staff, moderator, or admin access required
+        "404":
+          description: Verification request not found
+        "409":
+          description: Verification request already has an inspection record
+        "422":
+          description: Verification request is not in assigned status
+      security:
+        - JWT-auth: []
+      summary: Approve apartment verification and record inspection report (assigned
+        staff, moderator, or admin)
+      tags:
+        - Properties - Verification
+  /api/v1/staff/verification-requests/{requestId}/reject:
+    post:
+      operationId: VerificationController_rejectVerificationRequest
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Verification request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RejectVerificationRequestDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerificationRequestResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Assigned staff, moderator, or admin access required
+        "404":
+          description: Verification request not found
+        "422":
+          description: Verification request is already completed or cancelled
+      security:
+        - JWT-auth: []
+      summary: Reject a verification request without creating an
+        apartment_verifications row (assigned staff, moderator, or admin)
+      tags:
+        - Properties - Verification
+  /api/v1/apartments/{apartmentId}/verifications:
+    get:
+      operationId: VerificationController_listApartmentVerifications
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApartmentVerificationsResponseDto"
+        "400":
+          description: Invalid apartmentId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner, staff, moderator, or admin access required
+        "404":
+          description: Apartment not found
+      security:
+        - JWT-auth: []
+      summary: List passed verification inspection records for an apartment (newest
+        first)
+      tags:
+        - Properties - Verification
+  /api/v1/apartments/{apartmentId}/verifications/latest:
+    get:
+      operationId: VerificationController_getLatestApartmentVerification
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApartmentVerificationResponseDto"
+        "400":
+          description: Invalid apartmentId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner, staff, moderator, or admin access required
+        "404":
+          description: Apartment not found or never verified
+      security:
+        - JWT-auth: []
+      summary: Get the latest passed verification record for an apartment
+      tags:
+        - Properties - Verification
   /api/v1/admin/users:
     get:
       operationId: ManagementController_listUsers
@@ -7768,6 +8287,408 @@ components:
         - updated_at
         - apartment
         - room
+    CreateVerificationRequestDto:
+      type: object
+      properties:
+        requested_date:
+          description: Preferred physical inspection date/time (ISO-8601 UTC)
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        notes:
+          description: Optional access instructions or inspection notes
+          type: string
+          minLength: 1
+          maxLength: 2000
+    VerificationRequestResponseDto:
+      type: object
+      properties:
+        request_id:
+          type: string
+          description: Verification request ID
+        apartment_id:
+          type: string
+          description: Target apartment ID
+        assignment_id:
+          description: Linked staff assignment ID or null
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - pending
+            - assigned
+            - completed
+            - cancelled
+          description: Verification request lifecycle status
+        requested_date:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Preferred inspection timestamp or null
+          nullable: true
+        notes:
+          description: Landlord access instructions or notes
+          type: string
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC cancellation/rejection timestamp or null
+          nullable: true
+        cancel_reason:
+          description: Cancellation or rejection reason or null
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+        verification:
+          type: object
+          properties:
+            request_id:
+              type: string
+              description: Owning verification request ID
+            verification_date:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: UTC timestamp when inspection passed
+            result:
+              type: string
+              enum:
+                - passed
+                - changes_required
+                - failed
+              description: Verification result (passed for recorded inspections)
+            findings:
+              description: Inspector findings or null
+              type: string
+              nullable: true
+            created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: UTC creation timestamp
+            updated_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: UTC last update timestamp
+          required:
+            - request_id
+            - verification_date
+            - result
+            - findings
+            - created_at
+            - updated_at
+          description: Attached passed inspection record when completed, otherwise null
+          nullable: true
+      required:
+        - request_id
+        - apartment_id
+        - assignment_id
+        - status
+        - requested_date
+        - notes
+        - cancelled_at
+        - cancel_reason
+        - created_at
+        - updated_at
+        - verification
+    ListVerificationRequestsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              request_id:
+                type: string
+                description: Verification request ID
+              apartment_id:
+                type: string
+                description: Target apartment ID
+              assignment_id:
+                description: Linked staff assignment ID or null
+                type: string
+                nullable: true
+              status:
+                type: string
+                enum:
+                  - pending
+                  - assigned
+                  - completed
+                  - cancelled
+                description: Verification request lifecycle status
+              requested_date:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: Preferred inspection timestamp or null
+                nullable: true
+              notes:
+                description: Landlord access instructions or notes
+                type: string
+                nullable: true
+              cancelled_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC cancellation/rejection timestamp or null
+                nullable: true
+              cancel_reason:
+                description: Cancellation or rejection reason or null
+                type: string
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+              verification:
+                type: object
+                properties:
+                  request_id:
+                    type: string
+                    description: Owning verification request ID
+                  verification_date:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                    description: UTC timestamp when inspection passed
+                  result:
+                    type: string
+                    enum:
+                      - passed
+                      - changes_required
+                      - failed
+                    description: Verification result (passed for recorded inspections)
+                  findings:
+                    description: Inspector findings or null
+                    type: string
+                    nullable: true
+                  created_at:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                    description: UTC creation timestamp
+                  updated_at:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                    description: UTC last update timestamp
+                required:
+                  - request_id
+                  - verification_date
+                  - result
+                  - findings
+                  - created_at
+                  - updated_at
+                description: Attached passed inspection record when completed, otherwise null
+                nullable: true
+            required:
+              - request_id
+              - apartment_id
+              - assignment_id
+              - status
+              - requested_date
+              - notes
+              - cancelled_at
+              - cancel_reason
+              - created_at
+              - updated_at
+              - verification
+          description: Verification requests page
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor timestamp for fetching the next page
+            after_id:
+              type: string
+              description: Cursor ID tie-breaker for the next page
+          required:
+            - after_created_at
+            - after_id
+          description: Cursor for the next page, or null when no more items exist
+          nullable: true
+      required:
+        - items
+        - next_cursor
+    CancelVerificationRequestDto:
+      type: object
+      properties:
+        cancel_reason:
+          description: Optional reason for withdrawing or cancelling the request
+          type: string
+          minLength: 1
+          maxLength: 2000
+    AssignVerificationDto:
+      type: object
+      properties:
+        staff_id:
+          type: string
+          pattern: ^[1-9]\d*$
+          description: Target field staff user ID
+        priority:
+          default: normal
+          description: Assignment priority
+          type: string
+          enum:
+            - low
+            - normal
+            - high
+            - urgent
+        scheduled_start:
+          description: Optional scheduled inspection start (ISO-8601 UTC)
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        scheduled_end:
+          description: Optional scheduled inspection end (ISO-8601 UTC)
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        due_at:
+          description: Optional inspection due deadline (ISO-8601 UTC)
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        notes:
+          description: Optional dispatch instructions for the field staff
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+        - staff_id
+    VerifyApartmentDto:
+      type: object
+      properties:
+        findings:
+          description: Optional inspection observations and notes
+          type: string
+          minLength: 1
+          maxLength: 4000
+        verification_date:
+          description: Optional inspection completion timestamp (ISO-8601 UTC); defaults
+            to now
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+    RejectVerificationRequestDto:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Reason for rejecting the verification request
+      required:
+        - reason
+    ListApartmentVerificationsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              request_id:
+                type: string
+                description: Owning verification request ID
+              verification_date:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC timestamp when inspection passed
+              result:
+                type: string
+                enum:
+                  - passed
+                  - changes_required
+                  - failed
+                description: Verification result (passed for recorded inspections)
+              findings:
+                description: Inspector findings or null
+                type: string
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+            required:
+              - request_id
+              - verification_date
+              - result
+              - findings
+              - created_at
+              - updated_at
+          description: Passed apartment verification records newest first
+      required:
+        - items
+    ApartmentVerificationResponseDto:
+      type: object
+      properties:
+        request_id:
+          type: string
+          description: Owning verification request ID
+        verification_date:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC timestamp when inspection passed
+        result:
+          type: string
+          enum:
+            - passed
+            - changes_required
+            - failed
+          description: Verification result (passed for recorded inspections)
+        findings:
+          description: Inspector findings or null
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+      required:
+        - request_id
+        - verification_date
+        - result
+        - findings
+        - created_at
+        - updated_at
     AdminListUsersResponseDto:
       type: object
       properties:

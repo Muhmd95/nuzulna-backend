@@ -252,17 +252,20 @@ export class VerificationRepository {
   ): Promise<VerificationRequestRecord> {
     const db: DbClient = tx ?? this.prisma;
     try {
+      await db.apartment_verifications.create({
+        data: {
+          request_id: input.requestId,
+          verification_date: input.verificationDate,
+          result: 'passed',
+          findings: input.findings ?? null,
+        },
+        select: { request_id: true },
+      });
+
       return await db.verification_requests.update({
         where: { id: input.requestId },
         data: {
           status: 'completed',
-          apartment_verifications: {
-            create: {
-              verification_date: input.verificationDate,
-              result: 'passed',
-              findings: input.findings ?? null,
-            },
-          },
         },
         select: VERIFICATION_REQUEST_SELECT,
       });
