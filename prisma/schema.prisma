@@ -468,7 +468,11 @@ model verification_requests {
   apartments              apartments                  @relation(fields: [apartment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_verification_requests_apartment")
   staff_assignments       staff_assignments?          @relation(fields: [assignment_id], references: [assignment_id], onUpdate: NoAction, map: "fk_verification_requests_assignment")
 
+  @@unique([apartment_id], map: "uq_verification_requests_open_apartment", where: raw("(status = ANY (ARRAY['pending'::verification_request_status, 'assigned'::verification_request_status]))"))
   @@index([apartment_id], map: "idx_verification_requests_apartment")
+  @@index([created_at(sort: Desc), id(sort: Desc)], map: "idx_verification_requests_created_keyset")
+  @@index([status, created_at(sort: Desc), id(sort: Desc)], map: "idx_verification_requests_status_created")
+  @@index([apartment_id, created_at(sort: Desc), id(sort: Desc)], map: "idx_verification_requests_apartment_created")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
