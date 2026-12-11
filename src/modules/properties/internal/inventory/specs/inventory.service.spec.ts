@@ -267,4 +267,29 @@ describe('InventoryService', () => {
     ).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalled();
   });
+
+  it('verifies landlord apartment ownership for PropertiesFacade', async () => {
+    const { service, repositoryMock } = createSut();
+
+    repositoryMock.findApartmentAccessInfo
+      .mockResolvedValueOnce({ id: 50n, landlord_id: 10n })
+      .mockResolvedValueOnce({ id: 50n, landlord_id: 10n })
+      .mockResolvedValueOnce(null);
+
+    await expect(
+      service.verifyLandlordOwnsApartmentForFacade('10', '50'),
+    ).resolves.toBe(true);
+    await expect(
+      service.verifyLandlordOwnsApartmentForFacade('99', '50'),
+    ).resolves.toBe(false);
+    await expect(
+      service.verifyLandlordOwnsApartmentForFacade('10', '999'),
+    ).resolves.toBe(false);
+    await expect(
+      service.verifyLandlordOwnsApartmentForFacade('abc', '50'),
+    ).rejects.toMatchObject({
+      code: 'INVALID_ID',
+      category: 'VALIDATION',
+    });
+  });
 });

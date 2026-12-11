@@ -32,6 +32,16 @@ export class PropertiesFacade {
     return this.listingsService.getListingViewingDetailsForFacade(listingId);
   }
 
+  async verifyLandlordOwnsApartment(
+    landlordId: string,
+    apartmentId: string,
+  ): Promise<boolean> {
+    return this.inventoryService.verifyLandlordOwnsApartmentForFacade(
+      landlordId,
+      apartmentId,
+    );
+  }
+
   async createAmenity(
     actor: AuthenticatedUser,
     dto: CreateAmenityDto,

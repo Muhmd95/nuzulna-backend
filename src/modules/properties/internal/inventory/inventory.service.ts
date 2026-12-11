@@ -137,6 +137,18 @@ export class InventoryService {
     );
   }
 
+  async verifyLandlordOwnsApartmentForFacade(
+    landlordIdRaw: string,
+    apartmentIdRaw: string,
+  ): Promise<boolean> {
+    const landlordId = parseBigIntId(landlordIdRaw, 'landlordId');
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    const apartment =
+      await this.repository.findApartmentAccessInfo(apartmentId);
+
+    return apartment !== null && apartment.landlord_id === landlordId;
+  }
+
   // =========================================================
   // Apartments
   // =========================================================
