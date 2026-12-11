@@ -61,10 +61,12 @@ describe('AssignmentsService', () => {
       getModeratorDashboardData: vi.fn(),
       createAssignment: vi.fn(),
       findAssignments: vi.fn(),
+      findAssignmentSummariesByStaff: vi.fn(),
       findAssignmentById: vi.fn(),
       updateAssignment: vi.fn(),
       reassignAssignment: vi.fn(),
       cancelAssignment: vi.fn(),
+      completeAssignmentFromFacade: vi.fn(),
       transitionAssignmentByStaff: vi.fn(),
       findAssignmentEvents: vi.fn(),
     };
@@ -229,5 +231,69 @@ describe('AssignmentsService', () => {
     });
     expect(completed.work_status).toBe('completed');
     expect(completed.row_version).toBe(4);
+  });
+
+  it('cancels, completes, and lists staff assignments for OperationsFacade', async () => {
+    const { service, repositoryMock } = createSut();
+    const fakeTx = {} as never;
+
+    repositoryMock.cancelAssignment.mockResolvedValue(
+      makeAssignmentRecord({ work_status: 'cancelled', row_version: 2 }),
+    );
+    const cancelled = await service.cancelAssignmentFromFacade(
+      {
+        assignmentId: 45n,
+        actorUserId: 10n,
+        closureReason: 'Verification request withdrawn',
+      },
+      fakeTx,
+    );
+    expect(repositoryMock.cancelAssignment).toHaveBeenCalledWith(
+      {
+        assignmentId: 45n,
+        actorUserId: 10n,
+        closureReason: 'Verification request withdrawn',
+        idempotentIfCancelled: true,
+      },
+      fakeTx,
+    );
+    expect(cancelled.workStatus).toBe('cancelled');
+
+    repositoryMock.completeAssignmentFromFacade.mockResolvedValue(
+      makeAssignmentRecord({ work_status: 'completed', row_version: 3 }),
+    );
+    const completed = await service.completeAssignmentFromFacade(
+      {
+        assignmentId: 45n,
+        actorUserId: 18n,
+        outcomeSummary: 'Verification passed',
+      },
+      fakeTx,
+    );
+    expect(repositoryMock.completeAssignmentFromFacade).toHaveBeenCalledWith(
+      {
+        assignmentId: 45n,
+        actorUserId: 18n,
+        outcomeSummary: 'Verification passed',
+      },
+      fakeTx,
+    );
+    expect(completed.workStatus).toBe('completed');
+
+    repositoryMock.findAssignmentSummariesByStaff.mockResolvedValue([
+      makeAssignmentRecord({ assignment_id: 45n, work_status: 'assigned' }),
+    ]);
+    const list = await service.listStaffAssignmentsForFacade({
+      staffId: 18n,
+      concernCode: 'verification',
+      workStatuses: ['assigned', 'in_progress'],
+    });
+    expect(repositoryMock.findAssignmentSummariesByStaff).toHaveBeenCalledWith({
+      staffId: 18n,
+      concernCode: 'verification',
+      workStatuses: ['assigned', 'in_progress'],
+    });
+    expect(list).toHaveLength(1);
+    expect(list[0]?.assignmentId).toBe(45n);
   });
 });

@@ -42,7 +42,7 @@ sequenceDiagram
     Prop-->>Moderator: 200 OK (status = assigned, assignment_id set)
 
     Staff->>Ops: POST /api/v1/operations/assignments/:assignmentId/accept & start
-    Staff->>Prop: POST /api/v1/verification-requests/:requestId/verify (or /reject)
+    Staff->>Prop: POST /api/v1/staff/verification-requests/:requestId/verify (or /reject)
 ```
 
 ---
@@ -156,7 +156,7 @@ sequenceDiagram
      3. `Operations` validates that the target staff member is active (`400 STAFF_INACTIVE`), has `staff_type === 'field'` (`400 STAFF_TYPE_MISMATCH`), and has no overlapping scheduled slot (`409 STAFF_SCHEDULE_CONFLICT`), then inserts `staff_assignments` (`work_status = 'assigned'`) and `assignment_events` (`event_type = 'created'`).
      4. `Properties` updates `verification_requests` in the same transaction: `assignment_id = assignment.assignmentId`, `status = 'assigned'`, `updated_at = now()`.
 4. **Alternative Pre-Inspection Rejection:**
-   - If the request is invalid before dispatch, the moderator can reject it directly via `POST /api/v1/verification-requests/:requestId/reject` (`{ reason }`), setting `status = 'cancelled'` and `cancel_reason = reason` without creating a `staff_assignments` or `apartment_verifications` row.
+   - If the request is invalid before dispatch, the moderator can reject it directly via `POST /api/v1/staff/verification-requests/:requestId/reject` (`{ reason }`), setting `status = 'cancelled'` and `cancel_reason = reason` without creating a `staff_assignments` or `apartment_verifications` row.
 
 ### Error Matrix (Flow 2)
 
@@ -173,5 +173,5 @@ sequenceDiagram
 ## 4. Downstream Handoff (After Assignment)
 
 Once assigned, the field staff member executes the task through `Operations` (`POST /api/v1/operations/assignments/:assignmentId/accept` → `start`) and records the inspection outcome through `Properties`:
-- **Pass:** `POST /api/v1/verification-requests/:requestId/verify` inserts `apartment_verifications` (`result = 'passed'`), sets `verification_requests.status = 'completed'`, and completes the `staff_assignments` work order via `OperationsFacade`.
-- **Reject:** `POST /api/v1/verification-requests/:requestId/reject` sets `verification_requests.status = 'cancelled'` (`cancel_reason` set, no `apartment_verifications` row) and closes the `staff_assignments` work order via `OperationsFacade`.
+- **Pass:** `POST /api/v1/staff/verification-requests/:requestId/verify` inserts `apartment_verifications` (`result = 'passed'`), sets `verification_requests.status = 'completed'`, and completes the `staff_assignments` work order via `OperationsFacade`.
+- **Reject:** `POST /api/v1/staff/verification-requests/:requestId/reject` sets `verification_requests.status = 'cancelled'` (`cancel_reason` set, no `apartment_verifications` row) and closes the `staff_assignments` work order via `OperationsFacade`.

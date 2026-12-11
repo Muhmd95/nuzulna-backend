@@ -43,6 +43,9 @@ export const CANCELLABLE_STATUSES: readonly assignment_work_status[] = [
   assignment_work_status.no_show,
 ];
 
+export const FACADE_COMPLETABLE_STATUSES: readonly assignment_work_status[] =
+  ACTIVE_WORK_STATUSES;
+
 export type StaffTransitionAction =
   'accept' | 'decline' | 'start' | 'complete' | 'no_show';
 
@@ -109,4 +112,11 @@ export function canCancelFromStatus(
   currentStatus: assignment_work_status,
 ): boolean {
   return CANCELLABLE_STATUSES.includes(currentStatus);
+}
+
+/** Returns whether a facade caller can complete an assignment in its current status. */
+export function canCompleteFromFacadeStatus(
+  currentStatus: assignment_work_status,
+): boolean {
+  return FACADE_COMPLETABLE_STATUSES.includes(currentStatus);
 }

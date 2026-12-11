@@ -267,4 +267,173 @@ describe('AssignmentsRepository', () => {
       category: 'CONFLICT',
     });
   });
+
+  it('cancels assignment inside external transaction and stays idempotent when already cancelled via facade', async () => {
+    const { repository, prismaMock } = createSut();
+    const externalTx = {
+      staff_assignments: {
+        findUnique: vi.fn(),
+        update: vi.fn(),
+      },
+    };
+
+    externalTx.staff_assignments.findUnique.mockResolvedValueOnce({
+      assignment_id: 45n,
+      work_status: 'cancelled',
+      row_version: 2,
+    });
+    const alreadyCancelled = await repository.cancelAssignment(
+      {
+        assignmentId: 45n,
+        actorUserId: 10n,
+        closureReason: 'Already withdrawn',
+        idempotentIfCancelled: true,
+      },
+      externalTx as never,
+    );
+    expect(alreadyCancelled.work_status).toBe('cancelled');
+    expect(externalTx.staff_assignments.update).not.toHaveBeenCalled();
+
+    externalTx.staff_assignments.findUnique.mockResolvedValueOnce({
+      assignment_id: 45n,
+      work_status: 'assigned',
+      row_version: 2,
+    });
+    externalTx.staff_assignments.update.mockResolvedValueOnce({
+      assignment_id: 45n,
+      work_status: 'cancelled',
+      row_version: 3,
+    });
+    const updated = await repository.cancelAssignment(
+      {
+        assignmentId: 45n,
+        actorUserId: 10n,
+        closureReason: 'Request cancelled',
+        idempotentIfCancelled: true,
+      },
+      externalTx as never,
+    );
+    expect(updated.work_status).toBe('cancelled');
+    expect(prismaMock.staff_assignments.findUnique).not.toHaveBeenCalled();
+    expect(externalTx.staff_assignments.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { assignment_id: 45n, row_version: 2 },
+        data: expect.objectContaining({
+          work_status: 'cancelled',
+          closure_reason: 'Request cancelled',
+        }),
+      }),
+    );
+  });
+
+  it('completes active assignments via facade, treats already completed as idempotent, and rejects closed states', async () => {
+    const { repository } = createSut();
+    const externalTx = {
+      staff_assignments: {
+        findUnique: vi.fn(),
+        update: vi.fn(),
+      },
+    };
+
+    externalTx.staff_assignments.findUnique.mockResolvedValueOnce({
+      assignment_id: 45n,
+      work_status: 'completed',
+      row_version: 3,
+    });
+    const idempotent = await repository.completeAssignmentFromFacade(
+      {
+        assignmentId: 45n,
+        actorUserId: 18n,
+        outcomeSummary: 'Passed',
+      },
+      externalTx as never,
+    );
+    expect(idempotent.work_status).toBe('completed');
+    expect(externalTx.staff_assignments.update).not.toHaveBeenCalled();
+
+    externalTx.staff_assignments.findUnique.mockResolvedValueOnce({
+      assignment_id: 45n,
+      work_status: 'declined',
+      row_version: 2,
+    });
+    await expect(
+      repository.completeAssignmentFromFacade(
+        { assignmentId: 45n, actorUserId: 10n },
+        externalTx as never,
+      ),
+    ).rejects.toMatchObject({
+      code: 'INVALID_ASSIGNMENT_TRANSITION',
+      category: 'CONFLICT',
+    });
+
+    externalTx.staff_assignments.findUnique.mockResolvedValueOnce({
+      assignment_id: 45n,
+      work_status: 'assigned',
+      outcome_summary: null,
+      row_version: 1,
+    });
+    externalTx.staff_assignments.update.mockResolvedValueOnce({
+      assignment_id: 45n,
+      work_status: 'completed',
+      row_version: 2,
+    });
+    const completed = await repository.completeAssignmentFromFacade(
+      {
+        assignmentId: 45n,
+        actorUserId: 10n,
+        outcomeSummary: 'Approved by moderator',
+      },
+      externalTx as never,
+    );
+    expect(completed.work_status).toBe('completed');
+    expect(externalTx.staff_assignments.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { assignment_id: 45n, row_version: 1 },
+        data: expect.objectContaining({
+          work_status: 'completed',
+          outcome_summary: 'Approved by moderator',
+          assignment_events: {
+            create: expect.objectContaining({
+              event_type: 'completed',
+              from_status: 'assigned',
+              to_status: 'completed',
+              actor_user_id: 10n,
+              note: 'Approved by moderator',
+            }),
+          },
+        }),
+      }),
+    );
+  });
+
+  it('lists staff assignment summaries filtered by staff, concern_code, and work_statuses', async () => {
+    const { repository, prismaMock } = createSut();
+
+    const empty = await repository.findAssignmentSummariesByStaff({
+      staffId: 18n,
+      workStatuses: [],
+    });
+    expect(empty).toEqual([]);
+    expect(prismaMock.staff_assignments.findMany).not.toHaveBeenCalled();
+
+    prismaMock.staff_assignments.findMany.mockResolvedValueOnce([
+      { assignment_id: 45n, concern_code: 'verification' },
+    ]);
+    const rows = await repository.findAssignmentSummariesByStaff({
+      staffId: 18n,
+      concernCode: 'verification',
+      workStatuses: ['assigned', 'in_progress'],
+    });
+    expect(rows).toHaveLength(1);
+    expect(prismaMock.staff_assignments.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          staff_id: 18n,
+          concern_code: 'verification',
+          work_status: { in: ['assigned', 'in_progress'] },
+        },
+        orderBy: [{ created_at: 'desc' }, { assignment_id: 'desc' }],
+      }),
+    );
+  });
 });

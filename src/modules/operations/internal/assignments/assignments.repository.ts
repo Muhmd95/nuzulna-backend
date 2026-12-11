@@ -15,6 +15,7 @@ import {
   ACTIVE_WORK_STATUSES,
   STAFF_TRANSITION_RULES,
   canCancelFromStatus,
+  canCompleteFromFacadeStatus,
   canReassignFromStatus,
   canStaffTransition,
   requiredStaffTypeForConcern,
@@ -22,13 +23,16 @@ import {
 import type {
   AssignmentEventRecord,
   AssignmentRecord,
+  AssignmentSummaryRecord,
   CancelAssignmentRepoInput,
+  CompleteAssignmentFromFacadeRepoInput,
   CreateAssignmentRepoInput,
   DashboardStaffPreviewRecord,
   DashboardTaskPreviewRecord,
   KeysetPage,
   ListAssignmentEventsRepoInput,
   ListAssignmentsRepoInput,
+  ListStaffAssignmentsSummaryRepoInput,
   ModeratorDashboardDataRecord,
   ReassignAssignmentRepoInput,
   StaffDashboardDataRecord,
@@ -51,6 +55,19 @@ const STAFF_TARGET_SELECT = {
     },
   },
 } satisfies Prisma.staffSelect;
+
+const ASSIGNMENT_SUMMARY_SELECT = {
+  assignment_id: true,
+  concern_code: true,
+  work_status: true,
+  priority: true,
+  staff_id: true,
+  assigned_by_mod_id: true,
+  scheduled_start: true,
+  scheduled_end: true,
+  due_at: true,
+  row_version: true,
+} satisfies Prisma.staff_assignmentsSelect;
 
 const ASSIGNMENT_PRECHECK_SELECT = {
   assignment_id: true,
@@ -510,6 +527,34 @@ export class AssignmentsRepository {
     }
   }
 
+  async findAssignmentSummariesByStaff(
+    input: ListStaffAssignmentsSummaryRepoInput,
+  ): Promise<readonly AssignmentSummaryRecord[]> {
+    try {
+      if (input.workStatuses !== undefined && input.workStatuses.length === 0) {
+        return [];
+      }
+
+      const where: Prisma.staff_assignmentsWhereInput = {
+        staff_id: input.staffId,
+        ...(input.concernCode !== undefined
+          ? { concern_code: input.concernCode }
+          : {}),
+        ...(input.workStatuses !== undefined
+          ? { work_status: { in: [...input.workStatuses] } }
+          : {}),
+      };
+
+      return await this.prisma.staff_assignments.findMany({
+        where,
+        orderBy: [{ created_at: 'desc' }, { assignment_id: 'desc' }],
+        select: ASSIGNMENT_SUMMARY_SELECT,
+      });
+    } catch (error: unknown) {
+      mapAssignmentsPersistenceError(error);
+    }
+  }
+
   async findAssignmentById(assignmentId: bigint): Promise<{
     readonly assignment: AssignmentRecord;
     readonly latestEvent: AssignmentEventRecord | null;
@@ -694,11 +739,14 @@ export class AssignmentsRepository {
 
   async cancelAssignment(
     input: CancelAssignmentRepoInput,
+    externalTx?: Prisma.TransactionClient,
   ): Promise<AssignmentRecord> {
+    const db: DbClient = externalTx ?? this.prisma;
+
     try {
-      const current = await this.prisma.staff_assignments.findUnique({
+      const current = await db.staff_assignments.findUnique({
         where: { assignment_id: input.assignmentId },
-        select: { work_status: true, row_version: true },
+        select: ASSIGNMENT_SELECT,
       });
       if (!current) {
         throw DomainError.notFound(
@@ -706,11 +754,20 @@ export class AssignmentsRepository {
           'Assignment not found.',
         );
       }
-      if (current.row_version !== input.rowVersion) {
+      if (
+        input.rowVersion !== undefined &&
+        current.row_version !== input.rowVersion
+      ) {
         throw DomainError.conflict(
           'ASSIGNMENT_VERSION_CONFLICT',
           'Assignment has been modified; refresh and retry.',
         );
+      }
+      if (
+        input.idempotentIfCancelled &&
+        current.work_status === assignment_work_status.cancelled
+      ) {
+        return current;
       }
       if (!canCancelFromStatus(current.work_status)) {
         throw DomainError.conflict(
@@ -721,9 +778,9 @@ export class AssignmentsRepository {
 
       const now = new Date();
       return await this.updateWithOptimisticLock(
-        this.prisma,
+        db,
         input.assignmentId,
-        input.rowVersion,
+        current.row_version,
         {
           work_status: assignment_work_status.cancelled,
           closed_at: now,
@@ -736,8 +793,66 @@ export class AssignmentsRepository {
               to_status: assignment_work_status.cancelled,
               from_staff_id: null,
               to_staff_id: null,
-              actor_user_id: input.actorUserId,
+              actor_user_id: input.actorUserId ?? null,
               note: input.closureReason,
+            },
+          },
+        },
+      );
+    } catch (error: unknown) {
+      if (error instanceof DomainError) throw error;
+      mapAssignmentsPersistenceError(error);
+    }
+  }
+
+  async completeAssignmentFromFacade(
+    input: CompleteAssignmentFromFacadeRepoInput,
+    externalTx?: Prisma.TransactionClient,
+  ): Promise<AssignmentRecord> {
+    const db: DbClient = externalTx ?? this.prisma;
+
+    try {
+      const current = await db.staff_assignments.findUnique({
+        where: { assignment_id: input.assignmentId },
+        select: ASSIGNMENT_SELECT,
+      });
+      if (!current) {
+        throw DomainError.notFound(
+          'ASSIGNMENT_NOT_FOUND',
+          'Assignment not found.',
+        );
+      }
+      if (current.work_status === assignment_work_status.completed) {
+        return current;
+      }
+      if (!canCompleteFromFacadeStatus(current.work_status)) {
+        throw DomainError.conflict(
+          'INVALID_ASSIGNMENT_TRANSITION',
+          `Cannot complete assignment in '${current.work_status}' status.`,
+        );
+      }
+
+      const now = new Date();
+      return await this.updateWithOptimisticLock(
+        db,
+        input.assignmentId,
+        current.row_version,
+        {
+          work_status: assignment_work_status.completed,
+          completed_at: now,
+          closed_at: now,
+          outcome_summary:
+            input.outcomeSummary ?? current.outcome_summary ?? null,
+          row_version: { increment: 1 },
+          assignment_events: {
+            create: {
+              event_type: assignment_event_type.completed,
+              from_status: current.work_status,
+              to_status: assignment_work_status.completed,
+              from_staff_id: null,
+              to_staff_id: null,
+              actor_user_id: input.actorUserId ?? null,
+              note: input.outcomeSummary ?? null,
             },
           },
         },

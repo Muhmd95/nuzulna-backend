@@ -6,6 +6,7 @@ import {
 } from '../../../../../generated/prisma/enums.js';
 import {
   canCancelFromStatus,
+  canCompleteFromFacadeStatus,
   canReassignFromStatus,
   canStaffTransition,
   requiredStaffTypeForConcern,
@@ -70,5 +71,21 @@ describe('assignment-rules', () => {
     expect(canCancelFromStatus(assignment_work_status.in_progress)).toBe(true);
     expect(canCancelFromStatus(assignment_work_status.completed)).toBe(false);
     expect(canCancelFromStatus(assignment_work_status.cancelled)).toBe(false);
+
+    expect(canCompleteFromFacadeStatus(assignment_work_status.assigned)).toBe(
+      true,
+    );
+    expect(canCompleteFromFacadeStatus(assignment_work_status.accepted)).toBe(
+      true,
+    );
+    expect(
+      canCompleteFromFacadeStatus(assignment_work_status.in_progress),
+    ).toBe(true);
+    expect(canCompleteFromFacadeStatus(assignment_work_status.declined)).toBe(
+      false,
+    );
+    expect(canCompleteFromFacadeStatus(assignment_work_status.cancelled)).toBe(
+      false,
+    );
   });
 });

@@ -8,13 +8,17 @@ import {
 import { DomainError } from '../../../../shared/errors/index.js';
 import type { AuthenticatedUser } from '../../../identity/public/auth.types.js';
 import type {
+  CancelStaffAssignmentInput,
+  CompleteStaffAssignmentInput,
   CreateStaffAssignmentInput,
+  ListStaffAssignmentsQuery,
   StaffAssignmentSummary,
 } from '../../public/operations.types.js';
 import { AssignmentsRepository } from './assignments.repository.js';
 import type {
   AssignmentEventRecord,
   AssignmentRecord,
+  AssignmentSummaryRecord,
   DashboardStaffPreviewRecord,
   DashboardTaskPreviewRecord,
 } from './assignments.types.js';
@@ -168,6 +172,61 @@ export class AssignmentsService {
   ): Promise<StaffAssignmentSummary | null> {
     const result = await this.repository.findAssignmentById(assignmentId);
     return result ? toAssignmentSummary(result.assignment) : null;
+  }
+
+  async cancelAssignmentFromFacade(
+    input: CancelStaffAssignmentInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<StaffAssignmentSummary> {
+    const updated = await this.repository.cancelAssignment(
+      {
+        assignmentId: input.assignmentId,
+        closureReason: input.closureReason,
+        idempotentIfCancelled: true,
+        ...(input.actorUserId !== undefined
+          ? { actorUserId: input.actorUserId }
+          : {}),
+      },
+      tx,
+    );
+
+    return toAssignmentSummary(updated);
+  }
+
+  async completeAssignmentFromFacade(
+    input: CompleteStaffAssignmentInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<StaffAssignmentSummary> {
+    const updated = await this.repository.completeAssignmentFromFacade(
+      {
+        assignmentId: input.assignmentId,
+        ...(input.actorUserId !== undefined
+          ? { actorUserId: input.actorUserId }
+          : {}),
+        ...(input.outcomeSummary !== undefined
+          ? { outcomeSummary: input.outcomeSummary }
+          : {}),
+      },
+      tx,
+    );
+
+    return toAssignmentSummary(updated);
+  }
+
+  async listStaffAssignmentsForFacade(
+    query: ListStaffAssignmentsQuery,
+  ): Promise<readonly StaffAssignmentSummary[]> {
+    const rows = await this.repository.findAssignmentSummariesByStaff({
+      staffId: query.staffId,
+      ...(query.concernCode !== undefined
+        ? { concernCode: query.concernCode }
+        : {}),
+      ...(query.workStatuses !== undefined
+        ? { workStatuses: query.workStatuses }
+        : {}),
+    });
+
+    return rows.map(toAssignmentSummary);
   }
 
   async listAssignments(
@@ -637,7 +696,9 @@ function toAssignmentEventItem(
   } satisfies AssignmentEventItemDto);
 }
 
-function toAssignmentSummary(record: AssignmentRecord): StaffAssignmentSummary {
+function toAssignmentSummary(
+  record: AssignmentSummaryRecord,
+): StaffAssignmentSummary {
   return {
     assignmentId: record.assignment_id,
     concernCode: record.concern_code,
