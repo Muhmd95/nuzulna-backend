@@ -28,9 +28,12 @@ import {
   CreateVerificationRequestDto,
   ListApartmentVerificationRequestsQueryDto,
   ListModerationVerificationRequestsQueryDto,
+  ListStaffVerificationRequestsQueryDto,
   ListVerificationRequestsResponseDto,
+  RejectVerificationRequestDto,
   RequestIdParamDto,
   VerificationRequestResponseDto,
+  VerifyApartmentDto,
 } from './dto/verification.dto.js';
 import { VerificationService } from './verification.service.js';
 
@@ -280,5 +283,157 @@ export class VerificationController {
     @Body() dto: AssignVerificationDto,
   ): Promise<VerificationRequestResponseDto> {
     return this.service.assignVerificationRequest(user, params.requestId, dto);
+  }
+
+  // =========================================================
+  // Staff Verification Workflow (/staff/...)
+  // =========================================================
+
+  @Roles('staff')
+  @Get('staff/verification-requests')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List verification requests assigned to the calling staff member',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ListVerificationRequestsResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid query parameters',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Staff role required',
+  })
+  async listStaffVerificationRequests(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ListStaffVerificationRequestsQueryDto,
+  ): Promise<ListVerificationRequestsResponseDto> {
+    return this.service.listStaffVerificationRequests(user, query);
+  }
+
+  @Roles('staff', 'moderator', 'admin')
+  @Get('staff/verification-requests/:requestId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Get a single verification request for inspection (assigned staff, moderator, or admin)',
+  })
+  @ApiParam({ name: 'requestId', description: 'Verification request ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: VerificationRequestResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid requestId format',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Assigned staff, moderator, or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Verification request not found',
+  })
+  async getStaffVerificationRequestById(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: RequestIdParamDto,
+  ): Promise<VerificationRequestResponseDto> {
+    return this.service.getStaffVerificationRequestById(user, params.requestId);
+  }
+
+  @Roles('staff', 'moderator', 'admin')
+  @Post('staff/verification-requests/:requestId/verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Approve apartment verification and record inspection report (assigned staff, moderator, or admin)',
+  })
+  @ApiParam({ name: 'requestId', description: 'Verification request ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: VerificationRequestResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Assigned staff, moderator, or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Verification request not found',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Verification request already has an inspection record',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    description: 'Verification request is not in assigned status',
+  })
+  async verifyVerificationRequest(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: RequestIdParamDto,
+    @Body() dto: VerifyApartmentDto,
+  ): Promise<VerificationRequestResponseDto> {
+    return this.service.verifyVerificationRequest(user, params.requestId, dto);
+  }
+
+  @Roles('staff', 'moderator', 'admin')
+  @Post('staff/verification-requests/:requestId/reject')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Reject a verification request without creating an apartment_verifications row (assigned staff, moderator, or admin)',
+  })
+  @ApiParam({ name: 'requestId', description: 'Verification request ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: VerificationRequestResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Assigned staff, moderator, or admin access required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Verification request not found',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    description: 'Verification request is already completed or cancelled',
+  })
+  async rejectVerificationRequest(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: RequestIdParamDto,
+    @Body() dto: RejectVerificationRequestDto,
+  ): Promise<VerificationRequestResponseDto> {
+    return this.service.rejectVerificationRequest(user, params.requestId, dto);
   }
 }

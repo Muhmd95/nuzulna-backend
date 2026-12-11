@@ -34,6 +34,20 @@ const ADMIN: AuthenticatedUser = {
   roles: ['admin'],
 };
 
+const STAFF: AuthenticatedUser = {
+  userId: '18',
+  sessionId: '55555555-5555-4555-8555-555555555555',
+  roleType: 'staff',
+  roles: ['staff'],
+};
+
+const OTHER_STAFF: AuthenticatedUser = {
+  userId: '22',
+  sessionId: '66666666-6666-4666-8666-666666666666',
+  roleType: 'staff',
+  roles: ['staff'],
+};
+
 function requestRecord(
   overrides: Partial<VerificationRequestRecord> = {},
 ): VerificationRequestRecord {
@@ -401,5 +415,194 @@ describe('VerificationService (landlord & request lifecycle)', () => {
       },
       fakeTx,
     );
+  });
+
+  it('lists and fetches staff verification requests via OperationsFacade ownership checks', async () => {
+    const { service, repositoryMock, operationsFacadeMock } = createSut();
+    operationsFacadeMock.listStaffAssignments.mockResolvedValueOnce([
+      { assignmentId: 45n },
+    ]);
+    repositoryMock.findStaffVerificationRequestsKeyset.mockResolvedValueOnce({
+      items: [requestRecord({ status: 'assigned', assignment_id: 45n })],
+      nextCursor: null,
+    });
+
+    const list = await service.listStaffVerificationRequests(STAFF, {
+      status: 'assigned',
+      limit: 25,
+    });
+    expect(operationsFacadeMock.listStaffAssignments).toHaveBeenCalledWith({
+      staffId: 18n,
+      concernCode: 'verification',
+    });
+    expect(
+      repositoryMock.findStaffVerificationRequestsKeyset,
+    ).toHaveBeenCalledWith({
+      assignmentIds: [45n],
+      status: 'assigned',
+      cursor: undefined,
+      limit: 25,
+    });
+    expect(list.items).toHaveLength(1);
+
+    repositoryMock.findVerificationRequestAccessInfo.mockResolvedValue({
+      id: 101n,
+      apartment_id: 50n,
+      assignment_id: 45n,
+      status: 'assigned',
+      apartments: { id: 50n, landlord_id: 10n },
+    });
+    operationsFacadeMock.getAssignmentSummary.mockResolvedValue({
+      assignmentId: 45n,
+      staffId: 18n,
+    });
+
+    await expect(
+      service.getStaffVerificationRequestById(OTHER_STAFF, '101'),
+    ).rejects.toMatchObject({
+      code: 'VERIFICATION_ACCESS_DENIED',
+      category: 'FORBIDDEN',
+    });
+
+    repositoryMock.findVerificationRequestById.mockResolvedValueOnce(
+      requestRecord({ status: 'assigned', assignment_id: 45n }),
+    );
+    const detail = await service.getStaffVerificationRequestById(STAFF, '101');
+    expect(detail.assignment_id).toBe('45');
+  });
+
+  it('verifies assigned requests atomically with apartment_verifications and OperationsFacade.completeAssignment', async () => {
+    const { service, repositoryMock, operationsFacadeMock, fakeTx } =
+      createSut();
+    const verificationDate = new Date('2026-12-12T11:00:00.000Z');
+
+    repositoryMock.findVerificationRequestAccessInfo.mockResolvedValueOnce({
+      id: 101n,
+      apartment_id: 50n,
+      assignment_id: null,
+      status: 'pending',
+      apartments: { id: 50n, landlord_id: 10n },
+    });
+    await expect(
+      service.verifyVerificationRequest(MODERATOR, '101', {}),
+    ).rejects.toMatchObject({
+      code: 'INVALID_VERIFICATION_TRANSITION',
+      category: 'UNPROCESSABLE',
+    });
+
+    repositoryMock.findVerificationRequestAccessInfo.mockResolvedValueOnce({
+      id: 101n,
+      apartment_id: 50n,
+      assignment_id: 45n,
+      status: 'assigned',
+      apartments: { id: 50n, landlord_id: 10n },
+    });
+    operationsFacadeMock.getAssignmentSummary.mockResolvedValueOnce({
+      assignmentId: 45n,
+      staffId: 18n,
+    });
+    repositoryMock.completeVerificationWithReport.mockResolvedValueOnce(
+      requestRecord({
+        status: 'completed',
+        assignment_id: 45n,
+        apartment_verifications: {
+          request_id: 101n,
+          verification_date: verificationDate,
+          result: 'passed',
+          findings: 'All checks passed',
+          created_at: verificationDate,
+          updated_at: verificationDate,
+        },
+      }),
+    );
+
+    const verified = await service.verifyVerificationRequest(STAFF, '101', {
+      findings: 'All checks passed',
+      verification_date: verificationDate.toISOString(),
+    });
+    expect(repositoryMock.completeVerificationWithReport).toHaveBeenCalledWith(
+      {
+        requestId: 101n,
+        verificationDate,
+        findings: 'All checks passed',
+      },
+      fakeTx,
+    );
+    expect(operationsFacadeMock.completeAssignment).toHaveBeenCalledWith(
+      {
+        assignmentId: 45n,
+        actorUserId: 18n,
+        outcomeSummary: 'All checks passed',
+      },
+      fakeTx,
+    );
+    expect(verified.status).toBe('completed');
+    expect(verified.verification?.result).toBe('passed');
+  });
+
+  it('rejects requests without inserting apartment_verifications and cancels linked assignment when present', async () => {
+    const { service, repositoryMock, operationsFacadeMock, fakeTx } =
+      createSut();
+    const cancelledAt = new Date('2026-12-12T12:00:00.000Z');
+
+    repositoryMock.findVerificationRequestAccessInfo.mockResolvedValueOnce({
+      id: 101n,
+      apartment_id: 50n,
+      assignment_id: null,
+      status: 'pending',
+      apartments: { id: 50n, landlord_id: 10n },
+    });
+    await expect(
+      service.rejectVerificationRequest(STAFF, '101', {
+        reason: 'Missing photos',
+      }),
+    ).rejects.toMatchObject({
+      code: 'VERIFICATION_ACCESS_DENIED',
+      category: 'FORBIDDEN',
+    });
+
+    repositoryMock.findVerificationRequestAccessInfo.mockResolvedValueOnce({
+      id: 101n,
+      apartment_id: 50n,
+      assignment_id: 45n,
+      status: 'assigned',
+      apartments: { id: 50n, landlord_id: 10n },
+    });
+    operationsFacadeMock.getAssignmentSummary.mockResolvedValueOnce({
+      assignmentId: 45n,
+      staffId: 18n,
+    });
+    repositoryMock.rejectVerificationRequest.mockResolvedValueOnce(
+      requestRecord({
+        status: 'cancelled',
+        assignment_id: 45n,
+        cancelled_at: cancelledAt,
+        cancel_reason: 'Safety hazard in kitchen',
+      }),
+    );
+
+    const rejected = await service.rejectVerificationRequest(STAFF, '101', {
+      reason: 'Safety hazard in kitchen',
+    });
+    expect(operationsFacadeMock.cancelAssignment).toHaveBeenCalledWith(
+      {
+        assignmentId: 45n,
+        actorUserId: 18n,
+        closureReason: 'Safety hazard in kitchen',
+      },
+      fakeTx,
+    );
+    expect(repositoryMock.rejectVerificationRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestId: 101n,
+        cancelReason: 'Safety hazard in kitchen',
+      }),
+      fakeTx,
+    );
+    expect(
+      repositoryMock.completeVerificationWithReport,
+    ).not.toHaveBeenCalled();
+    expect(rejected.status).toBe('cancelled');
+    expect(rejected.verification).toBeNull();
   });
 });

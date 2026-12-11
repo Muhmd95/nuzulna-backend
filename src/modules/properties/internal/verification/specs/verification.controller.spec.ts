@@ -6,6 +6,9 @@ import type {
   CreateVerificationRequestDto,
   ListApartmentVerificationRequestsQueryDto,
   ListModerationVerificationRequestsQueryDto,
+  ListStaffVerificationRequestsQueryDto,
+  RejectVerificationRequestDto,
+  VerifyApartmentDto,
 } from '../dto/verification.dto.js';
 import { VerificationController } from '../verification.controller.js';
 import type { VerificationService } from '../verification.service.js';
@@ -24,6 +27,13 @@ const MODERATOR: AuthenticatedUser = {
   roles: ['moderator'],
 };
 
+const STAFF: AuthenticatedUser = {
+  userId: '18',
+  sessionId: '33333333-3333-4333-8333-333333333333',
+  roleType: 'staff',
+  roles: ['staff'],
+};
+
 function createSut() {
   const serviceMock = {
     createVerificationRequest: vi.fn(),
@@ -32,6 +42,10 @@ function createSut() {
     cancelVerificationRequest: vi.fn(),
     listModerationVerificationRequests: vi.fn(),
     assignVerificationRequest: vi.fn(),
+    listStaffVerificationRequests: vi.fn(),
+    getStaffVerificationRequestById: vi.fn(),
+    verifyVerificationRequest: vi.fn(),
+    rejectVerificationRequest: vi.fn(),
   };
 
   return {
@@ -117,6 +131,50 @@ describe('VerificationController', () => {
       MODERATOR,
       '101',
       assignDto,
+    );
+  });
+
+  it('delegates /staff verification endpoints to VerificationService', async () => {
+    const { controller, serviceMock } = createSut();
+    const staffQuery = {
+      status: 'assigned',
+      limit: 25,
+    } as ListStaffVerificationRequestsQueryDto;
+    const verifyDto = { findings: 'OK' } as VerifyApartmentDto;
+    const rejectDto = { reason: 'Incomplete' } as RejectVerificationRequestDto;
+
+    await controller.listStaffVerificationRequests(STAFF, staffQuery);
+    await controller.getStaffVerificationRequestById(STAFF, {
+      requestId: '101',
+    });
+    await controller.verifyVerificationRequest(
+      STAFF,
+      { requestId: '101' },
+      verifyDto,
+    );
+    await controller.rejectVerificationRequest(
+      STAFF,
+      { requestId: '101' },
+      rejectDto,
+    );
+
+    expect(serviceMock.listStaffVerificationRequests).toHaveBeenCalledWith(
+      STAFF,
+      staffQuery,
+    );
+    expect(serviceMock.getStaffVerificationRequestById).toHaveBeenCalledWith(
+      STAFF,
+      '101',
+    );
+    expect(serviceMock.verifyVerificationRequest).toHaveBeenCalledWith(
+      STAFF,
+      '101',
+      verifyDto,
+    );
+    expect(serviceMock.rejectVerificationRequest).toHaveBeenCalledWith(
+      STAFF,
+      '101',
+      rejectDto,
     );
   });
 });

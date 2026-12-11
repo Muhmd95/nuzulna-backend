@@ -13,8 +13,11 @@ import {
   CreateVerificationRequestDto,
   ListApartmentVerificationRequestsQueryDto,
   ListModerationVerificationRequestsQueryDto,
+  ListStaffVerificationRequestsQueryDto,
   ListVerificationRequestsResponseDto,
+  RejectVerificationRequestDto,
   VerificationRequestResponseDto,
+  VerifyApartmentDto,
 } from './dto/verification.dto.js';
 import { VerificationRepository } from './verification.repository.js';
 import type {
@@ -272,6 +275,192 @@ export class VerificationService {
     return toVerificationRequestDto(assigned);
   }
 
+  async listStaffVerificationRequests(
+    user: AuthenticatedUser,
+    query: ListStaffVerificationRequestsQueryDto,
+  ): Promise<ListVerificationRequestsResponseDto> {
+    const staffId = assertRole(user, ['staff']);
+    const cursor = parseKeysetCursor(query);
+
+    const assignments = await this.operationsFacade.listStaffAssignments({
+      staffId,
+      concernCode: 'verification',
+    });
+    const assignmentIds = assignments.map((item) => item.assignmentId);
+
+    const page = await this.repository.findStaffVerificationRequestsKeyset({
+      assignmentIds,
+      ...(query.status !== undefined ? { status: query.status } : {}),
+      cursor,
+      limit: query.limit,
+    });
+
+    return ListVerificationRequestsResponseDto.create({
+      items: page.items.map(toVerificationRequestDto),
+      next_cursor: toNextCursorDto(page.nextCursor),
+    } satisfies ListVerificationRequestsResponseDto);
+  }
+
+  async getStaffVerificationRequestById(
+    user: AuthenticatedUser,
+    requestIdRaw: string,
+  ): Promise<VerificationRequestResponseDto> {
+    const callerId = assertRole(user, ['staff', 'moderator', 'admin']);
+    const requestId = parseBigIntId(requestIdRaw, 'requestId');
+
+    const access =
+      await this.repository.findVerificationRequestAccessInfo(requestId);
+    if (!access) {
+      throw DomainError.notFound(
+        'VERIFICATION_REQUEST_NOT_FOUND',
+        'Verification request not found.',
+      );
+    }
+
+    await this.assertStaffOrModAccess(access, callerId, user);
+
+    const request =
+      await this.repository.findVerificationRequestById(requestId);
+    if (!request) {
+      throw DomainError.notFound(
+        'VERIFICATION_REQUEST_NOT_FOUND',
+        'Verification request not found.',
+      );
+    }
+
+    return toVerificationRequestDto(request);
+  }
+
+  async verifyVerificationRequest(
+    user: AuthenticatedUser,
+    requestIdRaw: string,
+    dto: VerifyApartmentDto,
+  ): Promise<VerificationRequestResponseDto> {
+    const callerId = assertRole(user, ['staff', 'moderator', 'admin']);
+    const requestId = parseBigIntId(requestIdRaw, 'requestId');
+
+    const verified = await this.repository.runInTransaction(async (tx) => {
+      const access = await this.repository.findVerificationRequestAccessInfo(
+        requestId,
+        tx,
+      );
+      if (!access) {
+        throw DomainError.notFound(
+          'VERIFICATION_REQUEST_NOT_FOUND',
+          'Verification request not found.',
+        );
+      }
+
+      await this.assertStaffOrModAccess(access, callerId, user);
+
+      if (access.status !== 'assigned' || access.assignment_id === null) {
+        throw DomainError.unprocessable(
+          'INVALID_VERIFICATION_TRANSITION',
+          `Cannot verify verification request in '${access.status}' status.`,
+        );
+      }
+
+      const verificationDate =
+        dto.verification_date !== undefined
+          ? new Date(dto.verification_date)
+          : new Date();
+
+      const completed = await this.repository.completeVerificationWithReport(
+        {
+          requestId,
+          verificationDate,
+          ...(dto.findings !== undefined ? { findings: dto.findings } : {}),
+        },
+        tx,
+      );
+
+      await this.operationsFacade.completeAssignment(
+        {
+          assignmentId: access.assignment_id,
+          actorUserId: callerId,
+          ...(dto.findings !== undefined
+            ? { outcomeSummary: dto.findings }
+            : {}),
+        },
+        tx,
+      );
+
+      return completed;
+    });
+
+    this.logger.log(
+      {
+        actorId: callerId.toString(),
+        requestId: requestIdRaw,
+        apartmentId: verified.apartment_id.toString(),
+        assignmentId: verified.assignment_id?.toString(),
+      },
+      'Apartment verification passed',
+    );
+    return toVerificationRequestDto(verified);
+  }
+
+  async rejectVerificationRequest(
+    user: AuthenticatedUser,
+    requestIdRaw: string,
+    dto: RejectVerificationRequestDto,
+  ): Promise<VerificationRequestResponseDto> {
+    const callerId = assertRole(user, ['staff', 'moderator', 'admin']);
+    const requestId = parseBigIntId(requestIdRaw, 'requestId');
+
+    const rejected = await this.repository.runInTransaction(async (tx) => {
+      const access = await this.repository.findVerificationRequestAccessInfo(
+        requestId,
+        tx,
+      );
+      if (!access) {
+        throw DomainError.notFound(
+          'VERIFICATION_REQUEST_NOT_FOUND',
+          'Verification request not found.',
+        );
+      }
+
+      await this.assertStaffOrModAccess(access, callerId, user);
+
+      if (access.status !== 'pending' && access.status !== 'assigned') {
+        throw DomainError.unprocessable(
+          'INVALID_VERIFICATION_TRANSITION',
+          `Cannot reject verification request in '${access.status}' status.`,
+        );
+      }
+
+      if (access.assignment_id !== null) {
+        await this.operationsFacade.cancelAssignment(
+          {
+            assignmentId: access.assignment_id,
+            actorUserId: callerId,
+            closureReason: dto.reason,
+          },
+          tx,
+        );
+      }
+
+      return this.repository.rejectVerificationRequest(
+        {
+          requestId,
+          cancelledAt: new Date(),
+          cancelReason: dto.reason,
+        },
+        tx,
+      );
+    });
+
+    this.logger.log(
+      {
+        actorId: callerId.toString(),
+        requestId: requestIdRaw,
+        apartmentId: rejected.apartment_id.toString(),
+      },
+      'Verification request rejected',
+    );
+    return toVerificationRequestDto(rejected);
+  }
+
   private async assertApartmentOwner(
     apartmentId: bigint,
     user: AuthenticatedUser,
@@ -338,6 +527,33 @@ export class VerificationService {
 
     assertOwnerOrRole(access, callerId, user, allowedRoles);
     return { callerId, access };
+  }
+
+  private async assertStaffOrModAccess(
+    access: VerificationRequestAccessRecord,
+    callerId: bigint,
+    user: AuthenticatedUser,
+  ): Promise<void> {
+    if (hasAnyRole(user, ['moderator', 'admin'])) {
+      return;
+    }
+
+    if (access.assignment_id === null) {
+      throw DomainError.forbidden(
+        'VERIFICATION_ACCESS_DENIED',
+        'You are not assigned to this verification request.',
+      );
+    }
+
+    const assignment = await this.operationsFacade.getAssignmentSummary(
+      access.assignment_id,
+    );
+    if (!assignment || assignment.staffId !== callerId) {
+      throw DomainError.forbidden(
+        'VERIFICATION_ACCESS_DENIED',
+        'You are not assigned to this verification request.',
+      );
+    }
   }
 }
 
