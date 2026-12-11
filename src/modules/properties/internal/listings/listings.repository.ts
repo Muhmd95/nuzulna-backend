@@ -6,6 +6,8 @@ import { DomainError } from '../../../../shared/errors/index.js';
 import type {
   ApartmentAccessRecord,
   CreateListingInput,
+  FacadeListingSummaryRecord,
+  FacadeListingViewingDetailsRecord,
   KeysetCursorInput,
   KeysetPageResult,
   ListApartmentListingsInput,
@@ -130,6 +132,34 @@ const LISTING_DETAIL_SELECT = {
   },
   rooms: {
     select: LISTING_ROOM_SELECT,
+  },
+} as const satisfies Prisma.listingsSelect;
+
+const FACADE_LISTING_SUMMARY_SELECT = {
+  id: true,
+  apartment_id: true,
+  room_number: true,
+  rental_mode: true,
+  rent: true,
+  deposit: true,
+  payment_frequency: true,
+  listing_status: true,
+} as const satisfies Prisma.listingsSelect;
+
+const FACADE_LISTING_VIEWING_DETAILS_SELECT = {
+  id: true,
+  apartment_id: true,
+  room_number: true,
+  rental_mode: true,
+  listing_status: true,
+  apartments: {
+    select: {
+      landlord_id: true,
+      city: true,
+      neighborhood: true,
+      street_address: true,
+      floor_number: true,
+    },
   },
 } as const satisfies Prisma.listingsSelect;
 
@@ -388,6 +418,24 @@ export class ListingsRepository {
         listing_status: 'published',
       },
       select: LISTING_DETAIL_SELECT,
+    });
+  }
+
+  async findFacadeListingSummaryById(
+    listingId: bigint,
+  ): Promise<FacadeListingSummaryRecord | null> {
+    return this.prisma.listings.findUnique({
+      where: { id: listingId },
+      select: FACADE_LISTING_SUMMARY_SELECT,
+    });
+  }
+
+  async findFacadeListingViewingDetailsById(
+    listingId: bigint,
+  ): Promise<FacadeListingViewingDetailsRecord | null> {
+    return this.prisma.listings.findUnique({
+      where: { id: listingId },
+      select: FACADE_LISTING_VIEWING_DETAILS_SELECT,
     });
   }
 

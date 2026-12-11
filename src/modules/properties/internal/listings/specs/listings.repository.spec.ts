@@ -1,0 +1,176 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaService } from '../../../../../platform/database/prisma.service.js';
+import { ListingsRepository } from '../listings.repository.js';
+
+describe('ListingsRepository', () => {
+  const ts = new Date('2026-12-01T10:00:00.000Z');
+
+  it('checks passed verification via apartment_verifications joined to verification_requests', async () => {
+    const findFirst = vi.fn().mockResolvedValue({ request_id: 5n });
+    const repo = new ListingsRepository({
+      apartment_verifications: { findFirst },
+    } as unknown as PrismaService);
+
+    await expect(repo.hasPassedVerification(50n)).resolves.toBe(true);
+    expect(findFirst).toHaveBeenCalledWith({
+      where: {
+        result: 'passed',
+        verification_requests: {
+          apartment_id: 50n,
+        },
+      },
+      select: { request_id: true },
+    });
+  });
+
+  it('maps unique partial index conflicts and FK errors in mapListingsPersistenceError', async () => {
+    const create = vi
+      .fn()
+      .mockRejectedValueOnce({
+        code: 'P2002',
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: '23505',
+              constraint: 'uq_listings_active_whole',
+            },
+          },
+        },
+      })
+      .mockRejectedValueOnce({
+        code: 'P2003',
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: '23503',
+              constraint: 'fk_listings_room',
+            },
+          },
+        },
+      });
+
+    const del = vi.fn().mockRejectedValueOnce({
+      code: 'P2003',
+      meta: {
+        driverAdapterError: {
+          cause: {
+            originalCode: '23503',
+            constraint: 'fk_contracts_rental_application',
+          },
+        },
+      },
+    });
+
+    const repo = new ListingsRepository({
+      listings: { create, delete: del },
+    } as unknown as PrismaService);
+
+    await expect(
+      repo.createListing({
+        apartmentId: 50n,
+        title: 'Test',
+        rentalMode: 'whole',
+        description: 'Desc',
+        rent: 5000,
+        deposit: 5000,
+        paymentFrequency: 'monthly',
+        publishedAt: ts,
+      }),
+    ).rejects.toMatchObject({
+      code: 'LISTING_ALREADY_EXISTS',
+      category: 'CONFLICT',
+    });
+
+    await expect(
+      repo.createListing({
+        apartmentId: 50n,
+        roomNumber: 9,
+        title: 'Test Room',
+        rentalMode: 'rooms',
+        description: 'Desc',
+        rent: 2500,
+        deposit: 2500,
+        paymentFrequency: 'monthly',
+        publishedAt: ts,
+      }),
+    ).rejects.toMatchObject({
+      code: 'ROOM_NOT_FOUND',
+      category: 'UNPROCESSABLE',
+    });
+
+    await expect(repo.deleteListing(77n)).rejects.toMatchObject({
+      code: 'LISTING_HAS_CONTRACTS',
+      category: 'CONFLICT',
+    });
+  });
+
+  it('paginates public listings by (published_at DESC, id DESC) and computes nextCursor', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        id: 20n,
+        published_at: new Date('2026-12-02T10:00:00.000Z'),
+        created_at: ts,
+      },
+      {
+        id: 19n,
+        published_at: new Date('2026-12-01T10:00:00.000Z'),
+        created_at: ts,
+      },
+    ]);
+
+    const repo = new ListingsRepository({
+      listings: { findMany },
+    } as unknown as PrismaService);
+
+    const page = await repo.findPublicListingsKeyset({
+      city: 'Cairo',
+      furnished: true,
+      limit: 1,
+      cursor: {
+        afterPublishedAt: new Date('2026-12-03T10:00:00.000Z'),
+        afterId: 50n,
+      },
+    });
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [{ published_at: 'desc' }, { id: 'desc' }],
+        take: 2,
+      }),
+    );
+    expect(page.items).toHaveLength(1);
+    expect(page.nextCursor).toEqual({
+      afterPublishedAt: new Date('2026-12-02T10:00:00.000Z'),
+      afterId: 20n,
+    });
+  });
+
+  it('queries published-only listing detail and created_at keyset pagination', async () => {
+    const findFirst = vi.fn().mockResolvedValue(null);
+    const findMany = vi.fn().mockResolvedValue([
+      { id: 30n, created_at: new Date('2026-12-02T10:00:00.000Z') },
+      { id: 29n, created_at: ts },
+    ]);
+
+    const repo = new ListingsRepository({
+      listings: { findFirst, findMany },
+    } as unknown as PrismaService);
+
+    await repo.findPublishedListingDetailById(77n);
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 77n, listing_status: 'published' },
+      }),
+    );
+
+    const page = await repo.findMyListingsKeyset({
+      landlordId: 10n,
+      limit: 1,
+    });
+    expect(page.items).toHaveLength(1);
+    expect(page.nextCursor).toEqual({
+      afterCreatedAt: new Date('2026-12-02T10:00:00.000Z'),
+      afterId: 30n,
+    });
+  });
+});

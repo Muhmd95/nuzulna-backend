@@ -6,6 +6,10 @@ import type {
   AuthenticatedUser,
   AuthUserRole,
 } from '../../../identity/public/auth.types.js';
+import type {
+  PublicListingSummary,
+  PublicListingViewingDetails,
+} from '../../public/properties.types.js';
 import {
   CreateListingDto,
   ListApartmentListingsQueryDto,
@@ -351,6 +355,52 @@ export class ListingsService {
       items: page.items.map(toListingDto),
       next_cursor: toNextCursorDto(page.nextCursor),
     } satisfies ListListingsResponseDto);
+  }
+
+  async getPublicListingSummaryForFacade(
+    listingIdRaw: string,
+  ): Promise<PublicListingSummary | null> {
+    const listingId = parseBigIntId(listingIdRaw, 'listingId');
+    const listing =
+      await this.repository.findFacadeListingSummaryById(listingId);
+    if (!listing) {
+      return null;
+    }
+
+    return {
+      listingId: listing.id.toString(),
+      apartmentId: listing.apartment_id.toString(),
+      roomNumber: listing.room_number,
+      rentalMode: listing.rental_mode,
+      rent: Number(listing.rent),
+      deposit: Number(listing.deposit),
+      paymentFrequency: listing.payment_frequency,
+      listingStatus: listing.listing_status,
+    };
+  }
+
+  async getListingViewingDetailsForFacade(
+    listingIdRaw: string,
+  ): Promise<PublicListingViewingDetails | null> {
+    const listingId = parseBigIntId(listingIdRaw, 'listingId');
+    const listing =
+      await this.repository.findFacadeListingViewingDetailsById(listingId);
+    if (!listing) {
+      return null;
+    }
+
+    return {
+      listingId: listing.id.toString(),
+      apartmentId: listing.apartment_id.toString(),
+      landlordId: listing.apartments.landlord_id.toString(),
+      roomNumber: listing.room_number,
+      rentalMode: listing.rental_mode,
+      listingStatus: listing.listing_status,
+      city: listing.apartments.city,
+      neighborhood: listing.apartments.neighborhood,
+      streetAddress: listing.apartments.street_address,
+      floorNumber: listing.apartments.floor_number,
+    };
   }
 
   protected async assertApartmentOwner(

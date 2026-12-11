@@ -196,3 +196,29 @@ export interface ListingDetailRecord extends ListingRecord {
   readonly apartments: ListingDetailApartmentRecord;
   readonly rooms: ListingRoomRecord | null;
 }
+
+export interface FacadeListingSummaryRecord {
+  readonly id: bigint;
+  readonly apartment_id: bigint;
+  readonly room_number: number | null;
+  readonly rental_mode: rental_mode;
+  readonly rent: Prisma.Decimal;
+  readonly deposit: Prisma.Decimal;
+  readonly payment_frequency: payment_frequency;
+  readonly listing_status: listing_status;
+}
+
+export interface FacadeListingViewingDetailsRecord {
+  readonly id: bigint;
+  readonly apartment_id: bigint;
+  readonly room_number: number | null;
+  readonly rental_mode: rental_mode;
+  readonly listing_status: listing_status;
+  readonly apartments: {
+    readonly landlord_id: bigint;
+    readonly city: string;
+    readonly neighborhood: string;
+    readonly street_address: string;
+    readonly floor_number: number;
+  };
+}
