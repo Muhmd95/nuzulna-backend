@@ -62,6 +62,9 @@ export class UsersService {
       okWithPets: dto.ok_with_pets ?? null,
       okWithGuests: dto.ok_with_guests ?? null,
       okWithLateHours: dto.ok_with_late_hours ?? null,
+      ...(dto.phone_number !== undefined
+        ? { phoneNumber: dto.phone_number }
+        : {}),
       languages: dto.profile_languages ?? [],
     });
 
@@ -95,6 +98,9 @@ export class UsersService {
         : {}),
       ...(dto.ok_with_late_hours !== undefined
         ? { okWithLateHours: dto.ok_with_late_hours }
+        : {}),
+      ...(dto.phone_number !== undefined
+        ? { phoneNumber: dto.phone_number }
         : {}),
       ...(dto.profile_languages !== undefined
         ? { languages: dto.profile_languages }
@@ -300,6 +306,7 @@ function toProfileResponse(record: ProfileRecord): ProfileResponseDto {
     profile_languages: record.profile_languages
       .map((item) => item.language)
       .sort(),
+    phone_number: record.users.phone_number,
     created_at: record.created_at.toISOString(),
     updated_at: record.updated_at.toISOString(),
   } satisfies ProfileResponseDto);
