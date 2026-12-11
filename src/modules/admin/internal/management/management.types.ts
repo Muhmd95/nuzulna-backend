@@ -31,7 +31,6 @@ export interface AdminUserRecord {
   readonly user_name: string;
   readonly email: string;
   readonly email_verified_at: Date | null;
-  readonly phone_number: string | null;
   readonly national_id: string;
   readonly gender: gender_type | null;
   readonly birth_date: Date | null;
@@ -50,7 +49,6 @@ export interface AdminUpdateUserInput {
   readonly userId: bigint;
   readonly userName?: string | undefined;
   readonly email?: string | undefined;
-  readonly phoneNumber?: string | null | undefined;
   readonly nationalId?: string | undefined;
   readonly gender?: gender_type | undefined;
   readonly birthDate?: Date | undefined;
@@ -63,7 +61,6 @@ export interface BaseProvisionInput {
   readonly nationalId: string;
   readonly birthDate: Date;
   readonly gender: gender_type;
-  readonly phoneNumber?: string | undefined;
 }
 
 export interface CreateStaffInput extends BaseProvisionInput {
@@ -104,7 +101,6 @@ export interface StaffMemberRecord {
   readonly users: {
     readonly user_name: string;
     readonly email: string;
-    readonly phone_number: string | null;
     readonly account_status: account_status;
     readonly created_at: Date;
   };
@@ -167,7 +163,6 @@ export interface ModeratorRecord {
   readonly users: {
     readonly user_name: string;
     readonly email: string;
-    readonly phone_number: string | null;
     readonly account_status: account_status;
     readonly created_at: Date;
   };
@@ -184,7 +179,6 @@ export interface AdminRecord {
   readonly users: {
     readonly user_name: string;
     readonly email: string;
-    readonly phone_number: string | null;
     readonly account_status: account_status;
     readonly created_at: Date;
   };

@@ -24,7 +24,7 @@ export interface ProfileRecord {
   readonly created_at: Date;
   readonly updated_at: Date;
   readonly profile_languages: readonly { readonly language: languages }[];
-  readonly users: { readonly phone_number: string | null };
+  readonly phone_number: string | null;
 }
 
 /** Full profile save used by `PUT /me/profile`. */

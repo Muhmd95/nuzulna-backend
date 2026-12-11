@@ -54,12 +54,6 @@ const PasswordSchema = z
   .max(128, 'Password must be at most 128 characters.')
   .describe('Account password');
 
-const PhoneNumberSchema = z
-  .string()
-  .trim()
-  .min(7, 'Phone number must be at least 7 characters.')
-  .max(20, 'Phone number must be at most 20 characters.');
-
 const IsoDateSchema = z
   .string()
   .trim()
@@ -123,7 +117,6 @@ const BaseProvisionSchema = z.object({
   email: EmailSchema,
   password: PasswordSchema,
   national_id: NationalIdSchema,
-  phone_number: PhoneNumberSchema.optional().describe('Optional phone number'),
 });
 
 // =========================================================
@@ -174,7 +167,6 @@ export const AdminUserResponseSchema = z.object({
   user_name: z.string(),
   email: z.string().email(),
   email_verified_at: z.string().datetime().nullable(),
-  phone_number: z.string().nullable(),
   national_id: z.string(),
   gender: z.enum(gender_type).nullable(),
   birth_date: z.string().nullable(),
@@ -203,7 +195,6 @@ export const AdminUpdateUserSchema = z
   .object({
     user_name: UserNameSchema.optional(),
     email: EmailSchema.optional(),
-    phone_number: PhoneNumberSchema.nullable().optional(),
     national_id: NationalIdSchema.optional(),
   })
   .refine(
@@ -315,7 +306,6 @@ export const StaffResponseSchema = z.object({
   staff_id: z.string(),
   user_name: z.string(),
   email: z.string().email(),
-  phone_number: z.string().nullable(),
   account_status: z.enum(account_status),
   job_title: z.string(),
   salary: z.number().int(),
@@ -330,6 +320,7 @@ export const StaffResponseSchema = z.object({
 export class StaffResponseDto extends createZodDto(StaffResponseSchema) {}
 
 export const AdminStaffOverviewResponseSchema = StaffResponseSchema.extend({
+  phone_number: z.string().nullable(),
   national_id: z.string(),
   display_name: z.string().nullable(),
   active_assignments_count: z.number().int(),
@@ -399,7 +390,6 @@ export const ModeratorResponseSchema = z.object({
   moderator_id: z.string(),
   user_name: z.string(),
   email: z.string().email(),
-  phone_number: z.string().nullable(),
   account_status: z.enum(account_status),
   can_assign_staff: z.boolean(),
   can_verify_students: z.boolean(),
@@ -448,7 +438,6 @@ export const AdminAccountResponseSchema = z.object({
   admin_id: z.string(),
   user_name: z.string(),
   email: z.string().email(),
-  phone_number: z.string().nullable(),
   account_status: z.enum(account_status),
   created_at: z.string().datetime(),
   updated_at: z.string().datetime(),

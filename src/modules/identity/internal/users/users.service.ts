@@ -306,7 +306,7 @@ function toProfileResponse(record: ProfileRecord): ProfileResponseDto {
     profile_languages: record.profile_languages
       .map((item) => item.language)
       .sort(),
-    phone_number: record.users.phone_number,
+    phone_number: record.phone_number,
     created_at: record.created_at.toISOString(),
     updated_at: record.updated_at.toISOString(),
   } satisfies ProfileResponseDto);

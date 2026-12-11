@@ -39,9 +39,7 @@ const PROFILE_SELECT = {
     select: { language: true },
     orderBy: { language: 'asc' },
   },
-  users: {
-    select: { phone_number: true },
-  },
+  phone_number: true,
 } satisfies Prisma.profilesSelect;
 
 /** Persistence layer for users, profiles, profile_languages, and landlords tables. */
@@ -66,63 +64,56 @@ export class UsersRepository {
   /** Creates the profile on first save, or replaces the core fields on later saves. */
   async upsertProfile(input: UpsertProfileInput): Promise<ProfileRecord> {
     try {
-      const performUpsert = (db: Prisma.TransactionClient | PrismaService) =>
-        db.profiles.upsert({
-          where: { user_id: input.userId },
-          create: {
-            user_id: input.userId,
-            display_name: input.displayName,
-            first_name: input.firstName,
-            second_name: input.secondName,
-            about: input.about,
-            location: input.location,
-            workplace: input.workplace,
-            is_public: input.isPublic,
-            ok_with_smoking: input.okWithSmoking,
-            ok_with_pets: input.okWithPets,
-            ok_with_guests: input.okWithGuests,
-            ok_with_late_hours: input.okWithLateHours,
+      return await this.prisma.profiles.upsert({
+        where: { user_id: input.userId },
+        create: {
+          user_id: input.userId,
+          display_name: input.displayName,
+          first_name: input.firstName,
+          second_name: input.secondName,
+          about: input.about,
+          location: input.location,
+          workplace: input.workplace,
+          is_public: input.isPublic,
+          ok_with_smoking: input.okWithSmoking,
+          ok_with_pets: input.okWithPets,
+          ok_with_guests: input.okWithGuests,
+          ok_with_late_hours: input.okWithLateHours,
+          ...(input.phoneNumber !== undefined
+            ? { phone_number: input.phoneNumber }
+            : {}),
+          ...(input.languages.length > 0
+            ? {
+                profile_languages: {
+                  create: toLanguageCreates(input.languages),
+                },
+              }
+            : {}),
+        },
+        update: {
+          display_name: input.displayName,
+          first_name: input.firstName,
+          second_name: input.secondName,
+          about: input.about,
+          location: input.location,
+          workplace: input.workplace,
+          is_public: input.isPublic,
+          ok_with_smoking: input.okWithSmoking,
+          ok_with_pets: input.okWithPets,
+          ok_with_guests: input.okWithGuests,
+          ok_with_late_hours: input.okWithLateHours,
+          ...(input.phoneNumber !== undefined
+            ? { phone_number: input.phoneNumber }
+            : {}),
+          profile_languages: {
+            deleteMany: {},
             ...(input.languages.length > 0
-              ? {
-                  profile_languages: {
-                    create: toLanguageCreates(input.languages),
-                  },
-                }
+              ? { create: toLanguageCreates(input.languages) }
               : {}),
           },
-          update: {
-            display_name: input.displayName,
-            first_name: input.firstName,
-            second_name: input.secondName,
-            about: input.about,
-            location: input.location,
-            workplace: input.workplace,
-            is_public: input.isPublic,
-            ok_with_smoking: input.okWithSmoking,
-            ok_with_pets: input.okWithPets,
-            ok_with_guests: input.okWithGuests,
-            ok_with_late_hours: input.okWithLateHours,
-            profile_languages: {
-              deleteMany: {},
-              ...(input.languages.length > 0
-                ? { create: toLanguageCreates(input.languages) }
-                : {}),
-            },
-          },
-          select: PROFILE_SELECT,
-        });
-
-      if (input.phoneNumber !== undefined) {
-        return await this.prisma.$transaction(async (tx) => {
-          await tx.users.update({
-            where: { user_id: input.userId },
-            data: { phone_number: input.phoneNumber ?? null },
-          });
-          return performUpsert(tx);
-        });
-      }
-
-      return await performUpsert(this.prisma);
+        },
+        select: PROFILE_SELECT,
+      });
     } catch (error: unknown) {
       mapUsersPersistenceError(error);
     }
@@ -166,7 +157,7 @@ export class UsersRepository {
         data.ok_with_late_hours = input.okWithLateHours;
       }
       if (input.phoneNumber !== undefined) {
-        data.users = { update: { phone_number: input.phoneNumber } };
+        data.phone_number = input.phoneNumber;
       }
       if (input.languages !== undefined) {
         data.profile_languages = {
