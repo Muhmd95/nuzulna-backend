@@ -199,7 +199,11 @@ model listings {
   rooms               rooms?                @relation(fields: [apartment_id, room_number], references: [apartment_id, room_number], onDelete: Cascade, onUpdate: NoAction, map: "fk_listings_room")
   rental_applications rental_applications[]
 
+  @@unique([apartment_id], map: "uq_listings_active_whole", where: raw("((rental_mode = 'whole'::rental_mode) AND (listing_status <> 'archived'::listing_status))"))
+  @@unique([apartment_id, room_number], map: "uq_listings_active_room", where: raw("((rental_mode = 'rooms'::rental_mode) AND (listing_status <> 'archived'::listing_status))"))
   @@index([apartment_id, room_number], map: "idx_listings_room")
+  @@index([published_at(sort: Desc), id(sort: Desc)], map: "idx_listings_published_feed", where: raw("(listing_status = 'published'::listing_status)"))
+  @@index([apartment_id, created_at(sort: Desc), id(sort: Desc)], map: "idx_listings_apartment_created")
 }
 
 model moderators {
