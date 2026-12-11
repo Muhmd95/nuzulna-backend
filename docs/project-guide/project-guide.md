@@ -828,7 +828,7 @@ Empty NestJS module scaffold left in place for potential future use (removed fro
 | File | Purpose & Responsibilities |
 |---|---|
 | `prisma/migrations/` | Executable hand-written PostgreSQL migrations (`0001`–`0010`) applied via `prisma migrate deploy` (`npm run db:deploy`). |
-| `database/migrations/README.md` | Pointer to `prisma/migrations` and `docs/database/ddl/`. |
+| `database/migrations/README.md` | Pointer to `prisma/migrations`. |
 | `database/seeds/README.md` | Notes on `seed.mjs` and the legacy `users.user_id = -1` deleted-user sentinel. |
 | `docs/architecture/decisions/0001-modular-monolith.md` | Architecture Decision Record (ADR) documenting the modular monolith decision and updates. |
 | `docs/architecture/module-boundaries.md` | Specification of allowed dependency directions, export rules, and privacy invariants between business modules. |
@@ -839,7 +839,6 @@ Empty NestJS module scaffold left in place for potential future use (removed fro
 | `docs/business-rules/rental-lifecycle.md` | Lifecycle specification for rental applications, contracts, cancellations, and extensions. |
 | `docs/business-rules/review-eligibility.md` | Business rules defining property and person review eligibility via `contracts` and overlapping apartment contracts. |
 | `docs/erd/Nuzulna_ERD-ER-with-attributes-organized.drawio.svg` | Visual Entity-Relationship Diagram (ERD). |
-| `docs/database/ddl/0001-identity.sql` .. `0010-normalize-schema.sql` | Readable PostgreSQL DDL scripts mirroring `prisma/migrations` (`0001`–`0010`). |
 | `docs/idea/apartment_rental_project.md` | Original project proposal and business problem description. |
 | `docs/idea/nuzulna_apartment_rental_platform_proposal.md` | Original detailed proposal outline, target audience, core features, and platform workflow. |
 

@@ -847,7 +847,7 @@ export const operationsApi = {
 ## 8. Development & Mocking Notes
 
 > [!NOTE]
-> **Contract-First Handoff:** This guide defines the agreed API contract for **F4 (Operations Module)** ahead of backend route implementation so the frontend team can build layouts, state management, and MSW/stub mocks in parallel.
+> **Backend Live on `trunk`:** All `/api/v1/operations/*` endpoints in this guide are implemented and live on `trunk`. No mocks are needed for Operations routes.
 
 - **Pending Requests Dashboard Card:** The **Pending Requests** section (max 3 items + **View All**) will connect to domain endpoints delivered in **F5 (`Properties`)**, **F7 (`Viewings` & `Rentals`)**, and **F9 (`Rentals` extensions)**. Until those slices ship, mock the Pending Requests list on the client and wire **Assign** either to a standalone **Create Assignment** modal (`POST /operations/assignments`) or to a local mock queue.
 - **No Notes Endpoint:** `assignment_events` tracks lifecycle transitions only (`created`, `reassigned`, `accepted`, `started`, `completed`, `cancelled`, `declined`, `no_show`). Use the `notes` field on `POST` / `PATCH /operations/assignments` for operational instructions.

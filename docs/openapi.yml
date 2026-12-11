@@ -618,14 +618,6 @@ paths:
           required: false
           in: query
           description: Single status or comma-separated list
-  /api/v1/amenities:
-    get:
-      operationId: InventoryController_listAmenities
-      parameters:
-        - name: name
-          required: false
-          in: query
-          description: Optional case-insensitive partial match on amenity name
           schema:
             minLength: 1
             type: string
@@ -656,14 +648,14 @@ paths:
           in: query
           description: Filter open assignments (assigned, accepted, in_progress)
           schema:
-            minLength: 1
-            maxLength: 50
             type: string
+            enum:
+              - "true"
+              - "false"
         - name: after_created_at
           required: false
           in: query
           description: "Keyset cursor: created_at of last item"
-          description: Cursor timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -672,10 +664,6 @@ paths:
           required: false
           in: query
           description: "Keyset cursor: assignment_id of last item"
-        - name: after_id
-          required: false
-          in: query
-          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
@@ -687,11 +675,6 @@ paths:
             minimum: 1
             maximum: 100
             default: 20
-          description: Maximum number of items to return (1-100)
-          schema:
-            minimum: 1
-            maximum: 100
-            default: 25
             type: integer
       responses:
         "200":
@@ -824,20 +807,6 @@ paths:
           required: false
           in: query
           description: "Keyset cursor: assignment_id of last item"
-                $ref: "#/components/schemas/ListAmenitiesResponseDto"
-        "400":
-          description: Invalid query parameters
-      summary: List or search catalog amenities
-      tags:
-        - Properties - Inventory
-  /api/v1/amenities/{amenityId}:
-    get:
-      operationId: InventoryController_getAmenityById
-      parameters:
-        - name: amenityId
-          required: true
-          in: path
-          description: Catalog amenity ID
           schema:
             pattern: ^[1-9]\d*$
             type: string
@@ -873,26 +842,8 @@ paths:
           schema:
             pattern: ^[1-9]\d*$
             type: string
-                $ref: "#/components/schemas/AmenityResponseDto"
-        "400":
-          description: Invalid amenityId format
-        "404":
-          description: Amenity not found
-      summary: Get a single catalog amenity by ID
-      tags:
-        - Properties - Inventory
-  /api/v1/admin/amenities:
-    post:
-      operationId: InventoryController_createAmenity
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateAmenityDto"
       responses:
-        "201":
+        "200":
           description: ""
           content:
             application/json:
@@ -943,28 +894,6 @@ paths:
           required: true
           in: path
           description: Target assignment ID
-                $ref: "#/components/schemas/AmenityResponseDto"
-        "400":
-          description: Request validation failed
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Admin role required
-        "409":
-          description: Amenity name already exists
-      security:
-        - JWT-auth: []
-      summary: Create a new catalog amenity (admin only)
-      tags:
-        - Properties - Inventory
-  /api/v1/admin/amenities/{amenityId}:
-    patch:
-      operationId: InventoryController_updateAmenity
-      parameters:
-        - name: amenityId
-          required: true
-          in: path
-          description: Catalog amenity ID
           schema:
             pattern: ^[1-9]\d*$
             type: string
@@ -974,7 +903,6 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/ReassignAssignmentDto"
-              $ref: "#/components/schemas/UpdateAmenityDto"
       responses:
         "200":
           description: ""
@@ -1000,61 +928,12 @@ paths:
           schema:
             pattern: ^[1-9]\d*$
             type: string
-                $ref: "#/components/schemas/AmenityResponseDto"
-        "400":
-          description: Request validation failed
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Admin role required
-        "404":
-          description: Amenity not found
-        "409":
-          description: Amenity name already exists
-      security:
-        - JWT-auth: []
-      summary: Update a catalog amenity (admin only)
-      tags:
-        - Properties - Inventory
-    delete:
-      operationId: InventoryController_deleteAmenity
-      parameters:
-        - name: amenityId
-          required: true
-          in: path
-          description: Catalog amenity ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      responses:
-        "204":
-          description: Amenity deleted
-        "400":
-          description: Invalid amenityId format
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Admin role required
-        "404":
-          description: Amenity not found
-        "409":
-          description: Amenity is still referenced by apartments
-      security:
-        - JWT-auth: []
-      summary: Delete a catalog amenity (admin only)
-      tags:
-        - Properties - Inventory
-  /api/v1/apartments:
-    post:
-      operationId: InventoryController_createApartment
-      parameters: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/CancelAssignmentDto"
-              $ref: "#/components/schemas/CreateApartmentDto"
       responses:
         "200":
           description: ""
@@ -1075,42 +954,6 @@ paths:
           required: true
           in: path
           description: Target assignment ID
-                $ref: "#/components/schemas/ApartmentResponseDto"
-        "400":
-          description: Request validation failed
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Landlord role required
-        "404":
-          description: Landlord profile not found
-      security:
-        - JWT-auth: []
-      summary: Create an apartment for the authenticated landlord
-      tags:
-        - Properties - Inventory
-    get:
-      operationId: InventoryController_listAllApartments
-      parameters:
-        - name: landlord_id
-          required: false
-          in: query
-          description: Optional owning landlord ID filter
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-        - name: city
-          required: false
-          in: query
-          description: Optional case-insensitive city filter
-          schema:
-            minLength: 1
-            maxLength: 100
-            type: string
-        - name: neighborhood
-          required: false
-          in: query
-          description: Optional case-insensitive neighborhood filter
           schema:
             pattern: ^[1-9]\d*$
             type: string
@@ -1118,32 +961,6 @@ paths:
           required: false
           in: query
           description: "Keyset cursor: occurred_at of last event"
-        - name: furnished
-          required: false
-          in: query
-          description: Optional furnished filter (true or false)
-          schema:
-            type: string
-        - name: created_from
-          required: false
-          in: query
-          description: Optional lower bound (inclusive) on created_at
-          schema:
-            format: date-time
-            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            type: string
-        - name: created_to
-          required: false
-          in: query
-          description: Optional upper bound (inclusive) on created_at
-          schema:
-            format: date-time
-            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            type: string
-        - name: after_created_at
-          required: false
-          in: query
-          description: Cursor timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -1152,10 +969,6 @@ paths:
           required: false
           in: query
           description: "Keyset cursor: event_id of last event"
-        - name: after_id
-          required: false
-          in: query
-          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
@@ -1167,11 +980,6 @@ paths:
             minimum: 1
             maximum: 100
             default: 20
-          description: Maximum number of items to return (1-100)
-          schema:
-            minimum: 1
-            maximum: 100
-            default: 25
             type: integer
       responses:
         "200":
@@ -1202,68 +1010,6 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/StaffTransitionVersionDto"
-                $ref: "#/components/schemas/ListApartmentsResponseDto"
-        "400":
-          description: Invalid query parameters
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Staff, moderator, or admin role required
-      security:
-        - JWT-auth: []
-      summary: List platform-wide apartments directory (staff/moderator/admin)
-      tags:
-        - Properties - Inventory
-  /api/v1/me/apartments:
-    get:
-      operationId: InventoryController_listMyApartments
-      parameters:
-        - name: city
-          required: false
-          in: query
-          description: Optional case-insensitive city filter
-          schema:
-            minLength: 1
-            maxLength: 100
-            type: string
-        - name: neighborhood
-          required: false
-          in: query
-          description: Optional case-insensitive neighborhood filter
-          schema:
-            minLength: 1
-            maxLength: 100
-            type: string
-        - name: furnished
-          required: false
-          in: query
-          description: Optional furnished filter (true or false)
-          schema:
-            type: string
-        - name: after_created_at
-          required: false
-          in: query
-          description: Cursor timestamp from the previous page last item
-          schema:
-            format: date-time
-            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            type: string
-        - name: after_id
-          required: false
-          in: query
-          description: Cursor ID tie-breaker from the previous page last item
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-        - name: limit
-          required: false
-          in: query
-          description: Maximum number of items to return (1-100)
-          schema:
-            minimum: 1
-            maximum: 100
-            default: 25
-            type: integer
       responses:
         "200":
           description: ""
@@ -1293,29 +1039,6 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/StaffTransitionReasonDto"
-                $ref: "#/components/schemas/ListApartmentsResponseDto"
-        "400":
-          description: Invalid query parameters
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Landlord role required
-      security:
-        - JWT-auth: []
-      summary: List the authenticated landlord's own apartments
-      tags:
-        - Properties - Inventory
-  /api/v1/apartments/{apartmentId}:
-    get:
-      operationId: InventoryController_getApartmentById
-      parameters:
-        - name: apartmentId
-          required: true
-          in: path
-          description: Apartment ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
       responses:
         "200":
           description: ""
@@ -1336,65 +1059,6 @@ paths:
           required: true
           in: path
           description: Target assignment ID
-                $ref: "#/components/schemas/ApartmentDetailResponseDto"
-        "400":
-          description: Invalid apartmentId format
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Owner, staff, moderator, or admin access required
-        "404":
-          description: Apartment not found
-      security:
-        - JWT-auth: []
-      summary: Get full apartment details with photos, rooms, and amenities
-      tags:
-        - Properties - Inventory
-    patch:
-      operationId: InventoryController_updateApartment
-      parameters:
-        - name: apartmentId
-          required: true
-          in: path
-          description: Apartment ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateApartmentDto"
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApartmentResponseDto"
-        "400":
-          description: Request validation failed
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Owner or admin access required
-        "404":
-          description: Apartment not found
-        "422":
-          description: bedroom_count cannot be lowered below existing rooms count
-      security:
-        - JWT-auth: []
-      summary: Partially update an apartment (owner or admin)
-      tags:
-        - Properties - Inventory
-    delete:
-      operationId: InventoryController_deleteApartment
-      parameters:
-        - name: apartmentId
-          required: true
-          in: path
-          description: Apartment ID
           schema:
             pattern: ^[1-9]\d*$
             type: string
@@ -1424,62 +1088,6 @@ paths:
           required: true
           in: path
           description: Target assignment ID
-        "204":
-          description: Apartment deleted
-        "400":
-          description: Invalid apartmentId format
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Owner or admin access required
-        "404":
-          description: Apartment not found
-        "409":
-          description: Apartment has historical contracts blocking deletion; archive
-            listings instead
-      security:
-        - JWT-auth: []
-      summary: Delete an apartment (owner or admin)
-      tags:
-        - Properties - Inventory
-  /api/v1/apartments/{apartmentId}/rooms:
-    get:
-      operationId: InventoryController_listRooms
-      parameters:
-        - name: apartmentId
-          required: true
-          in: path
-          description: Apartment ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListRoomsResponseDto"
-        "400":
-          description: Invalid apartmentId format
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Owner, staff, moderator, or admin access required
-        "404":
-          description: Apartment not found
-      security:
-        - JWT-auth: []
-      summary: List private rooms of an apartment
-      tags:
-        - Properties - Inventory
-    post:
-      operationId: InventoryController_createRoom
-      parameters:
-        - name: apartmentId
-          required: true
-          in: path
-          description: Apartment ID
           schema:
             pattern: ^[1-9]\d*$
             type: string
@@ -1489,7 +1097,6 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/StaffCompleteAssignmentDto"
-              $ref: "#/components/schemas/CreateRoomDto"
       responses:
         "200":
           description: ""
@@ -1615,6 +1222,480 @@ paths:
             minimum: 1
             maximum: 100
             default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListOperationsStaffResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List staff directory for moderator dispatch (no HR fields)
+      tags:
+        - Operations - Staff & Schedules
+  /api/v1/operations/staff/{staffId}/schedule:
+    get:
+      operationId: SchedulesController_getStaffSchedule
+      parameters:
+        - name: staffId
+          required: true
+          in: path
+          description: Target staff user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: from
+          required: true
+          in: query
+          description: Schedule range start (ISO 8601 UTC)
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: to
+          required: true
+          in: query
+          description: Schedule range end (ISO 8601 UTC)
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffScheduleResponseDto"
+        "404":
+          description: Staff member not found
+      security:
+        - JWT-auth: []
+      summary: Get scheduled assignment slots for a staff member
+      tags:
+        - Operations - Staff & Schedules
+  /api/v1/amenities:
+    get:
+      operationId: InventoryController_listAmenities
+      parameters:
+        - name: name
+          required: false
+          in: query
+          description: Optional case-insensitive partial match on amenity name
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: category
+          required: false
+          in: query
+          description: Optional case-insensitive match on amenity category
+          schema:
+            minLength: 1
+            maxLength: 50
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListAmenitiesResponseDto"
+        "400":
+          description: Invalid query parameters
+      summary: List or search catalog amenities
+      tags:
+        - Properties - Inventory
+  /api/v1/amenities/{amenityId}:
+    get:
+      operationId: InventoryController_getAmenityById
+      parameters:
+        - name: amenityId
+          required: true
+          in: path
+          description: Catalog amenity ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AmenityResponseDto"
+        "400":
+          description: Invalid amenityId format
+        "404":
+          description: Amenity not found
+      summary: Get a single catalog amenity by ID
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments:
+    post:
+      operationId: InventoryController_createApartment
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateApartmentDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApartmentResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Landlord role required
+        "404":
+          description: Landlord profile not found
+      security:
+        - JWT-auth: []
+      summary: Create an apartment for the authenticated landlord
+      tags:
+        - Properties - Inventory
+    get:
+      operationId: InventoryController_listAllApartments
+      parameters:
+        - name: landlord_id
+          required: false
+          in: query
+          description: Optional owning landlord ID filter
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: city
+          required: false
+          in: query
+          description: Optional case-insensitive city filter
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: neighborhood
+          required: false
+          in: query
+          description: Optional case-insensitive neighborhood filter
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: furnished
+          required: false
+          in: query
+          description: Optional furnished filter (true or false)
+          schema:
+            type: string
+        - name: created_from
+          required: false
+          in: query
+          description: Optional lower bound (inclusive) on created_at
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: created_to
+          required: false
+          in: query
+          description: Optional upper bound (inclusive) on created_at
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApartmentsResponseDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Staff, moderator, or admin role required
+      security:
+        - JWT-auth: []
+      summary: List platform-wide apartments directory (staff/moderator/admin)
+      tags:
+        - Properties - Inventory
+  /api/v1/me/apartments:
+    get:
+      operationId: InventoryController_listMyApartments
+      parameters:
+        - name: city
+          required: false
+          in: query
+          description: Optional case-insensitive city filter
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: neighborhood
+          required: false
+          in: query
+          description: Optional case-insensitive neighborhood filter
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: furnished
+          required: false
+          in: query
+          description: Optional furnished filter (true or false)
+          schema:
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApartmentsResponseDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Landlord role required
+      security:
+        - JWT-auth: []
+      summary: List the authenticated landlord's own apartments
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments/{apartmentId}:
+    get:
+      operationId: InventoryController_getApartmentById
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApartmentDetailResponseDto"
+        "400":
+          description: Invalid apartmentId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner, staff, moderator, or admin access required
+        "404":
+          description: Apartment not found
+      security:
+        - JWT-auth: []
+      summary: Get full apartment details with photos, rooms, and amenities
+      tags:
+        - Properties - Inventory
+    patch:
+      operationId: InventoryController_updateApartment
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateApartmentDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApartmentResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment not found
+        "422":
+          description: bedroom_count cannot be lowered below existing rooms count
+      security:
+        - JWT-auth: []
+      summary: Partially update an apartment (owner or admin)
+      tags:
+        - Properties - Inventory
+    delete:
+      operationId: InventoryController_deleteApartment
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Apartment deleted
+        "400":
+          description: Invalid apartmentId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment not found
+        "409":
+          description: Apartment has historical contracts blocking deletion; archive
+            listings instead
+      security:
+        - JWT-auth: []
+      summary: Delete an apartment (owner or admin)
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments/{apartmentId}/rooms:
+    get:
+      operationId: InventoryController_listRooms
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListRoomsResponseDto"
+        "400":
+          description: Invalid apartmentId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner, staff, moderator, or admin access required
+        "404":
+          description: Apartment not found
+      security:
+        - JWT-auth: []
+      summary: List private rooms of an apartment
+      tags:
+        - Properties - Inventory
+    post:
+      operationId: InventoryController_createRoom
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoomDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
                 $ref: "#/components/schemas/RoomResponseDto"
         "400":
           description: Request validation failed
@@ -1657,27 +1738,6 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ListOperationsStaffResponseDto"
-      security:
-        - JWT-auth: []
-      summary: List staff directory for moderator dispatch (no HR fields)
-      tags:
-        - Operations - Staff & Schedules
-  /api/v1/operations/staff/{staffId}/schedule:
-    get:
-      operationId: SchedulesController_getStaffSchedule
-      parameters:
-        - name: staffId
-          required: true
-          in: path
-          description: Target staff user ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-        - name: from
-          required: true
-          in: query
-          description: Schedule range start (ISO 8601 UTC)
                 $ref: "#/components/schemas/RoomResponseDto"
         "400":
           description: Invalid apartmentId or roomNumber format
@@ -1745,16 +1805,7 @@ paths:
           in: path
           description: Apartment ID
           schema:
-            format: date-time
-            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            type: string
-        - name: to
-          required: true
-          in: query
-          description: Schedule range end (ISO 8601 UTC)
-          schema:
-            format: date-time
-            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            pattern: ^[1-9]\d*$
             type: string
         - name: roomNumber
           required: true
@@ -1838,43 +1889,6 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/StaffScheduleResponseDto"
-        "404":
-          description: Staff member not found
-      security:
-        - JWT-auth: []
-      summary: Get scheduled assignment slots for a staff member
-      tags:
-        - Operations - Staff & Schedules
-  /api/v1/admin/users:
-    get:
-      operationId: ManagementController_listUsers
-      parameters:
-        - name: search
-          required: false
-          in: query
-          description: Case-insensitive search query
-          schema:
-            minLength: 1
-            maxLength: 100
-            type: string
-        - name: role_type
-          required: false
-          in: query
-          description: Filter by role
-          schema:
-            type: string
-            enum:
-              - standard
-              - student
-              - landlord
-              - staff
-              - moderator
-              - admin
-        - name: account_status
-          required: false
-          in: query
-          description: Filter by account status
                 $ref: "#/components/schemas/ListApartmentAmenitiesResponseDto"
         "400":
           description: Request validation failed
@@ -1900,28 +1914,6 @@ paths:
           schema:
             pattern: ^[1-9]\d*$
             type: string
-            enum:
-              - pending_verification
-              - incomplete_profile
-              - active
-              - suspended
-              - deactivated
-        - name: is_locked
-          required: false
-          in: query
-          description: Filter by current lockout state
-          schema:
-            type: string
-            enum:
-              - "true"
-              - "false"
-        - name: after_created_at
-          required: false
-          in: query
-          description: "Keyset cursor: created_at of the last item on previous page"
-          schema:
-            format: date-time
-            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
         - name: amenityId
           required: true
           in: path
@@ -2042,6 +2034,266 @@ paths:
           schema:
             pattern: ^[1-9]\d*$
             type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApartmentPhotosResponseDto"
+        "400":
+          description: Invalid apartmentId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner, staff, moderator, or admin access required
+        "404":
+          description: Apartment not found
+      security:
+        - JWT-auth: []
+      summary: List photos for an apartment
+      tags:
+        - Properties - Inventory
+    post:
+      description: Accepts 1-10 multipart images under the `files` field, converts and
+        stores them in Cloudinary, and persists photo metadata.
+      operationId: InventoryController_uploadApartmentPhotos
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - files
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                  description: Up to 10 apartment image files (jpeg, png, webp, avif)
+                caption:
+                  type: string
+                  description: Optional photo caption
+                display_order:
+                  type: integer
+                  minimum: 0
+                  description: Optional starting zero-based display order
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApartmentPhotosResponseDto"
+        "400":
+          description: Missing files, invalid metadata, or unsupported image type
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Apartment owner access required
+        "404":
+          description: Apartment not found
+        "413":
+          description: Image exceeds the configured upload size limit
+      security:
+        - JWT-auth: []
+      summary: Upload one or more photos for an owned apartment
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments/{apartmentId}/photos/reorder:
+    patch:
+      operationId: InventoryController_reorderApartmentPhotos
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderApartmentPhotosDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApartmentPhotosResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment or one or more photos not found
+      security:
+        - JWT-auth: []
+      summary: Bulk-reorder photos of an apartment (owner or admin)
+      tags:
+        - Properties - Inventory
+  /api/v1/apartments/{apartmentId}/photos/{photoId}:
+    patch:
+      operationId: InventoryController_updateApartmentPhoto
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: photoId
+          required: true
+          in: path
+          description: Apartment photo ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateApartmentPhotoDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApartmentPhotoResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment or photo not found
+      security:
+        - JWT-auth: []
+      summary: Update caption or display_order of an apartment photo
+      tags:
+        - Properties - Inventory
+    delete:
+      operationId: InventoryController_deleteApartmentPhoto
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: photoId
+          required: true
+          in: path
+          description: Apartment photo ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Apartment photo deleted
+        "400":
+          description: Invalid apartmentId or photoId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Owner or admin access required
+        "404":
+          description: Apartment or photo not found
+      security:
+        - JWT-auth: []
+      summary: Delete an apartment photo (owner or admin)
+      tags:
+        - Properties - Inventory
+  /api/v1/admin/users:
+    get:
+      operationId: ManagementController_listUsers
+      parameters:
+        - name: search
+          required: false
+          in: query
+          description: Case-insensitive search query
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: role_type
+          required: false
+          in: query
+          description: Filter by role
+          schema:
+            type: string
+            enum:
+              - standard
+              - student
+              - landlord
+              - staff
+              - moderator
+              - admin
+        - name: account_status
+          required: false
+          in: query
+          description: Filter by account status
+          schema:
+            type: string
+            enum:
+              - pending_verification
+              - incomplete_profile
+              - active
+              - suspended
+              - deactivated
+        - name: is_locked
+          required: false
+          in: query
+          description: Filter by current lockout state
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: after_created_at
+          required: false
+          in: query
+          description: "Keyset cursor: created_at of the last item on previous page"
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_user_id
+          required: false
+          in: query
+          description: "Keyset cursor: user_id of the last item on previous page"
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum items to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
       responses:
         "200":
           description: ""
@@ -2569,792 +2821,6 @@ paths:
           required: true
           in: path
           description: Admin user ID
-                $ref: "#/components/schemas/ListApartmentPhotosResponseDto"
-        "400":
-          description: Invalid apartmentId format
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Owner, staff, moderator, or admin access required
-        "404":
-          description: Apartment not found
-      security:
-        - JWT-auth: []
-      summary: List photos for an apartment
-      tags:
-        - Properties - Inventory
-    post:
-      description: Accepts 1-10 multipart images under the `files` field, converts and
-        stores them in Cloudinary, and persists photo metadata.
-      operationId: InventoryController_uploadApartmentPhotos
-      parameters:
-        - name: apartmentId
-          required: true
-          in: path
-          description: Apartment ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              required:
-                - files
-              properties:
-                files:
-                  type: array
-                  items:
-                    type: string
-                    format: binary
-                  description: Up to 10 apartment image files (jpeg, png, webp, avif)
-                caption:
-                  type: string
-                  description: Optional photo caption
-                display_order:
-                  type: integer
-                  minimum: 0
-                  description: Optional starting zero-based display order
-      responses:
-        "201":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListApartmentPhotosResponseDto"
-        "400":
-          description: Missing files, invalid metadata, or unsupported image type
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Apartment owner access required
-        "404":
-          description: Apartment not found
-        "413":
-          description: Image exceeds the configured upload size limit
-      security:
-        - JWT-auth: []
-      summary: Upload one or more photos for an owned apartment
-      tags:
-        - Properties - Inventory
-  /api/v1/apartments/{apartmentId}/photos/reorder:
-    patch:
-      operationId: InventoryController_reorderApartmentPhotos
-      parameters:
-        - name: apartmentId
-          required: true
-          in: path
-          description: Apartment ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReorderApartmentPhotosDto"
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListApartmentPhotosResponseDto"
-        "400":
-          description: Request validation failed
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Owner or admin access required
-        "404":
-          description: Apartment or one or more photos not found
-      security:
-        - JWT-auth: []
-      summary: Bulk-reorder photos of an apartment (owner or admin)
-      tags:
-        - Properties - Inventory
-  /api/v1/apartments/{apartmentId}/photos/{photoId}:
-    patch:
-      operationId: InventoryController_updateApartmentPhoto
-      parameters:
-        - name: apartmentId
-          required: true
-          in: path
-          description: Apartment ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-        - name: photoId
-          required: true
-          in: path
-          description: Apartment photo ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateApartmentPhotoDto"
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApartmentPhotoResponseDto"
-        "400":
-          description: Request validation failed
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Owner or admin access required
-        "404":
-          description: Apartment or photo not found
-      security:
-        - JWT-auth: []
-      summary: Update caption or display_order of an apartment photo
-      tags:
-        - Properties - Inventory
-    delete:
-      operationId: InventoryController_deleteApartmentPhoto
-      parameters:
-        - name: apartmentId
-          required: true
-          in: path
-          description: Apartment ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-        - name: photoId
-          required: true
-          in: path
-          description: Apartment photo ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      responses:
-        "204":
-          description: Apartment photo deleted
-        "400":
-          description: Invalid apartmentId or photoId format
-        "401":
-          description: Missing or invalid Bearer token
-        "403":
-          description: Owner or admin access required
-        "404":
-          description: Apartment or photo not found
-      security:
-        - JWT-auth: []
-      summary: Delete an apartment photo (owner or admin)
-      tags:
-        - Properties - Inventory
-  /api/v1/admin/users:
-    get:
-      operationId: ManagementController_listUsers
-      parameters:
-        - name: search
-          required: false
-          in: query
-          description: Case-insensitive search query
-          schema:
-            minLength: 1
-            maxLength: 100
-            type: string
-        - name: role_type
-          required: false
-          in: query
-          description: Filter by role
-          schema:
-            type: string
-            enum:
-              - standard
-              - student
-              - landlord
-              - staff
-              - moderator
-              - admin
-        - name: account_status
-          required: false
-          in: query
-          description: Filter by account status
-          schema:
-            type: string
-            enum:
-              - pending_verification
-              - incomplete_profile
-              - active
-              - suspended
-              - deactivated
-        - name: is_locked
-          required: false
-          in: query
-          description: Filter by current lockout state
-          schema:
-            type: string
-            enum:
-              - "true"
-              - "false"
-        - name: after_created_at
-          required: false
-          in: query
-          description: "Keyset cursor: created_at of the last item on previous page"
-          schema:
-            format: date-time
-            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            type: string
-        - name: after_user_id
-          required: false
-          in: query
-          description: "Keyset cursor: user_id of the last item on previous page"
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-        - name: limit
-          required: false
-          in: query
-          description: Maximum items to return (1-50, default 20)
-          schema:
-            minimum: 1
-            maximum: 50
-            default: 20
-            type: integer
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminListUsersResponseDto"
-      security:
-        - JWT-auth: []
-      summary: List and filter all users
-      tags:
-        - Admin
-  /api/v1/admin/users/{userId}:
-    get:
-      operationId: ManagementController_getUserById
-      parameters:
-        - name: userId
-          required: true
-          in: path
-          description: Target user ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminUserResponseDto"
-        "404":
-          description: User not found
-      security:
-        - JWT-auth: []
-      summary: Get user account details
-      tags:
-        - Admin
-    patch:
-      operationId: ManagementController_updateUser
-      parameters:
-        - name: userId
-          required: true
-          in: path
-          description: Target user ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AdminUpdateUserDto"
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminUserResponseDto"
-        "404":
-          description: User not found
-        "409":
-          description: Duplicate field
-      security:
-        - JWT-auth: []
-      summary: Edit core user fields
-      tags:
-        - Admin
-    delete:
-      operationId: ManagementController_deleteUser
-      parameters:
-        - name: userId
-          required: true
-          in: path
-          description: Target user ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      responses:
-        "204":
-          description: User deleted
-        "404":
-          description: User not found
-        "409":
-          description: User has restricting records or is self / last active admin
-      security:
-        - JWT-auth: []
-      summary: Permanently delete a user
-      tags:
-        - Admin
-  /api/v1/admin/users/{userId}/status:
-    patch:
-      operationId: ManagementController_updateUserStatus
-      parameters:
-        - name: userId
-          required: true
-          in: path
-          description: Target user ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AdminUpdateUserStatusDto"
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminUserResponseDto"
-        "404":
-          description: User not found
-        "409":
-          description: Cannot restrict own admin account or last active admin
-      security:
-        - JWT-auth: []
-      summary: Change user account status
-      tags:
-        - Admin
-  /api/v1/admin/users/{userId}/lockout:
-    delete:
-      operationId: ManagementController_clearUserLockout
-      parameters:
-        - name: userId
-          required: true
-          in: path
-          description: Target user ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      responses:
-        "204":
-          description: Account lockout cleared
-        "404":
-          description: User not found
-      security:
-        - JWT-auth: []
-      summary: Clear failed login attempts and unlock account
-      tags:
-        - Admin
-  /api/v1/admin/staff:
-    post:
-      operationId: ManagementController_createStaff
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateStaffDto"
-      responses:
-        "201":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/StaffResponseDto"
-        "409":
-          description: Duplicate field
-      security:
-        - JWT-auth: []
-      summary: Create a staff account (active immediately)
-      tags:
-        - Admin
-    get:
-      operationId: ManagementController_listStaff
-      parameters:
-        - name: status
-          required: false
-          in: query
-          description: Filter by staff status
-          schema:
-            type: string
-            enum:
-              - active
-              - on_leave
-              - inactive
-        - name: search
-          required: false
-          in: query
-          description: Case-insensitive search query
-          schema:
-            minLength: 1
-            maxLength: 100
-            type: string
-        - name: after_created_at
-          required: false
-          in: query
-          description: "Keyset cursor: created_at of the last item on previous page"
-          schema:
-            format: date-time
-            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            type: string
-        - name: after_user_id
-          required: false
-          in: query
-          description: "Keyset cursor: user_id of the last item on previous page"
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-        - name: limit
-          required: false
-          in: query
-          description: Maximum items to return (1-50, default 20)
-          schema:
-            minimum: 1
-            maximum: 50
-            default: 20
-            type: integer
-        - name: min_salary
-          required: false
-          in: query
-          description: Filter by minimum salary (>= 0)
-          schema:
-            minimum: 0
-            maximum: 9007199254740991
-            type: integer
-        - name: max_salary
-          required: false
-          in: query
-          description: Filter by maximum salary (>= 0)
-          schema:
-            minimum: 0
-            maximum: 9007199254740991
-            type: integer
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminListStaffResponseDto"
-      security:
-        - JWT-auth: []
-      summary: List staff members (admin and moderator)
-      tags:
-        - Admin
-  /api/v1/admin/staff/{staffId}:
-    patch:
-      operationId: ManagementController_updateStaff
-      parameters:
-        - name: staffId
-          required: true
-          in: path
-          description: Staff user ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateStaffDto"
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/StaffResponseDto"
-        "404":
-          description: Staff not found
-      security:
-        - JWT-auth: []
-      summary: Update staff details
-      tags:
-        - Admin
-    delete:
-      operationId: ManagementController_offboardStaff
-      parameters:
-        - name: staffId
-          required: true
-          in: path
-          description: Staff user ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      responses:
-        "204":
-          description: Staff inactive
-        "404":
-          description: Staff not found
-      security:
-        - JWT-auth: []
-      summary: Offboard staff member (set status to inactive)
-      tags:
-        - Admin
-  /api/v1/admin/moderators:
-    post:
-      operationId: ManagementController_createModerator
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateModeratorDto"
-      responses:
-        "201":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ModeratorResponseDto"
-        "409":
-          description: Duplicate field
-      security:
-        - JWT-auth: []
-      summary: Create a moderator account (active immediately)
-      tags:
-        - Admin
-    get:
-      operationId: ManagementController_listModerators
-      parameters:
-        - name: scope
-          required: false
-          in: query
-          description: Filter by moderation scope
-          schema:
-            type: string
-            enum:
-              - all
-              - verifications
-              - viewings
-              - applications
-              - extensions
-              - maintenance
-              - reviews
-        - name: account_status
-          required: false
-          in: query
-          description: Filter by account status
-          schema:
-            type: string
-            enum:
-              - pending_verification
-              - incomplete_profile
-              - active
-              - suspended
-              - deactivated
-        - name: search
-          required: false
-          in: query
-          description: Case-insensitive search query
-          schema:
-            minLength: 1
-            maxLength: 100
-            type: string
-        - name: after_created_at
-          required: false
-          in: query
-          description: "Keyset cursor: created_at of the last item on previous page"
-          schema:
-            format: date-time
-            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            type: string
-        - name: after_user_id
-          required: false
-          in: query
-          description: "Keyset cursor: user_id of the last item on previous page"
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-        - name: limit
-          required: false
-          in: query
-          description: Maximum items to return (1-50, default 20)
-          schema:
-            minimum: 1
-            maximum: 50
-            default: 20
-            type: integer
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminListModeratorsResponseDto"
-      security:
-        - JWT-auth: []
-      summary: List moderators
-      tags:
-        - Admin
-  /api/v1/admin/moderators/{moderatorId}:
-    patch:
-      operationId: ManagementController_updateModerator
-      parameters:
-        - name: moderatorId
-          required: true
-          in: path
-          description: Moderator user ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateModeratorDto"
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ModeratorResponseDto"
-        "404":
-          description: Moderator not found
-      security:
-        - JWT-auth: []
-      summary: Update moderator scope or permission flags
-      tags:
-        - Admin
-    delete:
-      operationId: ManagementController_revokeModerator
-      parameters:
-        - name: moderatorId
-          required: true
-          in: path
-          description: Moderator user ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      responses:
-        "204":
-          description: Moderator revoked
-        "404":
-          description: Moderator not found
-      security:
-        - JWT-auth: []
-      summary: Revoke moderator role and revert user to standard
-      tags:
-        - Admin
-  /api/v1/admin/admins:
-    post:
-      operationId: ManagementController_createAdmin
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateAdminDto"
-      responses:
-        "201":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminAccountResponseDto"
-        "409":
-          description: Duplicate field
-      security:
-        - JWT-auth: []
-      summary: Create a super-admin account (active immediately)
-      tags:
-        - Admin
-    get:
-      operationId: ManagementController_listAdmins
-      parameters:
-        - name: account_status
-          required: false
-          in: query
-          description: Filter by account status
-          schema:
-            type: string
-            enum:
-              - pending_verification
-              - incomplete_profile
-              - active
-              - suspended
-              - deactivated
-        - name: search
-          required: false
-          in: query
-          description: Case-insensitive search query
-          schema:
-            minLength: 1
-            maxLength: 100
-            type: string
-        - name: after_created_at
-          required: false
-          in: query
-          description: "Keyset cursor: created_at of the last item on previous page"
-          schema:
-            format: date-time
-            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            type: string
-        - name: after_user_id
-          required: false
-          in: query
-          description: "Keyset cursor: user_id of the last item on previous page"
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-        - name: limit
-          required: false
-          in: query
-          description: Maximum items to return (1-50, default 20)
-          schema:
-            minimum: 1
-            maximum: 50
-            default: 20
-            type: integer
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminListAdminsResponseDto"
-      security:
-        - JWT-auth: []
-      summary: List super-admin accounts
-      tags:
-        - Admin
-  /api/v1/admin/admins/{adminId}:
-    delete:
-      operationId: ManagementController_demoteAdmin
-      parameters:
-        - name: adminId
-          required: true
-          in: path
-          description: Admin user ID
           schema:
             pattern: ^[1-9]\d*$
             type: string
@@ -3368,6 +2834,103 @@ paths:
       security:
         - JWT-auth: []
       summary: Demote a super-admin to standard role
+      tags:
+        - Admin
+  /api/v1/admin/amenities:
+    post:
+      operationId: ManagementController_createAmenity
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAmenityDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AmenityResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Admin role required
+        "409":
+          description: Amenity name already exists
+      security:
+        - JWT-auth: []
+      summary: Create a new catalog amenity (admin only)
+      tags:
+        - Admin
+  /api/v1/admin/amenities/{amenityId}:
+    patch:
+      operationId: ManagementController_updateAmenity
+      parameters:
+        - name: amenityId
+          required: true
+          in: path
+          description: Catalog amenity ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAmenityDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AmenityResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Admin role required
+        "404":
+          description: Amenity not found
+        "409":
+          description: Amenity name already exists
+      security:
+        - JWT-auth: []
+      summary: Update a catalog amenity (admin only)
+      tags:
+        - Admin
+    delete:
+      operationId: ManagementController_deleteAmenity
+      parameters:
+        - name: amenityId
+          required: true
+          in: path
+          description: Catalog amenity ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Amenity deleted
+        "400":
+          description: Invalid amenityId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Admin role required
+        "404":
+          description: Amenity not found
+        "409":
+          description: Amenity is still referenced by apartments
+      security:
+        - JWT-auth: []
+      summary: Delete a catalog amenity (admin only)
       tags:
         - Admin
 info:
@@ -3899,375 +3462,6 @@ components:
         profile_picture_url:
           description: Cloudinary HTTPS URL for the profile picture
           type: string
-          type: string
-          enum:
-            - standard
-            - student
-            - landlord
-            - staff
-            - moderator
-            - admin
-          description: Assigned user role
-        account_status:
-          type: string
-          enum:
-            - pending_verification
-            - incomplete_profile
-            - active
-            - suspended
-            - deactivated
-          description: Initial account status awaiting email verification
-        created_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC creation timestamp
-        landlord_id:
-          type: string
-          description: Landlord ID (matches user_id)
-        owner_type:
-          type: string
-          enum:
-            - individual
-            - agency
-          description: Landlord ownership type
-      required:
-        - user_id
-        - user_name
-        - email
-        - role_type
-        - account_status
-        - created_at
-        - landlord_id
-        - owner_type
-    VerifyEmailDto:
-      type: object
-      properties:
-        email:
-          type: string
-          maxLength: 255
-          format: email
-          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-          description: User email address
-        otp:
-          type: string
-          pattern: ^\d{6}$
-          description: 6-digit One-Time Password sent to the user's email
-      required:
-        - email
-        - otp
-    VerifyEmailResponseDto:
-      type: object
-      properties:
-        access_token:
-          type: string
-          description: JWT access token containing user_id, session_id, and roles
-        user:
-          type: object
-          properties:
-            user_id:
-              type: string
-              description: User ID
-            user_name:
-              type: string
-              description: Username
-            email:
-              type: string
-              format: email
-              pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-              description: Registered email address
-            role_type:
-              type: string
-              enum:
-                - standard
-                - student
-                - landlord
-                - staff
-                - moderator
-                - admin
-              description: Assigned user role
-            account_status:
-              type: string
-              enum:
-                - pending_verification
-                - incomplete_profile
-                - active
-                - suspended
-                - deactivated
-              description: Current account status
-          required:
-            - user_id
-            - user_name
-            - email
-            - role_type
-            - account_status
-          description: Verified user details
-        verified_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC verification timestamp
-      required:
-        - access_token
-        - user
-        - verified_at
-    LoginDto:
-      type: object
-      properties:
-        email:
-          type: string
-          maxLength: 255
-          format: email
-          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-          description: User email address
-        password:
-          type: string
-          minLength: 1
-          maxLength: 128
-          description: Account password
-      required:
-        - email
-        - password
-    LoginResponseDto:
-      type: object
-      properties:
-        access_token:
-          type: string
-          description: JWT access token containing user_id, session_id, and roles
-        user:
-          type: object
-          properties:
-            user_id:
-              type: string
-              description: User ID
-            user_name:
-              type: string
-              description: Username
-            email:
-              type: string
-              format: email
-              pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-              description: Registered email address
-            role_type:
-              type: string
-              enum:
-                - standard
-                - student
-                - landlord
-                - staff
-                - moderator
-                - admin
-              description: Assigned user role
-            account_status:
-              type: string
-              enum:
-                - pending_verification
-                - incomplete_profile
-                - active
-                - suspended
-                - deactivated
-              description: Current account status
-          required:
-            - user_id
-            - user_name
-            - email
-            - role_type
-            - account_status
-          description: Authenticated user details
-        logged_in_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC login timestamp
-      required:
-        - access_token
-        - user
-        - logged_in_at
-    ResendOtpDto:
-      type: object
-      properties:
-        email:
-          type: string
-          maxLength: 255
-          format: email
-          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-          description: Registered email awaiting verification
-      required:
-        - email
-    ForgotPasswordDto:
-      type: object
-      properties:
-        email:
-          type: string
-          maxLength: 255
-          format: email
-          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-          description: Registered user email address
-      required:
-        - email
-    ResetPasswordDto:
-      type: object
-      properties:
-        token:
-          type: string
-          minLength: 1
-          maxLength: 512
-          description: Password reset token from the email link
-        new_password:
-          type: string
-          minLength: 8
-          maxLength: 128
-          description: New account password
-      required:
-        - token
-        - new_password
-    SessionCredentialsDto:
-      type: object
-      properties:
-        refresh_token:
-          type: string
-          minLength: 1
-          maxLength: 512
-          description: Opaque refresh token (normally sent via HttpOnly cookie)
-        session_id:
-          description: Session UUID (normally sent via HttpOnly cookie)
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-      required:
-        - refresh_token
-    RefreshResponseDto:
-      type: object
-      properties:
-        access_token:
-          type: string
-          description: Fresh JWT access token containing user_id, session_id, and roles
-        user:
-          type: object
-          properties:
-            user_id:
-              type: string
-              description: User ID
-            user_name:
-              type: string
-              description: Username
-            email:
-              type: string
-              format: email
-              pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-              description: Registered email address
-            role_type:
-              type: string
-              enum:
-                - standard
-                - student
-                - landlord
-                - staff
-                - moderator
-                - admin
-              description: Assigned user role
-            account_status:
-              type: string
-              enum:
-                - pending_verification
-                - incomplete_profile
-                - active
-                - suspended
-                - deactivated
-              description: Current account status
-          required:
-            - user_id
-            - user_name
-            - email
-            - role_type
-            - account_status
-          description: Authenticated user details
-        refreshed_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC session refresh timestamp
-      required:
-        - access_token
-        - user
-        - refreshed_at
-    ListSessionsResponseDto:
-      type: object
-      properties:
-        sessions:
-          type: array
-          items:
-            type: object
-            properties:
-              session_id:
-                type: string
-                format: uuid
-                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-                description: Session UUID
-              user_agent:
-                description: Client User-Agent captured when the session was created or
-                  refreshed
-                type: string
-                nullable: true
-              ip_address:
-                description: Client IP address captured when the session was created or
-                  refreshed
-                type: string
-                nullable: true
-              is_current:
-                type: boolean
-                description: Whether this session matches the caller's current access token
-              expires_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC session expiration timestamp
-              created_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC session creation timestamp
-            required:
-              - session_id
-              - user_agent
-              - ip_address
-              - is_current
-              - expires_at
-              - created_at
-          description: Active non-revoked sessions for the authenticated user
-      required:
-        - sessions
-    ProfileResponseDto:
-      type: object
-      properties:
-        user_id:
-          type: string
-          description: User ID owning the profile
-        display_name:
-          type: string
-          description: Name shown on the profile
-        first_name:
-          description: First name
-          type: string
-          nullable: true
-        second_name:
-          description: Second name
-          type: string
-          nullable: true
-        about:
-          description: Profile bio
-          type: string
-          nullable: true
-        location:
-          description: City or area
-          type: string
-          nullable: true
-        is_public:
-          type: boolean
-          description: Whether other users may see the full profile
-        profile_picture_url:
-          description: Cloudinary HTTPS URL for the profile picture
-          type: string
           nullable: true
         open_to_housemates:
           type: boolean
@@ -4299,181 +3493,6 @@ components:
           description: Cached person rating (0.00 to 5.00)
           nullable: true
         profile_languages:
-          type: string
-          nullable: true
-        rating_value:
-          type: number
-          minimum: 0
-          maximum: 5
-          description: Cached person rating (0.00 to 5.00)
-          nullable: true
-        profile_languages:
-          type: array
-          items:
-            type: string
-            enum:
-              - english
-              - arabic
-            description: Spoken language code (english or arabic)
-          description: Spoken languages
-        created_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC creation timestamp
-        updated_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC last-update timestamp
-      required:
-        - user_id
-        - display_name
-        - first_name
-        - second_name
-        - about
-        - location
-        - is_public
-        - profile_picture_url
-        - open_to_housemates
-        - ok_with_smoking
-        - ok_with_pets
-        - ok_with_guests
-        - ok_with_late_hours
-        - workplace
-        - rating_value
-        - profile_languages
-        - created_at
-        - updated_at
-    PutMyProfileDto:
-      type: object
-      properties:
-        display_name:
-          type: string
-          minLength: 1
-          maxLength: 100
-          description: Name shown on the profile; required to complete the profile
-        first_name:
-          type: string
-          minLength: 1
-          maxLength: 50
-          description: Optional first name
-          nullable: true
-        second_name:
-          type: string
-          minLength: 1
-          maxLength: 50
-          description: Optional second name
-          nullable: true
-        about:
-          type: string
-          minLength: 1
-          maxLength: 2000
-          description: Optional profile bio
-          nullable: true
-        location:
-          type: string
-          minLength: 1
-          maxLength: 150
-          description: Optional city or area
-          nullable: true
-        workplace:
-          type: string
-          minLength: 1
-          maxLength: 150
-          description: Optional workplace or university
-          nullable: true
-        is_public:
-          description: Whether other users may see the full profile
-          type: boolean
-        ok_with_smoking:
-          description: Okay with smoking indoors; null means the user has not answered
-          type: boolean
-          nullable: true
-        ok_with_pets:
-          description: Okay with pets in the apartment; null means the user has not answered
-          type: boolean
-          nullable: true
-        ok_with_guests:
-          description: Okay with frequent visitors; null means the user has not answered
-          type: boolean
-          nullable: true
-        ok_with_late_hours:
-          description: Okay with late hours; null means the user has not answered
-          type: boolean
-          nullable: true
-        profile_languages:
-          description: Spoken languages; omitted means an empty set on PUT
-          maxItems: 2
-          type: array
-          items:
-            type: string
-            enum:
-              - english
-              - arabic
-            description: Spoken language code (english or arabic)
-      required:
-        - display_name
-    PatchMyProfileDto:
-      type: object
-      properties:
-        display_name:
-          description: Name shown on the profile
-          type: string
-          minLength: 1
-          maxLength: 100
-        first_name:
-          type: string
-          minLength: 1
-          maxLength: 50
-          description: Optional first name
-          nullable: true
-        second_name:
-          type: string
-          minLength: 1
-          maxLength: 50
-          description: Optional second name
-          nullable: true
-        about:
-          type: string
-          minLength: 1
-          maxLength: 2000
-          description: Optional profile bio
-          nullable: true
-        location:
-          type: string
-          minLength: 1
-          maxLength: 150
-          description: Optional city or area
-          nullable: true
-        workplace:
-          type: string
-          minLength: 1
-          maxLength: 150
-          description: Optional workplace or university
-          nullable: true
-        is_public:
-          description: Whether other users may see the full profile
-          type: boolean
-        ok_with_smoking:
-          description: Okay with smoking indoors; null means the user has not answered
-          type: boolean
-          nullable: true
-        ok_with_pets:
-          description: Okay with pets in the apartment; null means the user has not answered
-          type: boolean
-          nullable: true
-        ok_with_guests:
-          description: Okay with frequent visitors; null means the user has not answered
-          type: boolean
-          nullable: true
-        ok_with_late_hours:
-          description: Okay with late hours; null means the user has not answered
-          type: boolean
-          nullable: true
-        profile_languages:
-          description: Spoken languages; when provided, replaces the previous set
-          maxItems: 2
           type: array
           items:
             type: string
@@ -4979,454 +3998,6 @@ components:
         - active_staff_counts
         - active_staff_preview
     ListAssignmentsResponseDto:
-    ProfilePictureResponseDto:
-      type: object
-      properties:
-        profile_picture_url:
-          description: Cloudinary HTTPS URL for the stored profile picture
-          type: string
-          nullable: true
-        updated_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC last-update timestamp
-      required:
-        - profile_picture_url
-        - updated_at
-    PatchMyHousemateDto:
-      type: object
-      properties:
-        open_to_housemates:
-          type: boolean
-          description: Explicitly enable or disable housemate discovery
-      required:
-        - open_to_housemates
-    ListHousematesResponseDto:
-      type: object
-      properties:
-        items:
-          type: array
-          items:
-            type: object
-            properties:
-              user_id:
-                type: string
-                description: User ID owning the profile
-              display_name:
-                type: string
-                description: Name shown on the profile
-              first_name:
-                description: First name
-                type: string
-                nullable: true
-              second_name:
-                description: Second name
-                type: string
-                nullable: true
-              about:
-                description: Profile bio
-                type: string
-                nullable: true
-              location:
-                description: City or area
-                type: string
-                nullable: true
-              is_public:
-                type: boolean
-                description: Whether other users may see the full profile
-              profile_picture_url:
-                description: Cloudinary HTTPS URL for the profile picture
-                type: string
-                nullable: true
-              open_to_housemates:
-                type: boolean
-                description: Whether the user is open to housemate discovery
-              ok_with_smoking:
-                description: Okay with smoking indoors; null = not answered
-                type: boolean
-                nullable: true
-              ok_with_pets:
-                description: Okay with pets in the apartment; null = not answered
-                type: boolean
-                nullable: true
-              ok_with_guests:
-                description: Okay with frequent visitors; null = not answered
-                type: boolean
-                nullable: true
-              ok_with_late_hours:
-                description: Okay with late hours; null = not answered
-                type: boolean
-                nullable: true
-              workplace:
-                description: Workplace or university
-                type: string
-                nullable: true
-              rating_value:
-                type: number
-                minimum: 0
-                maximum: 5
-                description: Cached person rating (0.00 to 5.00)
-                nullable: true
-              profile_languages:
-                type: array
-                items:
-                  type: string
-                  enum:
-                    - english
-                    - arabic
-                  description: Spoken language code (english or arabic)
-                description: Spoken languages
-              created_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC creation timestamp
-              updated_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC last-update timestamp
-            required:
-              - user_id
-              - display_name
-              - first_name
-              - second_name
-              - about
-              - location
-              - is_public
-              - profile_picture_url
-              - open_to_housemates
-              - ok_with_smoking
-              - ok_with_pets
-              - ok_with_guests
-              - ok_with_late_hours
-              - workplace
-              - rating_value
-              - profile_languages
-              - created_at
-              - updated_at
-          description: Public profiles open to housemate discovery
-        next_cursor:
-          type: object
-          properties:
-            after_created_at:
-              type: string
-              format: date-time
-              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              description: Cursor created_at for the next page
-            after_user_id:
-              type: string
-              description: Cursor user_id for the next page
-          required:
-            - after_created_at
-            - after_user_id
-          description: Cursor for fetching the next page, or null when exhausted
-          nullable: true
-        has_more:
-          type: boolean
-          description: Whether more matching profiles exist beyond this page
-      required:
-        - items
-        - next_cursor
-        - has_more
-    LandlordProfileResponseDto:
-      type: object
-      properties:
-        landlord_id:
-          type: string
-          description: Landlord ID (matches user_id)
-        owner_type:
-          type: string
-          enum:
-            - individual
-            - agency
-          description: Landlord ownership type (individual or agency)
-        business_name:
-          description: Agency or business name when applicable
-          type: string
-          nullable: true
-        business_phone:
-          type: string
-          description: Landlord business contact phone
-        registration_no:
-          description: Optional commercial registration number
-          type: string
-          nullable: true
-        about:
-          description: Optional landlord bio or description
-          type: string
-          nullable: true
-        created_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC creation timestamp
-        updated_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC last-update timestamp
-      required:
-        - landlord_id
-        - owner_type
-        - business_name
-        - business_phone
-        - registration_no
-        - about
-        - created_at
-        - updated_at
-    ListAmenitiesResponseDto:
-      type: object
-      properties:
-        items:
-          type: array
-          items:
-            type: object
-            properties:
-              amenity_id:
-                type: string
-                description: Catalog amenity ID
-              name:
-                type: string
-                description: Amenity name
-              category:
-                description: Amenity category
-                type: string
-                nullable: true
-              created_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC creation timestamp
-              updated_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC last update timestamp
-            required:
-              - amenity_id
-              - name
-              - category
-              - created_at
-              - updated_at
-          description: Catalog amenities page
-        next_cursor:
-          type: object
-          properties:
-            after_created_at:
-              type: string
-              format: date-time
-              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              description: Cursor timestamp for fetching the next page
-            after_id:
-              type: string
-              description: Cursor ID tie-breaker for the next page
-          required:
-            - after_created_at
-            - after_id
-          description: Cursor for the next page, or null when no more items exist
-          nullable: true
-      required:
-        - items
-        - next_cursor
-    AmenityResponseDto:
-      type: object
-      properties:
-        amenity_id:
-          type: string
-          description: Catalog amenity ID
-        name:
-          type: string
-          description: Amenity name
-        category:
-          description: Amenity category
-          type: string
-          nullable: true
-        created_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC creation timestamp
-        updated_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC last update timestamp
-      required:
-        - amenity_id
-        - name
-        - category
-        - created_at
-        - updated_at
-    CreateAmenityDto:
-      type: object
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 100
-          description: Unique catalog amenity name
-        category:
-          description: Optional amenity category (e.g., appliances, safety, comfort)
-          type: string
-          minLength: 1
-          maxLength: 50
-      required:
-        - name
-    UpdateAmenityDto:
-      type: object
-      properties:
-        name:
-          description: Updated unique catalog amenity name
-          type: string
-          minLength: 1
-          maxLength: 100
-        category:
-          type: string
-          minLength: 1
-          maxLength: 50
-          description: Updated amenity category or null to clear
-          nullable: true
-    CreateApartmentDto:
-      type: object
-      properties:
-        neighborhood:
-          type: string
-          minLength: 1
-          maxLength: 100
-          description: Neighborhood name
-        city:
-          type: string
-          minLength: 1
-          maxLength: 100
-          description: City name
-        street_address:
-          type: string
-          minLength: 1
-          maxLength: 255
-          description: Street address
-        latitude:
-          type: number
-          minimum: -90
-          maximum: 90
-          description: Geographic latitude in decimal degrees [-90, 90]
-        longitude:
-          type: number
-          minimum: -180
-          maximum: 180
-          description: Geographic longitude in decimal degrees [-180, 180]
-        floor_number:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-          description: Floor number
-        total_area_m2:
-          type: number
-          exclusiveMinimum: true
-          maximum: 999999.99
-          description: Total apartment area in square meters
-          minimum: 0
-        bedroom_count:
-          default: 0
-          type: integer
-          minimum: 0
-          maximum: 9007199254740991
-          description: Number of bedrooms (>= 0)
-        bathroom_count:
-          default: 1
-          type: integer
-          minimum: 0
-          maximum: 9007199254740991
-          description: Number of bathrooms (>= 0)
-        furnished:
-          default: true
-          type: boolean
-          description: Whether the apartment is furnished
-      required:
-        - neighborhood
-        - city
-        - street_address
-        - latitude
-        - longitude
-        - floor_number
-        - total_area_m2
-    ApartmentResponseDto:
-      type: object
-      properties:
-        apartment_id:
-          type: string
-          description: Apartment ID
-        landlord_id:
-          type: string
-          description: Owning landlord user ID
-        neighborhood:
-          type: string
-          description: Neighborhood
-        city:
-          type: string
-          description: City
-        street_address:
-          type: string
-          description: Street address
-        latitude:
-          type: number
-          description: Geographic latitude
-        longitude:
-          type: number
-          description: Geographic longitude
-        floor_number:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-          description: Floor number
-        total_area_m2:
-          type: number
-          description: Total area in square meters
-        bedroom_count:
-          type: integer
-          minimum: 0
-          maximum: 9007199254740991
-          description: Bedroom count
-        bathroom_count:
-          type: integer
-          minimum: 0
-          maximum: 9007199254740991
-          description: Bathroom count
-        furnished:
-          type: boolean
-          description: Furnished flag
-        rating:
-          description: Cached aggregate rating (0.00-5.00 or null)
-          type: number
-          nullable: true
-        created_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC creation timestamp
-        updated_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC last update timestamp
-      required:
-        - apartment_id
-        - landlord_id
-        - neighborhood
-        - city
-        - street_address
-        - latitude
-        - longitude
-        - floor_number
-        - total_area_m2
-        - bedroom_count
-        - bathroom_count
-        - furnished
-        - rating
-        - created_at
-        - updated_at
-    ListApartmentsResponseDto:
       type: object
       properties:
         items:
@@ -5557,79 +4128,6 @@ components:
               - row_version
               - created_at
               - updated_at
-              apartment_id:
-                type: string
-                description: Apartment ID
-              landlord_id:
-                type: string
-                description: Owning landlord user ID
-              neighborhood:
-                type: string
-                description: Neighborhood
-              city:
-                type: string
-                description: City
-              street_address:
-                type: string
-                description: Street address
-              latitude:
-                type: number
-                description: Geographic latitude
-              longitude:
-                type: number
-                description: Geographic longitude
-              floor_number:
-                type: integer
-                minimum: -9007199254740991
-                maximum: 9007199254740991
-                description: Floor number
-              total_area_m2:
-                type: number
-                description: Total area in square meters
-              bedroom_count:
-                type: integer
-                minimum: 0
-                maximum: 9007199254740991
-                description: Bedroom count
-              bathroom_count:
-                type: integer
-                minimum: 0
-                maximum: 9007199254740991
-                description: Bathroom count
-              furnished:
-                type: boolean
-                description: Furnished flag
-              rating:
-                description: Cached aggregate rating (0.00-5.00 or null)
-                type: number
-                nullable: true
-              created_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC creation timestamp
-              updated_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC last update timestamp
-            required:
-              - apartment_id
-              - landlord_id
-              - neighborhood
-              - city
-              - street_address
-              - latitude
-              - longitude
-              - floor_number
-              - total_area_m2
-              - bedroom_count
-              - bathroom_count
-              - furnished
-              - rating
-              - created_at
-              - updated_at
-          description: Apartments page
         next_cursor:
           type: object
           properties:
@@ -5915,67 +4413,6 @@ components:
           type: integer
           minimum: -9007199254740991
           maximum: 9007199254740991
-              description: Cursor timestamp for fetching the next page
-            after_id:
-              type: string
-              description: Cursor ID tie-breaker for the next page
-          required:
-            - after_created_at
-            - after_id
-          description: Cursor for the next page, or null when no more items exist
-          nullable: true
-      required:
-        - items
-        - next_cursor
-    ApartmentDetailResponseDto:
-      type: object
-      properties:
-        apartment_id:
-          type: string
-          description: Apartment ID
-        landlord_id:
-          type: string
-          description: Owning landlord user ID
-        neighborhood:
-          type: string
-          description: Neighborhood
-        city:
-          type: string
-          description: City
-        street_address:
-          type: string
-          description: Street address
-        latitude:
-          type: number
-          description: Geographic latitude
-        longitude:
-          type: number
-          description: Geographic longitude
-        floor_number:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-          description: Floor number
-        total_area_m2:
-          type: number
-          description: Total area in square meters
-        bedroom_count:
-          type: integer
-          minimum: 0
-          maximum: 9007199254740991
-          description: Bedroom count
-        bathroom_count:
-          type: integer
-          minimum: 0
-          maximum: 9007199254740991
-          description: Bathroom count
-        furnished:
-          type: boolean
-          description: Furnished flag
-        rating:
-          description: Cached aggregate rating (0.00-5.00 or null)
-          type: number
-          nullable: true
         created_at:
           type: string
           format: date-time
@@ -6326,6 +4763,582 @@ components:
         - row_version
         - closure_reason
     ListOperationsStaffResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              staff_id:
+                type: string
+              user_name:
+                type: string
+              email:
+                type: string
+                format: email
+                pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+              phone_number:
+                type: string
+                nullable: true
+              display_name:
+                type: string
+                nullable: true
+              profile_picture_url:
+                type: string
+                nullable: true
+              job_title:
+                type: string
+              staff_type:
+                type: string
+                enum:
+                  - field
+                  - office
+              working_hours:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              staff_status:
+                type: string
+                enum:
+                  - active
+                  - on_leave
+                  - inactive
+              account_status:
+                type: string
+                enum:
+                  - pending_verification
+                  - incomplete_profile
+                  - active
+                  - suspended
+                  - deactivated
+              active_assignments_count:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              in_progress_count:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              completed_today_count:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              is_available_in_window:
+                type: boolean
+              conflicting_slots_count:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+            required:
+              - staff_id
+              - user_name
+              - email
+              - phone_number
+              - display_name
+              - profile_picture_url
+              - job_title
+              - staff_type
+              - working_hours
+              - staff_status
+              - account_status
+              - active_assignments_count
+              - in_progress_count
+              - completed_today_count
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            after_staff_id:
+              type: string
+          required:
+            - after_created_at
+            - after_staff_id
+          nullable: true
+        has_more:
+          type: boolean
+      required:
+        - items
+        - next_cursor
+        - has_more
+    StaffScheduleResponseDto:
+      type: object
+      properties:
+        staff:
+          type: object
+          properties:
+            staff_id:
+              type: string
+            display_name:
+              type: string
+              nullable: true
+            user_name:
+              type: string
+            staff_type:
+              type: string
+              enum:
+                - field
+                - office
+            working_hours:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            staff_status:
+              type: string
+              enum:
+                - active
+                - on_leave
+                - inactive
+          required:
+            - staff_id
+            - display_name
+            - user_name
+            - staff_type
+            - working_hours
+            - staff_status
+        from:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        to:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        slots:
+          type: array
+          items:
+            type: object
+            properties:
+              assignment_id:
+                type: string
+              concern_code:
+                type: string
+                enum:
+                  - verification
+                  - viewing
+                  - application
+                  - extension
+                  - maintenance
+                  - conversation
+              work_status:
+                type: string
+                enum:
+                  - assigned
+                  - accepted
+                  - in_progress
+                  - completed
+                  - cancelled
+                  - declined
+                  - no_show
+              priority:
+                type: string
+                enum:
+                  - low
+                  - normal
+                  - high
+                  - urgent
+              scheduled_start:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              scheduled_end:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - assignment_id
+              - concern_code
+              - work_status
+              - priority
+              - scheduled_start
+              - scheduled_end
+      required:
+        - staff
+        - from
+        - to
+        - slots
+    ListAmenitiesResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              amenity_id:
+                type: string
+                description: Catalog amenity ID
+              name:
+                type: string
+                description: Amenity name
+              category:
+                description: Amenity category
+                type: string
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+            required:
+              - amenity_id
+              - name
+              - category
+              - created_at
+              - updated_at
+          description: Catalog amenities page
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor timestamp for fetching the next page
+            after_id:
+              type: string
+              description: Cursor ID tie-breaker for the next page
+          required:
+            - after_created_at
+            - after_id
+          description: Cursor for the next page, or null when no more items exist
+          nullable: true
+      required:
+        - items
+        - next_cursor
+    AmenityResponseDto:
+      type: object
+      properties:
+        amenity_id:
+          type: string
+          description: Catalog amenity ID
+        name:
+          type: string
+          description: Amenity name
+        category:
+          description: Amenity category
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+      required:
+        - amenity_id
+        - name
+        - category
+        - created_at
+        - updated_at
+    CreateApartmentDto:
+      type: object
+      properties:
+        neighborhood:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Neighborhood name
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: City name
+        street_address:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Street address
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+          description: Geographic latitude in decimal degrees [-90, 90]
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+          description: Geographic longitude in decimal degrees [-180, 180]
+        floor_number:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Floor number
+        total_area_m2:
+          type: number
+          exclusiveMinimum: true
+          maximum: 999999.99
+          description: Total apartment area in square meters
+          minimum: 0
+        bedroom_count:
+          default: 0
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Number of bedrooms (>= 0)
+        bathroom_count:
+          default: 1
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Number of bathrooms (>= 0)
+        furnished:
+          default: true
+          type: boolean
+          description: Whether the apartment is furnished
+      required:
+        - neighborhood
+        - city
+        - street_address
+        - latitude
+        - longitude
+        - floor_number
+        - total_area_m2
+    ApartmentResponseDto:
+      type: object
+      properties:
+        apartment_id:
+          type: string
+          description: Apartment ID
+        landlord_id:
+          type: string
+          description: Owning landlord user ID
+        neighborhood:
+          type: string
+          description: Neighborhood
+        city:
+          type: string
+          description: City
+        street_address:
+          type: string
+          description: Street address
+        latitude:
+          type: number
+          description: Geographic latitude
+        longitude:
+          type: number
+          description: Geographic longitude
+        floor_number:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Floor number
+        total_area_m2:
+          type: number
+          description: Total area in square meters
+        bedroom_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Bedroom count
+        bathroom_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Bathroom count
+        furnished:
+          type: boolean
+          description: Furnished flag
+        rating:
+          description: Cached aggregate rating (0.00-5.00 or null)
+          type: number
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+      required:
+        - apartment_id
+        - landlord_id
+        - neighborhood
+        - city
+        - street_address
+        - latitude
+        - longitude
+        - floor_number
+        - total_area_m2
+        - bedroom_count
+        - bathroom_count
+        - furnished
+        - rating
+        - created_at
+        - updated_at
+    ListApartmentsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              apartment_id:
+                type: string
+                description: Apartment ID
+              landlord_id:
+                type: string
+                description: Owning landlord user ID
+              neighborhood:
+                type: string
+                description: Neighborhood
+              city:
+                type: string
+                description: City
+              street_address:
+                type: string
+                description: Street address
+              latitude:
+                type: number
+                description: Geographic latitude
+              longitude:
+                type: number
+                description: Geographic longitude
+              floor_number:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+                description: Floor number
+              total_area_m2:
+                type: number
+                description: Total area in square meters
+              bedroom_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+                description: Bedroom count
+              bathroom_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+                description: Bathroom count
+              furnished:
+                type: boolean
+                description: Furnished flag
+              rating:
+                description: Cached aggregate rating (0.00-5.00 or null)
+                type: number
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+            required:
+              - apartment_id
+              - landlord_id
+              - neighborhood
+              - city
+              - street_address
+              - latitude
+              - longitude
+              - floor_number
+              - total_area_m2
+              - bedroom_count
+              - bathroom_count
+              - furnished
+              - rating
+              - created_at
+              - updated_at
+          description: Apartments page
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor timestamp for fetching the next page
+            after_id:
+              type: string
+              description: Cursor ID tie-breaker for the next page
+          required:
+            - after_created_at
+            - after_id
+          description: Cursor for the next page, or null when no more items exist
+          nullable: true
+      required:
+        - items
+        - next_cursor
+    ApartmentDetailResponseDto:
+      type: object
+      properties:
+        apartment_id:
+          type: string
+          description: Apartment ID
+        landlord_id:
+          type: string
+          description: Owning landlord user ID
+        neighborhood:
+          type: string
+          description: Neighborhood
+        city:
+          type: string
+          description: City
+        street_address:
+          type: string
+          description: Street address
+        latitude:
+          type: number
+          description: Geographic latitude
+        longitude:
+          type: number
+          description: Geographic longitude
+        floor_number:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Floor number
+        total_area_m2:
+          type: number
+          description: Total area in square meters
+        bedroom_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Bedroom count
+        bathroom_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Bathroom count
+        furnished:
+          type: boolean
+          description: Furnished flag
+        rating:
+          description: Cached aggregate rating (0.00-5.00 or null)
+          type: number
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
           description: UTC last update timestamp
         photos:
           type: array
@@ -6689,26 +5702,6 @@ components:
           items:
             type: object
             properties:
-              staff_id:
-                type: string
-              user_name:
-                type: string
-              email:
-                type: string
-                format: email
-                pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-              phone_number:
-                type: string
-                nullable: true
-              display_name:
-                type: string
-                nullable: true
-              profile_picture_url:
-                type: string
-                nullable: true
-              job_title:
-                type: string
-              staff_type:
               amenity_id:
                 type: string
                 description: Catalog amenity ID
@@ -6831,115 +5824,11 @@ components:
                 description: Display sort order
               created_at:
                 type: string
-                enum:
-                  - field
-                  - office
-              working_hours:
-                type: integer
-                minimum: -9007199254740991
-                maximum: 9007199254740991
-              staff_status:
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
                 type: string
-                enum:
-                  - active
-                  - on_leave
-                  - inactive
-              account_status:
-                type: string
-                enum:
-                  - pending_verification
-                  - incomplete_profile
-                  - active
-                  - suspended
-                  - deactivated
-              active_assignments_count:
-                type: integer
-                minimum: -9007199254740991
-                maximum: 9007199254740991
-              in_progress_count:
-                type: integer
-                minimum: -9007199254740991
-                maximum: 9007199254740991
-              completed_today_count:
-                type: integer
-                minimum: -9007199254740991
-                maximum: 9007199254740991
-              is_available_in_window:
-                type: boolean
-              conflicting_slots_count:
-                type: integer
-                minimum: -9007199254740991
-                maximum: 9007199254740991
-            required:
-              - staff_id
-              - user_name
-              - email
-              - phone_number
-              - display_name
-              - profile_picture_url
-              - job_title
-              - staff_type
-              - working_hours
-              - staff_status
-              - account_status
-              - active_assignments_count
-              - in_progress_count
-              - completed_today_count
-        next_cursor:
-          type: object
-          properties:
-            after_created_at:
-              type: string
-              format: date-time
-              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            after_staff_id:
-              type: string
-          required:
-            - after_created_at
-            - after_staff_id
-          nullable: true
-        has_more:
-          type: boolean
-      required:
-        - items
-        - next_cursor
-        - has_more
-    StaffScheduleResponseDto:
-      type: object
-      properties:
-        staff:
-          type: object
-          properties:
-            staff_id:
-              type: string
-            display_name:
-              type: string
-              nullable: true
-            user_name:
-              type: string
-            staff_type:
-              type: string
-              enum:
-                - field
-                - office
-            working_hours:
-              type: integer
-              minimum: -9007199254740991
-              maximum: 9007199254740991
-            staff_status:
-              type: string
-              enum:
-                - active
-                - on_leave
-                - inactive
-          required:
-            - staff_id
-            - display_name
-            - user_name
-            - staff_type
-            - working_hours
-            - staff_status
-        from:
                 format: date-time
                 pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
                 description: UTC last update timestamp
@@ -7018,63 +5907,11 @@ components:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        to:
+          description: UTC creation timestamp
+        updated_at:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        slots:
-          type: array
-          items:
-            type: object
-            properties:
-              assignment_id:
-                type: string
-              concern_code:
-                type: string
-                enum:
-                  - verification
-                  - viewing
-                  - application
-                  - extension
-                  - maintenance
-                  - conversation
-              work_status:
-                type: string
-                enum:
-                  - assigned
-                  - accepted
-                  - in_progress
-                  - completed
-                  - cancelled
-                  - declined
-                  - no_show
-              priority:
-                type: string
-                enum:
-                  - low
-                  - normal
-                  - high
-                  - urgent
-              scheduled_start:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              scheduled_end:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            required:
-              - assignment_id
-              - concern_code
-              - work_status
-              - priority
-              - scheduled_start
-              - scheduled_end
-      required:
-        - staff
-        - from
-        - to
-        - slots
           description: UTC last update timestamp
       required:
         - photo_id
@@ -7936,3 +6773,32 @@ components:
         - items
         - next_cursor
         - has_more
+    CreateAmenityDto:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Unique catalog amenity name
+        category:
+          description: Optional amenity category (e.g., appliances, safety, comfort)
+          type: string
+          minLength: 1
+          maxLength: 50
+      required:
+        - name
+    UpdateAmenityDto:
+      type: object
+      properties:
+        name:
+          description: Updated unique catalog amenity name
+          type: string
+          minLength: 1
+          maxLength: 100
+        category:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Updated amenity category or null to clear
+          nullable: true

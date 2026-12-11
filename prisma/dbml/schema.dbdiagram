@@ -301,21 +301,6 @@
       },
       {
         "firstFieldNames": [
-          "actor_mod_id"
-        ],
-        "firstTableName": "assignment_events",
-        "firstSchemaName": "public",
-        "firstRelation": "*",
-        "secondFieldNames": [
-          "moderator_id"
-        ],
-        "secondTableName": "moderators",
-        "secondSchemaName": "public",
-        "secondRelation": "1",
-        "checkPoints": []
-      },
-      {
-        "firstFieldNames": [
           "assignment_id"
         ],
         "firstTableName": "assignment_events",

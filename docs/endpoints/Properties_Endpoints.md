@@ -360,7 +360,8 @@ The following belong to other business domain modules or future migrations and a
 - **Discovery** (`discovery/internal/search`, `matching`, `posts`, `proposals`) — Date-aware availability search, multi-criteria filtering, preference matching, and planned `HOUSE_WANTING_POST` / `PROPOSAL`
 - **Rentals** (`rentals/internal/*`) — `rental_applications`, `contracts`, `extension_requests`, availability overlap queries, and **`landlord-intake`** (kept in Rentals to maintain the acyclic `Rentals -> Properties` dependency direction)
 - **Viewings** (`viewings/internal/*`) — `viewing_requests` and `viewing_appointments`
-- **Operations** (`operations/internal/*`) — `staff_assignments` lifecycle (`accept`, `start`, `reassign`, `note_added`, `decline`) and `staff` working schedules
+- **Operations** (`operations/internal/*`) — `staff_assignments` lifecycle (`accept`, `start`, `reassign`, `decline`) and `staff` working schedules
+- **Admin** (`admin/internal/management`) — `POST/PATCH/DELETE /api/v1/admin/amenities` catalog mutations (delegated via `PropertiesFacade`)
 - **Reviews** (`reviews/internal/*`) — `property_reviews` and `person_reviews` (computes aggregate rating and updates `apartments.rating` via `PropertiesFacade`)
 - **Identity** (`identity/internal/*`) — User registration, JWT auth, `landlords`/`staff`/`moderators`/`admins` role provisioning, and `universities`/`campuses`
 - **Planned ERD Migration (`NEAR`)** — Apartment-to-campus proximity (`distance_km`, `travel_time_minutes`) will be added once the `NEAR` migration lands
