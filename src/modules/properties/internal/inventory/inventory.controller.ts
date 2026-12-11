@@ -44,7 +44,6 @@ import {
   ApartmentIdParamDto,
   ApartmentPhotoResponseDto,
   ApartmentResponseDto,
-  CreateAmenityDto,
   CreateApartmentDto,
   CreateRoomDto,
   ListAmenitiesQueryDto,
@@ -60,7 +59,6 @@ import {
   ReplaceApartmentAmenitiesDto,
   RoomParamsDto,
   RoomResponseDto,
-  UpdateAmenityDto,
   UpdateApartmentAmenityDto,
   UpdateApartmentDto,
   UpdateApartmentPhotoDto,
@@ -78,7 +76,7 @@ export class InventoryController {
   ) {}
 
   // =========================================================
-  // Apartments
+  // Amenities
   // =========================================================
 
   @Public()
@@ -114,107 +112,6 @@ export class InventoryController {
     @Param() param: AmenityIdParamDto,
   ): Promise<AmenityResponseDto> {
     return this.service.getAmenityById(param.amenityId);
-  }
-
-  @Roles('admin')
-  @Post('admin/amenities')
-  @HttpCode(HttpStatus.CREATED)
-  @ApiBearerAuth('JWT-auth')
-  @ApiOperation({ summary: 'Create a new catalog amenity (admin only)' })
-  @ApiResponse({ status: HttpStatus.CREATED, type: AmenityResponseDto })
-  @ApiResponse({
-    status: HttpStatus.BAD_REQUEST,
-    description: 'Request validation failed',
-  })
-  @ApiResponse({
-    status: HttpStatus.UNAUTHORIZED,
-    description: 'Missing or invalid Bearer token',
-  })
-  @ApiResponse({
-    status: HttpStatus.FORBIDDEN,
-    description: 'Admin role required',
-  })
-  @ApiResponse({
-    status: HttpStatus.CONFLICT,
-    description: 'Amenity name already exists',
-  })
-  async createAmenity(
-    @CurrentUser() user: AuthenticatedUser,
-    @Body() dto: CreateAmenityDto,
-  ): Promise<AmenityResponseDto> {
-    return this.service.createAmenity(user, dto);
-  }
-
-  @Roles('admin')
-  @Patch('admin/amenities/:amenityId')
-  @HttpCode(HttpStatus.OK)
-  @ApiBearerAuth('JWT-auth')
-  @ApiOperation({ summary: 'Update a catalog amenity (admin only)' })
-  @ApiParam({ name: 'amenityId', description: 'Catalog amenity ID' })
-  @ApiResponse({ status: HttpStatus.OK, type: AmenityResponseDto })
-  @ApiResponse({
-    status: HttpStatus.BAD_REQUEST,
-    description: 'Request validation failed',
-  })
-  @ApiResponse({
-    status: HttpStatus.UNAUTHORIZED,
-    description: 'Missing or invalid Bearer token',
-  })
-  @ApiResponse({
-    status: HttpStatus.FORBIDDEN,
-    description: 'Admin role required',
-  })
-  @ApiResponse({
-    status: HttpStatus.NOT_FOUND,
-    description: 'Amenity not found',
-  })
-  @ApiResponse({
-    status: HttpStatus.CONFLICT,
-    description: 'Amenity name already exists',
-  })
-  async updateAmenity(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param() params: AmenityIdParamDto,
-    @Body() dto: UpdateAmenityDto,
-  ): Promise<AmenityResponseDto> {
-    return this.service.updateAmenity(user, params.amenityId, dto);
-  }
-
-  @Roles('admin')
-  @Delete('admin/amenities/:amenityId')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiBearerAuth('JWT-auth')
-  @ApiOperation({ summary: 'Delete a catalog amenity (admin only)' })
-  @ApiParam({ name: 'amenityId', description: 'Catalog amenity ID' })
-  @ApiResponse({
-    status: HttpStatus.NO_CONTENT,
-    description: 'Amenity deleted',
-  })
-  @ApiResponse({
-    status: HttpStatus.BAD_REQUEST,
-    description: 'Invalid amenityId format',
-  })
-  @ApiResponse({
-    status: HttpStatus.UNAUTHORIZED,
-    description: 'Missing or invalid Bearer token',
-  })
-  @ApiResponse({
-    status: HttpStatus.FORBIDDEN,
-    description: 'Admin role required',
-  })
-  @ApiResponse({
-    status: HttpStatus.NOT_FOUND,
-    description: 'Amenity not found',
-  })
-  @ApiResponse({
-    status: HttpStatus.CONFLICT,
-    description: 'Amenity is still referenced by apartments',
-  })
-  async deleteAmenity(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param() params: AmenityIdParamDto,
-  ): Promise<void> {
-    await this.service.deleteAmenity(user, params.amenityId);
   }
 
   // =========================================================

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { MulterUploadedFile } from '../../../../../platform/cloudinary/cloudinary.types.js';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
 import type {
-  CreateAmenityDto,
   CreateApartmentDto,
   CreateRoomDto,
   ListAmenitiesQueryDto,
@@ -10,7 +9,6 @@ import type {
   ListMyApartmentsQueryDto,
   ReorderApartmentPhotosDto,
   ReplaceApartmentAmenitiesDto,
-  UpdateAmenityDto,
   UpdateApartmentAmenityDto,
   UpdateApartmentDto,
   UpdateApartmentPhotoDto,
@@ -39,9 +37,6 @@ function createSut() {
   const serviceMock = {
     listAmenities: vi.fn(),
     getAmenityById: vi.fn(),
-    createAmenity: vi.fn(),
-    updateAmenity: vi.fn(),
-    deleteAmenity: vi.fn(),
     createApartment: vi.fn(),
     listMyApartments: vi.fn(),
     listAllApartments: vi.fn(),
@@ -77,24 +72,12 @@ describe('InventoryController', () => {
   it('delegates amenities catalog endpoints', async () => {
     const { controller, serviceMock } = createSut();
     const listQuery = { limit: 25 } as ListAmenitiesQueryDto;
-    const createDto = { name: 'Wi-Fi' } as CreateAmenityDto;
-    const updateDto = { name: 'Fiber Wi-Fi' } as UpdateAmenityDto;
 
     await controller.listAmenities(listQuery);
     await controller.getAmenityById({ amenityId: '3' });
-    await controller.createAmenity(ADMIN, createDto);
-    await controller.updateAmenity(ADMIN, { amenityId: '3' }, updateDto);
-    await controller.deleteAmenity(ADMIN, { amenityId: '3' });
 
     expect(serviceMock.listAmenities).toHaveBeenCalledWith(listQuery);
     expect(serviceMock.getAmenityById).toHaveBeenCalledWith('3');
-    expect(serviceMock.createAmenity).toHaveBeenCalledWith(ADMIN, createDto);
-    expect(serviceMock.updateAmenity).toHaveBeenCalledWith(
-      ADMIN,
-      '3',
-      updateDto,
-    );
-    expect(serviceMock.deleteAmenity).toHaveBeenCalledWith(ADMIN, '3');
   });
 
   it('delegates apartment endpoints', async () => {
