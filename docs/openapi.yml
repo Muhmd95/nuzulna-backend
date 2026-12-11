@@ -594,6 +594,30 @@ paths:
       summary: Get the authenticated landlord profile verified against database
       tags:
         - Identity - Profiles
+  /api/v1/operations/dashboard:
+    get:
+      operationId: AssignmentsController_getDashboard
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModeratorDashboardResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Get moderator dashboard overview (max 3 tasks & 3 active staff)
+      tags:
+        - Operations - Assignments
+  /api/v1/operations/me/assignments:
+    get:
+      operationId: AssignmentsController_listMyAssignments
+      parameters:
+        - name: work_status
+          required: false
+          in: query
+          description: Single status or comma-separated list
   /api/v1/amenities:
     get:
       operationId: InventoryController_listAmenities
@@ -604,12 +628,33 @@ paths:
           description: Optional case-insensitive partial match on amenity name
           schema:
             minLength: 1
-            maxLength: 100
             type: string
-        - name: category
+        - name: priority
           required: false
           in: query
-          description: Optional case-insensitive match on amenity category
+          schema:
+            type: string
+            enum:
+              - low
+              - normal
+              - high
+              - urgent
+        - name: concern_code
+          required: false
+          in: query
+          schema:
+            type: string
+            enum:
+              - verification
+              - viewing
+              - application
+              - extension
+              - maintenance
+              - conversation
+        - name: active
+          required: false
+          in: query
+          description: Filter open assignments (assigned, accepted, in_progress)
           schema:
             minLength: 1
             maxLength: 50
@@ -617,11 +662,16 @@ paths:
         - name: after_created_at
           required: false
           in: query
+          description: "Keyset cursor: created_at of last item"
           description: Cursor timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
+        - name: after_assignment_id
+          required: false
+          in: query
+          description: "Keyset cursor: assignment_id of last item"
         - name: after_id
           required: false
           in: query
@@ -632,6 +682,11 @@ paths:
         - name: limit
           required: false
           in: query
+          description: Maximum items per page (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 20
           description: Maximum number of items to return (1-100)
           schema:
             minimum: 1
@@ -644,6 +699,131 @@ paths:
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/ListAssignmentsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List assignments assigned to current staff user
+      tags:
+        - Operations - Assignments
+  /api/v1/operations/assignments:
+    post:
+      operationId: AssignmentsController_createAssignment
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAssignmentDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentItemDto"
+        "400":
+          description: Validation failed, inactive staff, or staff type mismatch
+        "404":
+          description: Staff not found
+        "409":
+          description: Staff schedule conflict
+      security:
+        - JWT-auth: []
+      summary: Create and assign a staff task
+      tags:
+        - Operations - Assignments
+    get:
+      operationId: AssignmentsController_listAssignments
+      parameters:
+        - name: concern_code
+          required: false
+          in: query
+          schema:
+            type: string
+            enum:
+              - verification
+              - viewing
+              - application
+              - extension
+              - maintenance
+              - conversation
+        - name: work_status
+          required: false
+          in: query
+          description: Single status or comma-separated list (e.g. declined,no_show)
+          schema:
+            minLength: 1
+            type: string
+        - name: priority
+          required: false
+          in: query
+          schema:
+            type: string
+            enum:
+              - low
+              - normal
+              - high
+              - urgent
+        - name: staff_id
+          required: false
+          in: query
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: mine
+          required: false
+          in: query
+          description: Filter assignments created by the current moderator
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: active
+          required: false
+          in: query
+          description: Filter open assignments (assigned, accepted, in_progress)
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: needs_reassign
+          required: false
+          in: query
+          description: Filter assignments needing reassignment (declined, no_show)
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: scheduled_from
+          required: false
+          in: query
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: scheduled_to
+          required: false
+          in: query
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: "Keyset cursor: created_at of last item"
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_assignment_id
+          required: false
+          in: query
+          description: "Keyset cursor: assignment_id of last item"
                 $ref: "#/components/schemas/ListAmenitiesResponseDto"
         "400":
           description: Invalid query parameters
@@ -661,12 +841,38 @@ paths:
           schema:
             pattern: ^[1-9]\d*$
             type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum items per page (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 20
+            type: integer
       responses:
         "200":
           description: ""
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/ListAssignmentsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List and filter staff assignments
+      tags:
+        - Operations - Assignments
+  /api/v1/operations/assignments/{assignmentId}:
+    get:
+      operationId: AssignmentsController_getAssignmentById
+      parameters:
+        - name: assignmentId
+          required: true
+          in: path
+          description: Target assignment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
                 $ref: "#/components/schemas/AmenityResponseDto"
         "400":
           description: Invalid amenityId format
@@ -691,6 +897,52 @@ paths:
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/AssignmentDetailResponseDto"
+        "404":
+          description: Assignment not found
+      security:
+        - JWT-auth: []
+      summary: Get assignment detail and latest event
+      tags:
+        - Operations - Assignments
+    patch:
+      operationId: AssignmentsController_updateAssignment
+      parameters:
+        - name: assignmentId
+          required: true
+          in: path
+          description: Target assignment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAssignmentDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentItemDto"
+        "409":
+          description: Version conflict, closed status, or schedule overlap
+      security:
+        - JWT-auth: []
+      summary: Update open assignment metadata or schedule
+      tags:
+        - Operations - Assignments
+  /api/v1/operations/assignments/{assignmentId}/reassign:
+    post:
+      operationId: AssignmentsController_reassignAssignment
+      parameters:
+        - name: assignmentId
+          required: true
+          in: path
+          description: Target assignment ID
                 $ref: "#/components/schemas/AmenityResponseDto"
         "400":
           description: Request validation failed
@@ -721,6 +973,7 @@ paths:
         content:
           application/json:
             schema:
+              $ref: "#/components/schemas/ReassignAssignmentDto"
               $ref: "#/components/schemas/UpdateAmenityDto"
       responses:
         "200":
@@ -728,6 +981,25 @@ paths:
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/AssignmentItemDto"
+        "409":
+          description: Version conflict, invalid status, or same staff target
+      security:
+        - JWT-auth: []
+      summary: Reassign task to another matching staff member
+      tags:
+        - Operations - Assignments
+  /api/v1/operations/assignments/{assignmentId}/cancel:
+    post:
+      operationId: AssignmentsController_cancelAssignment
+      parameters:
+        - name: assignmentId
+          required: true
+          in: path
+          description: Target assignment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
                 $ref: "#/components/schemas/AmenityResponseDto"
         "400":
           description: Request validation failed
@@ -781,13 +1053,28 @@ paths:
         content:
           application/json:
             schema:
+              $ref: "#/components/schemas/CancelAssignmentDto"
               $ref: "#/components/schemas/CreateApartmentDto"
       responses:
-        "201":
+        "200":
           description: ""
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/AssignmentItemDto"
+      security:
+        - JWT-auth: []
+      summary: Cancel an assignment with a closure reason
+      tags:
+        - Operations - Assignments
+  /api/v1/operations/assignments/{assignmentId}/events:
+    get:
+      operationId: AssignmentsController_listAssignmentEvents
+      parameters:
+        - name: assignmentId
+          required: true
+          in: path
+          description: Target assignment ID
                 $ref: "#/components/schemas/ApartmentResponseDto"
         "400":
           description: Request validation failed
@@ -825,9 +1112,12 @@ paths:
           in: query
           description: Optional case-insensitive neighborhood filter
           schema:
-            minLength: 1
-            maxLength: 100
+            pattern: ^[1-9]\d*$
             type: string
+        - name: after_occurred_at
+          required: false
+          in: query
+          description: "Keyset cursor: occurred_at of last event"
         - name: furnished
           required: false
           in: query
@@ -858,6 +1148,10 @@ paths:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
+        - name: after_event_id
+          required: false
+          in: query
+          description: "Keyset cursor: event_id of last event"
         - name: after_id
           required: false
           in: query
@@ -868,6 +1162,11 @@ paths:
         - name: limit
           required: false
           in: query
+          description: Maximum items per page (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 20
           description: Maximum number of items to return (1-100)
           schema:
             minimum: 1
@@ -880,6 +1179,29 @@ paths:
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/ListAssignmentEventsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List assignment lifecycle audit events
+      tags:
+        - Operations - Assignments
+  /api/v1/operations/assignments/{assignmentId}/accept:
+    post:
+      operationId: AssignmentsController_acceptAssignment
+      parameters:
+        - name: assignmentId
+          required: true
+          in: path
+          description: Target assignment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffTransitionVersionDto"
                 $ref: "#/components/schemas/ListApartmentsResponseDto"
         "400":
           description: Invalid query parameters
@@ -948,6 +1270,29 @@ paths:
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/AssignmentItemDto"
+      security:
+        - JWT-auth: []
+      summary: Accept assigned task
+      tags:
+        - Operations - Assignments
+  /api/v1/operations/assignments/{assignmentId}/decline:
+    post:
+      operationId: AssignmentsController_declineAssignment
+      parameters:
+        - name: assignmentId
+          required: true
+          in: path
+          description: Target assignment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffTransitionReasonDto"
                 $ref: "#/components/schemas/ListApartmentsResponseDto"
         "400":
           description: Invalid query parameters
@@ -977,6 +1322,20 @@ paths:
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/AssignmentItemDto"
+      security:
+        - JWT-auth: []
+      summary: Decline assigned task with reason
+      tags:
+        - Operations - Assignments
+  /api/v1/operations/assignments/{assignmentId}/start:
+    post:
+      operationId: AssignmentsController_startAssignment
+      parameters:
+        - name: assignmentId
+          required: true
+          in: path
+          description: Target assignment ID
                 $ref: "#/components/schemas/ApartmentDetailResponseDto"
         "400":
           description: Invalid apartmentId format
@@ -1039,7 +1398,32 @@ paths:
           schema:
             pattern: ^[1-9]\d*$
             type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffTransitionVersionDto"
       responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentItemDto"
+      security:
+        - JWT-auth: []
+      summary: Start accepted task
+      tags:
+        - Operations - Assignments
+  /api/v1/operations/assignments/{assignmentId}/complete:
+    post:
+      operationId: AssignmentsController_completeAssignment
+      parameters:
+        - name: assignmentId
+          required: true
+          in: path
+          description: Target assignment ID
         "204":
           description: Apartment deleted
         "400":
@@ -1104,13 +1488,133 @@ paths:
         content:
           application/json:
             schema:
+              $ref: "#/components/schemas/StaffCompleteAssignmentDto"
               $ref: "#/components/schemas/CreateRoomDto"
       responses:
-        "201":
+        "200":
           description: ""
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/AssignmentItemDto"
+      security:
+        - JWT-auth: []
+      summary: Complete in-progress task with outcome summary
+      tags:
+        - Operations - Assignments
+  /api/v1/operations/assignments/{assignmentId}/no-show:
+    post:
+      operationId: AssignmentsController_markNoShow
+      parameters:
+        - name: assignmentId
+          required: true
+          in: path
+          description: Target assignment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffNoShowAssignmentDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentItemDto"
+      security:
+        - JWT-auth: []
+      summary: Mark assignment as no-show
+      tags:
+        - Operations - Assignments
+  /api/v1/operations/staff:
+    get:
+      operationId: SchedulesController_listStaff
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Filter by operational staff status
+          schema:
+            default: active
+            type: string
+            enum:
+              - active
+              - on_leave
+              - inactive
+        - name: staff_type
+          required: false
+          in: query
+          description: Filter by staff specialization (field or office)
+          schema:
+            type: string
+            enum:
+              - field
+              - office
+        - name: concern_code
+          required: false
+          in: query
+          description: Auto-filter staff compatible with this concern type
+          schema:
+            type: string
+            enum:
+              - verification
+              - viewing
+              - application
+              - extension
+              - maintenance
+              - conversation
+        - name: search
+          required: false
+          in: query
+          description: Search by username, display name, or job title
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: available_start
+          required: false
+          in: query
+          description: Window start to check scheduling availability
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: available_end
+          required: false
+          in: query
+          description: Window end to check scheduling availability
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: "Keyset cursor: created_at of the last item on previous page"
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_staff_id
+          required: false
+          in: query
+          description: "Keyset cursor: last seen staff_id"
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum items per page (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 20
                 $ref: "#/components/schemas/RoomResponseDto"
         "400":
           description: Request validation failed
@@ -1153,6 +1657,27 @@ paths:
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/ListOperationsStaffResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List staff directory for moderator dispatch (no HR fields)
+      tags:
+        - Operations - Staff & Schedules
+  /api/v1/operations/staff/{staffId}/schedule:
+    get:
+      operationId: SchedulesController_getStaffSchedule
+      parameters:
+        - name: staffId
+          required: true
+          in: path
+          description: Target staff user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: from
+          required: true
+          in: query
+          description: Schedule range start (ISO 8601 UTC)
                 $ref: "#/components/schemas/RoomResponseDto"
         "400":
           description: Invalid apartmentId or roomNumber format
@@ -1220,7 +1745,16 @@ paths:
           in: path
           description: Apartment ID
           schema:
-            pattern: ^[1-9]\d*$
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: to
+          required: true
+          in: query
+          description: Schedule range end (ISO 8601 UTC)
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
         - name: roomNumber
           required: true
@@ -1304,6 +1838,43 @@ paths:
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/StaffScheduleResponseDto"
+        "404":
+          description: Staff member not found
+      security:
+        - JWT-auth: []
+      summary: Get scheduled assignment slots for a staff member
+      tags:
+        - Operations - Staff & Schedules
+  /api/v1/admin/users:
+    get:
+      operationId: ManagementController_listUsers
+      parameters:
+        - name: search
+          required: false
+          in: query
+          description: Case-insensitive search query
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: role_type
+          required: false
+          in: query
+          description: Filter by role
+          schema:
+            type: string
+            enum:
+              - standard
+              - student
+              - landlord
+              - staff
+              - moderator
+              - admin
+        - name: account_status
+          required: false
+          in: query
+          description: Filter by account status
                 $ref: "#/components/schemas/ListApartmentAmenitiesResponseDto"
         "400":
           description: Request validation failed
@@ -1329,6 +1900,28 @@ paths:
           schema:
             pattern: ^[1-9]\d*$
             type: string
+            enum:
+              - pending_verification
+              - incomplete_profile
+              - active
+              - suspended
+              - deactivated
+        - name: is_locked
+          required: false
+          in: query
+          description: Filter by current lockout state
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: after_created_at
+          required: false
+          in: query
+          description: "Keyset cursor: created_at of the last item on previous page"
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
         - name: amenityId
           required: true
           in: path
@@ -1455,6 +2048,527 @@ paths:
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/AdminListUsersResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List and filter all users
+      tags:
+        - Admin
+  /api/v1/admin/users/{userId}:
+    get:
+      operationId: ManagementController_getUserById
+      parameters:
+        - name: userId
+          required: true
+          in: path
+          description: Target user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserResponseDto"
+        "404":
+          description: User not found
+      security:
+        - JWT-auth: []
+      summary: Get user account details
+      tags:
+        - Admin
+    patch:
+      operationId: ManagementController_updateUser
+      parameters:
+        - name: userId
+          required: true
+          in: path
+          description: Target user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateUserDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserResponseDto"
+        "404":
+          description: User not found
+        "409":
+          description: Duplicate field
+      security:
+        - JWT-auth: []
+      summary: Edit core user fields
+      tags:
+        - Admin
+    delete:
+      operationId: ManagementController_deleteUser
+      parameters:
+        - name: userId
+          required: true
+          in: path
+          description: Target user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: User deleted
+        "404":
+          description: User not found
+        "409":
+          description: User has restricting records or is self / last active admin
+      security:
+        - JWT-auth: []
+      summary: Permanently delete a user
+      tags:
+        - Admin
+  /api/v1/admin/users/{userId}/status:
+    patch:
+      operationId: ManagementController_updateUserStatus
+      parameters:
+        - name: userId
+          required: true
+          in: path
+          description: Target user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateUserStatusDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserResponseDto"
+        "404":
+          description: User not found
+        "409":
+          description: Cannot restrict own admin account or last active admin
+      security:
+        - JWT-auth: []
+      summary: Change user account status
+      tags:
+        - Admin
+  /api/v1/admin/users/{userId}/lockout:
+    delete:
+      operationId: ManagementController_clearUserLockout
+      parameters:
+        - name: userId
+          required: true
+          in: path
+          description: Target user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Account lockout cleared
+        "404":
+          description: User not found
+      security:
+        - JWT-auth: []
+      summary: Clear failed login attempts and unlock account
+      tags:
+        - Admin
+  /api/v1/admin/staff:
+    post:
+      operationId: ManagementController_createStaff
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStaffDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffResponseDto"
+        "409":
+          description: Duplicate field
+      security:
+        - JWT-auth: []
+      summary: Create a staff account (active immediately)
+      tags:
+        - Admin
+    get:
+      operationId: ManagementController_listStaff
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Filter by staff status
+          schema:
+            type: string
+            enum:
+              - active
+              - on_leave
+              - inactive
+        - name: staff_type
+          required: false
+          in: query
+          description: Filter by staff specialization
+          schema:
+            type: string
+            enum:
+              - field
+              - office
+        - name: search
+          required: false
+          in: query
+          description: Case-insensitive search query
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: "Keyset cursor: created_at of the last item on previous page"
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_user_id
+          required: false
+          in: query
+          description: "Keyset cursor: user_id of the last item on previous page"
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum items to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+        - name: min_salary
+          required: false
+          in: query
+          description: Filter by minimum salary (>= 0)
+          schema:
+            minimum: 0
+            maximum: 9007199254740991
+            type: integer
+        - name: max_salary
+          required: false
+          in: query
+          description: Filter by maximum salary (>= 0)
+          schema:
+            minimum: 0
+            maximum: 9007199254740991
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminListStaffResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List staff members
+      tags:
+        - Admin
+  /api/v1/admin/staff/{staffId}:
+    patch:
+      operationId: ManagementController_updateStaff
+      parameters:
+        - name: staffId
+          required: true
+          in: path
+          description: Staff user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateStaffDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffResponseDto"
+        "404":
+          description: Staff not found
+      security:
+        - JWT-auth: []
+      summary: Update staff details
+      tags:
+        - Admin
+    delete:
+      operationId: ManagementController_offboardStaff
+      parameters:
+        - name: staffId
+          required: true
+          in: path
+          description: Staff user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Staff inactive
+        "404":
+          description: Staff not found
+      security:
+        - JWT-auth: []
+      summary: Offboard staff member (set status to inactive)
+      tags:
+        - Admin
+  /api/v1/admin/moderators:
+    post:
+      operationId: ManagementController_createModerator
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateModeratorDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModeratorResponseDto"
+        "409":
+          description: Duplicate field
+      security:
+        - JWT-auth: []
+      summary: Create a moderator account (active immediately)
+      tags:
+        - Admin
+    get:
+      operationId: ManagementController_listModerators
+      parameters:
+        - name: account_status
+          required: false
+          in: query
+          description: Filter by account status
+          schema:
+            type: string
+            enum:
+              - pending_verification
+              - incomplete_profile
+              - active
+              - suspended
+              - deactivated
+        - name: search
+          required: false
+          in: query
+          description: Case-insensitive search query
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: "Keyset cursor: created_at of the last item on previous page"
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_user_id
+          required: false
+          in: query
+          description: "Keyset cursor: user_id of the last item on previous page"
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum items to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminListModeratorsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List moderators
+      tags:
+        - Admin
+  /api/v1/admin/moderators/{moderatorId}:
+    patch:
+      operationId: ManagementController_updateModerator
+      parameters:
+        - name: moderatorId
+          required: true
+          in: path
+          description: Moderator user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateModeratorDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModeratorResponseDto"
+        "404":
+          description: Moderator not found
+      security:
+        - JWT-auth: []
+      summary: Update moderator permission flags
+      tags:
+        - Admin
+    delete:
+      operationId: ManagementController_revokeModerator
+      parameters:
+        - name: moderatorId
+          required: true
+          in: path
+          description: Moderator user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Moderator revoked
+        "404":
+          description: Moderator not found
+      security:
+        - JWT-auth: []
+      summary: Revoke moderator role and revert user to standard
+      tags:
+        - Admin
+  /api/v1/admin/admins:
+    post:
+      operationId: ManagementController_createAdmin
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAdminDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAccountResponseDto"
+        "409":
+          description: Duplicate field
+      security:
+        - JWT-auth: []
+      summary: Create a super-admin account (active immediately)
+      tags:
+        - Admin
+    get:
+      operationId: ManagementController_listAdmins
+      parameters:
+        - name: account_status
+          required: false
+          in: query
+          description: Filter by account status
+          schema:
+            type: string
+            enum:
+              - pending_verification
+              - incomplete_profile
+              - active
+              - suspended
+              - deactivated
+        - name: search
+          required: false
+          in: query
+          description: Case-insensitive search query
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: "Keyset cursor: created_at of the last item on previous page"
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_user_id
+          required: false
+          in: query
+          description: "Keyset cursor: user_id of the last item on previous page"
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum items to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminListAdminsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List super-admin accounts
+      tags:
+        - Admin
+  /api/v1/admin/admins/{adminId}:
+    delete:
+      operationId: ManagementController_demoteAdmin
+      parameters:
+        - name: adminId
+          required: true
+          in: path
+          description: Admin user ID
                 $ref: "#/components/schemas/ListApartmentPhotosResponseDto"
         "400":
           description: Invalid apartmentId format
@@ -2785,6 +3899,375 @@ components:
         profile_picture_url:
           description: Cloudinary HTTPS URL for the profile picture
           type: string
+          type: string
+          enum:
+            - standard
+            - student
+            - landlord
+            - staff
+            - moderator
+            - admin
+          description: Assigned user role
+        account_status:
+          type: string
+          enum:
+            - pending_verification
+            - incomplete_profile
+            - active
+            - suspended
+            - deactivated
+          description: Initial account status awaiting email verification
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        landlord_id:
+          type: string
+          description: Landlord ID (matches user_id)
+        owner_type:
+          type: string
+          enum:
+            - individual
+            - agency
+          description: Landlord ownership type
+      required:
+        - user_id
+        - user_name
+        - email
+        - role_type
+        - account_status
+        - created_at
+        - landlord_id
+        - owner_type
+    VerifyEmailDto:
+      type: object
+      properties:
+        email:
+          type: string
+          maxLength: 255
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+          description: User email address
+        otp:
+          type: string
+          pattern: ^\d{6}$
+          description: 6-digit One-Time Password sent to the user's email
+      required:
+        - email
+        - otp
+    VerifyEmailResponseDto:
+      type: object
+      properties:
+        access_token:
+          type: string
+          description: JWT access token containing user_id, session_id, and roles
+        user:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: User ID
+            user_name:
+              type: string
+              description: Username
+            email:
+              type: string
+              format: email
+              pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+              description: Registered email address
+            role_type:
+              type: string
+              enum:
+                - standard
+                - student
+                - landlord
+                - staff
+                - moderator
+                - admin
+              description: Assigned user role
+            account_status:
+              type: string
+              enum:
+                - pending_verification
+                - incomplete_profile
+                - active
+                - suspended
+                - deactivated
+              description: Current account status
+          required:
+            - user_id
+            - user_name
+            - email
+            - role_type
+            - account_status
+          description: Verified user details
+        verified_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC verification timestamp
+      required:
+        - access_token
+        - user
+        - verified_at
+    LoginDto:
+      type: object
+      properties:
+        email:
+          type: string
+          maxLength: 255
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+          description: User email address
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Account password
+      required:
+        - email
+        - password
+    LoginResponseDto:
+      type: object
+      properties:
+        access_token:
+          type: string
+          description: JWT access token containing user_id, session_id, and roles
+        user:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: User ID
+            user_name:
+              type: string
+              description: Username
+            email:
+              type: string
+              format: email
+              pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+              description: Registered email address
+            role_type:
+              type: string
+              enum:
+                - standard
+                - student
+                - landlord
+                - staff
+                - moderator
+                - admin
+              description: Assigned user role
+            account_status:
+              type: string
+              enum:
+                - pending_verification
+                - incomplete_profile
+                - active
+                - suspended
+                - deactivated
+              description: Current account status
+          required:
+            - user_id
+            - user_name
+            - email
+            - role_type
+            - account_status
+          description: Authenticated user details
+        logged_in_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC login timestamp
+      required:
+        - access_token
+        - user
+        - logged_in_at
+    ResendOtpDto:
+      type: object
+      properties:
+        email:
+          type: string
+          maxLength: 255
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+          description: Registered email awaiting verification
+      required:
+        - email
+    ForgotPasswordDto:
+      type: object
+      properties:
+        email:
+          type: string
+          maxLength: 255
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+          description: Registered user email address
+      required:
+        - email
+    ResetPasswordDto:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: Password reset token from the email link
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: New account password
+      required:
+        - token
+        - new_password
+    SessionCredentialsDto:
+      type: object
+      properties:
+        refresh_token:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: Opaque refresh token (normally sent via HttpOnly cookie)
+        session_id:
+          description: Session UUID (normally sent via HttpOnly cookie)
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - refresh_token
+    RefreshResponseDto:
+      type: object
+      properties:
+        access_token:
+          type: string
+          description: Fresh JWT access token containing user_id, session_id, and roles
+        user:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: User ID
+            user_name:
+              type: string
+              description: Username
+            email:
+              type: string
+              format: email
+              pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+              description: Registered email address
+            role_type:
+              type: string
+              enum:
+                - standard
+                - student
+                - landlord
+                - staff
+                - moderator
+                - admin
+              description: Assigned user role
+            account_status:
+              type: string
+              enum:
+                - pending_verification
+                - incomplete_profile
+                - active
+                - suspended
+                - deactivated
+              description: Current account status
+          required:
+            - user_id
+            - user_name
+            - email
+            - role_type
+            - account_status
+          description: Authenticated user details
+        refreshed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC session refresh timestamp
+      required:
+        - access_token
+        - user
+        - refreshed_at
+    ListSessionsResponseDto:
+      type: object
+      properties:
+        sessions:
+          type: array
+          items:
+            type: object
+            properties:
+              session_id:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                description: Session UUID
+              user_agent:
+                description: Client User-Agent captured when the session was created or
+                  refreshed
+                type: string
+                nullable: true
+              ip_address:
+                description: Client IP address captured when the session was created or
+                  refreshed
+                type: string
+                nullable: true
+              is_current:
+                type: boolean
+                description: Whether this session matches the caller's current access token
+              expires_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC session expiration timestamp
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC session creation timestamp
+            required:
+              - session_id
+              - user_agent
+              - ip_address
+              - is_current
+              - expires_at
+              - created_at
+          description: Active non-revoked sessions for the authenticated user
+      required:
+        - sessions
+    ProfileResponseDto:
+      type: object
+      properties:
+        user_id:
+          type: string
+          description: User ID owning the profile
+        display_name:
+          type: string
+          description: Name shown on the profile
+        first_name:
+          description: First name
+          type: string
+          nullable: true
+        second_name:
+          description: Second name
+          type: string
+          nullable: true
+        about:
+          description: Profile bio
+          type: string
+          nullable: true
+        location:
+          description: City or area
+          type: string
+          nullable: true
+        is_public:
+          type: boolean
+          description: Whether other users may see the full profile
+        profile_picture_url:
+          description: Cloudinary HTTPS URL for the profile picture
+          type: string
           nullable: true
         open_to_housemates:
           type: boolean
@@ -2807,6 +4290,15 @@ components:
           nullable: true
         workplace:
           description: Workplace or university
+          type: string
+          nullable: true
+        rating_value:
+          type: number
+          minimum: 0
+          maximum: 5
+          description: Cached person rating (0.00 to 5.00)
+          nullable: true
+        profile_languages:
           type: string
           nullable: true
         rating_value:
@@ -2989,6 +4481,504 @@ components:
               - english
               - arabic
             description: Spoken language code (english or arabic)
+          description: Spoken languages
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last-update timestamp
+      required:
+        - user_id
+        - display_name
+        - first_name
+        - second_name
+        - about
+        - location
+        - is_public
+        - profile_picture_url
+        - open_to_housemates
+        - ok_with_smoking
+        - ok_with_pets
+        - ok_with_guests
+        - ok_with_late_hours
+        - workplace
+        - rating_value
+        - profile_languages
+        - created_at
+        - updated_at
+    PutMyProfileDto:
+      type: object
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Name shown on the profile; required to complete the profile
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Optional first name
+          nullable: true
+        second_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Optional second name
+          nullable: true
+        about:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Optional profile bio
+          nullable: true
+        location:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Optional city or area
+          nullable: true
+        workplace:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Optional workplace or university
+          nullable: true
+        is_public:
+          description: Whether other users may see the full profile
+          type: boolean
+        ok_with_smoking:
+          description: Okay with smoking indoors; null means the user has not answered
+          type: boolean
+          nullable: true
+        ok_with_pets:
+          description: Okay with pets in the apartment; null means the user has not answered
+          type: boolean
+          nullable: true
+        ok_with_guests:
+          description: Okay with frequent visitors; null means the user has not answered
+          type: boolean
+          nullable: true
+        ok_with_late_hours:
+          description: Okay with late hours; null means the user has not answered
+          type: boolean
+          nullable: true
+        profile_languages:
+          description: Spoken languages; omitted means an empty set on PUT
+          maxItems: 2
+          type: array
+          items:
+            type: string
+            enum:
+              - english
+              - arabic
+            description: Spoken language code (english or arabic)
+      required:
+        - display_name
+    PatchMyProfileDto:
+      type: object
+      properties:
+        display_name:
+          description: Name shown on the profile
+          type: string
+          minLength: 1
+          maxLength: 100
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Optional first name
+          nullable: true
+        second_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Optional second name
+          nullable: true
+        about:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Optional profile bio
+          nullable: true
+        location:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Optional city or area
+          nullable: true
+        workplace:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Optional workplace or university
+          nullable: true
+        is_public:
+          description: Whether other users may see the full profile
+          type: boolean
+        ok_with_smoking:
+          description: Okay with smoking indoors; null means the user has not answered
+          type: boolean
+          nullable: true
+        ok_with_pets:
+          description: Okay with pets in the apartment; null means the user has not answered
+          type: boolean
+          nullable: true
+        ok_with_guests:
+          description: Okay with frequent visitors; null means the user has not answered
+          type: boolean
+          nullable: true
+        ok_with_late_hours:
+          description: Okay with late hours; null means the user has not answered
+          type: boolean
+          nullable: true
+        profile_languages:
+          description: Spoken languages; when provided, replaces the previous set
+          maxItems: 2
+          type: array
+          items:
+            type: string
+            enum:
+              - english
+              - arabic
+            description: Spoken language code (english or arabic)
+    ProfilePictureResponseDto:
+      type: object
+      properties:
+        profile_picture_url:
+          description: Cloudinary HTTPS URL for the stored profile picture
+          type: string
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last-update timestamp
+      required:
+        - profile_picture_url
+        - updated_at
+    PatchMyHousemateDto:
+      type: object
+      properties:
+        open_to_housemates:
+          type: boolean
+          description: Explicitly enable or disable housemate discovery
+      required:
+        - open_to_housemates
+    ListHousematesResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              user_id:
+                type: string
+                description: User ID owning the profile
+              display_name:
+                type: string
+                description: Name shown on the profile
+              first_name:
+                description: First name
+                type: string
+                nullable: true
+              second_name:
+                description: Second name
+                type: string
+                nullable: true
+              about:
+                description: Profile bio
+                type: string
+                nullable: true
+              location:
+                description: City or area
+                type: string
+                nullable: true
+              is_public:
+                type: boolean
+                description: Whether other users may see the full profile
+              profile_picture_url:
+                description: Cloudinary HTTPS URL for the profile picture
+                type: string
+                nullable: true
+              open_to_housemates:
+                type: boolean
+                description: Whether the user is open to housemate discovery
+              ok_with_smoking:
+                description: Okay with smoking indoors; null = not answered
+                type: boolean
+                nullable: true
+              ok_with_pets:
+                description: Okay with pets in the apartment; null = not answered
+                type: boolean
+                nullable: true
+              ok_with_guests:
+                description: Okay with frequent visitors; null = not answered
+                type: boolean
+                nullable: true
+              ok_with_late_hours:
+                description: Okay with late hours; null = not answered
+                type: boolean
+                nullable: true
+              workplace:
+                description: Workplace or university
+                type: string
+                nullable: true
+              rating_value:
+                type: number
+                minimum: 0
+                maximum: 5
+                description: Cached person rating (0.00 to 5.00)
+                nullable: true
+              profile_languages:
+                type: array
+                items:
+                  type: string
+                  enum:
+                    - english
+                    - arabic
+                  description: Spoken language code (english or arabic)
+                description: Spoken languages
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last-update timestamp
+            required:
+              - user_id
+              - display_name
+              - first_name
+              - second_name
+              - about
+              - location
+              - is_public
+              - profile_picture_url
+              - open_to_housemates
+              - ok_with_smoking
+              - ok_with_pets
+              - ok_with_guests
+              - ok_with_late_hours
+              - workplace
+              - rating_value
+              - profile_languages
+              - created_at
+              - updated_at
+          description: Public profiles open to housemate discovery
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor created_at for the next page
+            after_user_id:
+              type: string
+              description: Cursor user_id for the next page
+          required:
+            - after_created_at
+            - after_user_id
+          description: Cursor for fetching the next page, or null when exhausted
+          nullable: true
+        has_more:
+          type: boolean
+          description: Whether more matching profiles exist beyond this page
+      required:
+        - items
+        - next_cursor
+        - has_more
+    LandlordProfileResponseDto:
+      type: object
+      properties:
+        landlord_id:
+          type: string
+          description: Landlord ID (matches user_id)
+        owner_type:
+          type: string
+          enum:
+            - individual
+            - agency
+          description: Landlord ownership type (individual or agency)
+        business_name:
+          description: Agency or business name when applicable
+          type: string
+          nullable: true
+        business_phone:
+          type: string
+          description: Landlord business contact phone
+        registration_no:
+          description: Optional commercial registration number
+          type: string
+          nullable: true
+        about:
+          description: Optional landlord bio or description
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last-update timestamp
+      required:
+        - landlord_id
+        - owner_type
+        - business_name
+        - business_phone
+        - registration_no
+        - about
+        - created_at
+        - updated_at
+    ModeratorDashboardResponseDto:
+      type: object
+      properties:
+        active_tasks_count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        active_tasks_preview:
+          type: array
+          items:
+            type: object
+            properties:
+              assignment_id:
+                type: string
+              concern_code:
+                type: string
+                enum:
+                  - verification
+                  - viewing
+                  - application
+                  - extension
+                  - maintenance
+                  - conversation
+              work_status:
+                type: string
+                enum:
+                  - assigned
+                  - accepted
+                  - in_progress
+              priority:
+                type: string
+                enum:
+                  - low
+                  - normal
+                  - high
+                  - urgent
+              staff_id:
+                type: string
+              staff_name:
+                type: string
+              staff_type:
+                type: string
+                enum:
+                  - field
+                  - office
+              scheduled_start:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              due_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - assignment_id
+              - concern_code
+              - work_status
+              - priority
+              - staff_id
+              - staff_name
+              - staff_type
+              - scheduled_start
+              - due_at
+              - created_at
+        active_staff_counts:
+          type: object
+          properties:
+            total:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            field:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            office:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+          required:
+            - total
+            - field
+            - office
+        active_staff_preview:
+          type: array
+          items:
+            type: object
+            properties:
+              staff_id:
+                type: string
+              user_name:
+                type: string
+              display_name:
+                type: string
+                nullable: true
+              job_title:
+                type: string
+              staff_type:
+                type: string
+                enum:
+                  - field
+                  - office
+              working_hours:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              active_assignments_count:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              in_progress_count:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+            required:
+              - staff_id
+              - user_name
+              - display_name
+              - job_title
+              - staff_type
+              - working_hours
+              - active_assignments_count
+              - in_progress_count
+      required:
+        - active_tasks_count
+        - active_tasks_preview
+        - active_staff_counts
+        - active_staff_preview
+    ListAssignmentsResponseDto:
     ProfilePictureResponseDto:
       type: object
       properties:
@@ -3444,6 +5434,129 @@ components:
           items:
             type: object
             properties:
+              assignment_id:
+                type: string
+              concern_code:
+                type: string
+                enum:
+                  - verification
+                  - viewing
+                  - application
+                  - extension
+                  - maintenance
+                  - conversation
+              work_status:
+                type: string
+                enum:
+                  - assigned
+                  - accepted
+                  - in_progress
+                  - completed
+                  - cancelled
+                  - declined
+                  - no_show
+              priority:
+                type: string
+                enum:
+                  - low
+                  - normal
+                  - high
+                  - urgent
+              staff_id:
+                type: string
+              staff_name:
+                type: string
+              staff_type:
+                type: string
+                enum:
+                  - field
+                  - office
+              assigned_by_mod_id:
+                type: string
+                nullable: true
+              scheduled_start:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              scheduled_end:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              due_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              assigned_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              accepted_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              started_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              completed_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              closed_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              closure_reason:
+                type: string
+                nullable: true
+              notes:
+                type: string
+                nullable: true
+              outcome_summary:
+                type: string
+                nullable: true
+              row_version:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - assignment_id
+              - concern_code
+              - work_status
+              - priority
+              - staff_id
+              - staff_name
+              - staff_type
+              - assigned_by_mod_id
+              - scheduled_start
+              - scheduled_end
+              - due_at
+              - assigned_at
+              - accepted_at
+              - started_at
+              - completed_at
+              - closed_at
+              - closure_reason
+              - notes
+              - outcome_summary
+              - row_version
+              - created_at
+              - updated_at
               apartment_id:
                 type: string
                 description: Apartment ID
@@ -3524,6 +5637,284 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            after_assignment_id:
+              type: string
+          required:
+            - after_created_at
+            - after_assignment_id
+          nullable: true
+        has_more:
+          type: boolean
+      required:
+        - items
+        - next_cursor
+        - has_more
+    CreateAssignmentDto:
+      type: object
+      properties:
+        staff_id:
+          type: string
+          pattern: ^[1-9]\d*$
+          description: Assigned staff user ID
+        concern_code:
+          type: string
+          enum:
+            - verification
+            - viewing
+            - application
+            - extension
+            - maintenance
+            - conversation
+          description: Operational concern category
+        priority:
+          default: normal
+          description: Assignment priority
+          type: string
+          enum:
+            - low
+            - normal
+            - high
+            - urgent
+        scheduled_start:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        scheduled_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        due_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        notes:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+        - staff_id
+        - concern_code
+    AssignmentItemDto:
+      type: object
+      properties:
+        assignment_id:
+          type: string
+        concern_code:
+          type: string
+          enum:
+            - verification
+            - viewing
+            - application
+            - extension
+            - maintenance
+            - conversation
+        work_status:
+          type: string
+          enum:
+            - assigned
+            - accepted
+            - in_progress
+            - completed
+            - cancelled
+            - declined
+            - no_show
+        priority:
+          type: string
+          enum:
+            - low
+            - normal
+            - high
+            - urgent
+        staff_id:
+          type: string
+        staff_name:
+          type: string
+        staff_type:
+          type: string
+          enum:
+            - field
+            - office
+        assigned_by_mod_id:
+          type: string
+          nullable: true
+        scheduled_start:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        scheduled_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        due_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        assigned_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        accepted_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        closure_reason:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        outcome_summary:
+          type: string
+          nullable: true
+        row_version:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - assignment_id
+        - concern_code
+        - work_status
+        - priority
+        - staff_id
+        - staff_name
+        - staff_type
+        - assigned_by_mod_id
+        - scheduled_start
+        - scheduled_end
+        - due_at
+        - assigned_at
+        - accepted_at
+        - started_at
+        - completed_at
+        - closed_at
+        - closure_reason
+        - notes
+        - outcome_summary
+        - row_version
+        - created_at
+        - updated_at
+    AssignmentDetailResponseDto:
+      type: object
+      properties:
+        assignment_id:
+          type: string
+        concern_code:
+          type: string
+          enum:
+            - verification
+            - viewing
+            - application
+            - extension
+            - maintenance
+            - conversation
+        work_status:
+          type: string
+          enum:
+            - assigned
+            - accepted
+            - in_progress
+            - completed
+            - cancelled
+            - declined
+            - no_show
+        priority:
+          type: string
+          enum:
+            - low
+            - normal
+            - high
+            - urgent
+        staff_id:
+          type: string
+        staff_name:
+          type: string
+        staff_type:
+          type: string
+          enum:
+            - field
+            - office
+        assigned_by_mod_id:
+          type: string
+          nullable: true
+        scheduled_start:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        scheduled_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        due_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        assigned_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        accepted_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        closure_reason:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        outcome_summary:
+          type: string
+          nullable: true
+        row_version:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
               description: Cursor timestamp for fetching the next page
             after_id:
               type: string
@@ -3589,11 +5980,352 @@ components:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC creation timestamp
         updated_at:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        latest_event:
+          type: object
+          properties:
+            event_id:
+              type: string
+            assignment_id:
+              type: string
+            event_type:
+              type: string
+              enum:
+                - created
+                - reassigned
+                - accepted
+                - started
+                - completed
+                - cancelled
+                - declined
+                - no_show
+            from_status:
+              type: string
+              enum:
+                - assigned
+                - accepted
+                - in_progress
+                - completed
+                - cancelled
+                - declined
+                - no_show
+                - null
+              nullable: true
+            to_status:
+              type: string
+              enum:
+                - assigned
+                - accepted
+                - in_progress
+                - completed
+                - cancelled
+                - declined
+                - no_show
+                - null
+              nullable: true
+            from_staff_id:
+              type: string
+              nullable: true
+            to_staff_id:
+              type: string
+              nullable: true
+            actor_user_id:
+              type: string
+              nullable: true
+            actor_name:
+              type: string
+              nullable: true
+            note:
+              type: string
+              nullable: true
+            occurred_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          required:
+            - event_id
+            - assignment_id
+            - event_type
+            - from_status
+            - to_status
+            - from_staff_id
+            - to_staff_id
+            - actor_user_id
+            - actor_name
+            - note
+            - occurred_at
+          nullable: true
+      required:
+        - assignment_id
+        - concern_code
+        - work_status
+        - priority
+        - staff_id
+        - staff_name
+        - staff_type
+        - assigned_by_mod_id
+        - scheduled_start
+        - scheduled_end
+        - due_at
+        - assigned_at
+        - accepted_at
+        - started_at
+        - completed_at
+        - closed_at
+        - closure_reason
+        - notes
+        - outcome_summary
+        - row_version
+        - created_at
+        - updated_at
+        - latest_event
+    UpdateAssignmentDto:
+      type: object
+      properties:
+        row_version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Optimistic lock version
+        priority:
+          type: string
+          enum:
+            - low
+            - normal
+            - high
+            - urgent
+        scheduled_start:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        scheduled_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        due_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        notes:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          nullable: true
+      required:
+        - row_version
+    ReassignAssignmentDto:
+      type: object
+      properties:
+        to_staff_id:
+          type: string
+          pattern: ^[1-9]\d*$
+          description: New target staff user ID
+        reason:
+          type: string
+          minLength: 2
+          maxLength: 1000
+        row_version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Optimistic lock version
+        scheduled_start:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        scheduled_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        due_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+      required:
+        - to_staff_id
+        - reason
+        - row_version
+    CancelAssignmentDto:
+      type: object
+      properties:
+        closure_reason:
+          type: string
+          minLength: 2
+          maxLength: 1000
+        row_version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Optimistic lock version
+      required:
+        - closure_reason
+        - row_version
+    ListAssignmentEventsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              event_id:
+                type: string
+              assignment_id:
+                type: string
+              event_type:
+                type: string
+                enum:
+                  - created
+                  - reassigned
+                  - accepted
+                  - started
+                  - completed
+                  - cancelled
+                  - declined
+                  - no_show
+              from_status:
+                type: string
+                enum:
+                  - assigned
+                  - accepted
+                  - in_progress
+                  - completed
+                  - cancelled
+                  - declined
+                  - no_show
+                  - null
+                nullable: true
+              to_status:
+                type: string
+                enum:
+                  - assigned
+                  - accepted
+                  - in_progress
+                  - completed
+                  - cancelled
+                  - declined
+                  - no_show
+                  - null
+                nullable: true
+              from_staff_id:
+                type: string
+                nullable: true
+              to_staff_id:
+                type: string
+                nullable: true
+              actor_user_id:
+                type: string
+                nullable: true
+              actor_name:
+                type: string
+                nullable: true
+              note:
+                type: string
+                nullable: true
+              occurred_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - event_id
+              - assignment_id
+              - event_type
+              - from_status
+              - to_status
+              - from_staff_id
+              - to_staff_id
+              - actor_user_id
+              - actor_name
+              - note
+              - occurred_at
+        next_cursor:
+          type: object
+          properties:
+            after_occurred_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            after_event_id:
+              type: string
+          required:
+            - after_occurred_at
+            - after_event_id
+          nullable: true
+        has_more:
+          type: boolean
+      required:
+        - items
+        - next_cursor
+        - has_more
+    StaffTransitionVersionDto:
+      type: object
+      properties:
+        row_version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Optimistic lock version
+      required:
+        - row_version
+    StaffTransitionReasonDto:
+      type: object
+      properties:
+        row_version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Optimistic lock version
+        closure_reason:
+          type: string
+          minLength: 2
+          maxLength: 1000
+      required:
+        - row_version
+        - closure_reason
+    StaffCompleteAssignmentDto:
+      type: object
+      properties:
+        row_version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Optimistic lock version
+        outcome_summary:
+          type: string
+          minLength: 2
+          maxLength: 2000
+      required:
+        - row_version
+        - outcome_summary
+    StaffNoShowAssignmentDto:
+      type: object
+      properties:
+        row_version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Optimistic lock version
+        closure_reason:
+          type: string
+          minLength: 2
+          maxLength: 1000
+        outcome_summary:
+          type: string
+          minLength: 2
+          maxLength: 2000
+      required:
+        - row_version
+        - closure_reason
+    ListOperationsStaffResponseDto:
           description: UTC last update timestamp
         photos:
           type: array
@@ -3957,6 +6689,26 @@ components:
           items:
             type: object
             properties:
+              staff_id:
+                type: string
+              user_name:
+                type: string
+              email:
+                type: string
+                format: email
+                pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+              phone_number:
+                type: string
+                nullable: true
+              display_name:
+                type: string
+                nullable: true
+              profile_picture_url:
+                type: string
+                nullable: true
+              job_title:
+                type: string
+              staff_type:
               amenity_id:
                 type: string
                 description: Catalog amenity ID
@@ -4079,11 +6831,115 @@ components:
                 description: Display sort order
               created_at:
                 type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC creation timestamp
-              updated_at:
+                enum:
+                  - field
+                  - office
+              working_hours:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              staff_status:
                 type: string
+                enum:
+                  - active
+                  - on_leave
+                  - inactive
+              account_status:
+                type: string
+                enum:
+                  - pending_verification
+                  - incomplete_profile
+                  - active
+                  - suspended
+                  - deactivated
+              active_assignments_count:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              in_progress_count:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              completed_today_count:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              is_available_in_window:
+                type: boolean
+              conflicting_slots_count:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+            required:
+              - staff_id
+              - user_name
+              - email
+              - phone_number
+              - display_name
+              - profile_picture_url
+              - job_title
+              - staff_type
+              - working_hours
+              - staff_status
+              - account_status
+              - active_assignments_count
+              - in_progress_count
+              - completed_today_count
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            after_staff_id:
+              type: string
+          required:
+            - after_created_at
+            - after_staff_id
+          nullable: true
+        has_more:
+          type: boolean
+      required:
+        - items
+        - next_cursor
+        - has_more
+    StaffScheduleResponseDto:
+      type: object
+      properties:
+        staff:
+          type: object
+          properties:
+            staff_id:
+              type: string
+            display_name:
+              type: string
+              nullable: true
+            user_name:
+              type: string
+            staff_type:
+              type: string
+              enum:
+                - field
+                - office
+            working_hours:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            staff_status:
+              type: string
+              enum:
+                - active
+                - on_leave
+                - inactive
+          required:
+            - staff_id
+            - display_name
+            - user_name
+            - staff_type
+            - working_hours
+            - staff_status
+        from:
                 format: date-time
                 pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
                 description: UTC last update timestamp
@@ -4162,11 +7018,63 @@ components:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          description: UTC creation timestamp
-        updated_at:
+        to:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        slots:
+          type: array
+          items:
+            type: object
+            properties:
+              assignment_id:
+                type: string
+              concern_code:
+                type: string
+                enum:
+                  - verification
+                  - viewing
+                  - application
+                  - extension
+                  - maintenance
+                  - conversation
+              work_status:
+                type: string
+                enum:
+                  - assigned
+                  - accepted
+                  - in_progress
+                  - completed
+                  - cancelled
+                  - declined
+                  - no_show
+              priority:
+                type: string
+                enum:
+                  - low
+                  - normal
+                  - high
+                  - urgent
+              scheduled_start:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              scheduled_end:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - assignment_id
+              - concern_code
+              - work_status
+              - priority
+              - scheduled_start
+              - scheduled_end
+      required:
+        - staff
+        - from
+        - to
+        - slots
           description: UTC last update timestamp
       required:
         - photo_id
@@ -4466,6 +7374,13 @@ components:
             - active
             - on_leave
             - inactive
+        staff_type:
+          default: field
+          description: Operational specialization (field or office)
+          type: string
+          enum:
+            - field
+            - office
       required:
         - user_name
         - email
@@ -4515,6 +7430,11 @@ components:
             - active
             - on_leave
             - inactive
+        staff_type:
+          type: string
+          enum:
+            - field
+            - office
         created_at:
           type: string
           format: date-time
@@ -4534,6 +7454,7 @@ components:
         - hire_date
         - working_hours
         - status
+        - staff_type
         - created_at
         - updated_at
     AdminListStaffResponseDto:
@@ -4581,6 +7502,11 @@ components:
                   - active
                   - on_leave
                   - inactive
+              staff_type:
+                type: string
+                enum:
+                  - field
+                  - office
               created_at:
                 type: string
                 format: date-time
@@ -4589,6 +7515,23 @@ components:
                 type: string
                 format: date-time
                 pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              national_id:
+                type: string
+              display_name:
+                type: string
+                nullable: true
+              active_assignments_count:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              total_completed_count:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              total_declined_count:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
             required:
               - staff_id
               - user_name
@@ -4600,8 +7543,14 @@ components:
               - hire_date
               - working_hours
               - status
+              - staff_type
               - created_at
               - updated_at
+              - national_id
+              - display_name
+              - active_assignments_count
+              - total_completed_count
+              - total_declined_count
         next_cursor:
           type: object
           properties:
@@ -4645,6 +7594,11 @@ components:
             - active
             - on_leave
             - inactive
+        staff_type:
+          type: string
+          enum:
+            - field
+            - office
     CreateModeratorDto:
       type: object
       properties:
@@ -4674,18 +7628,6 @@ components:
           type: string
           minLength: 7
           maxLength: 20
-        scope:
-          default: all
-          description: Moderation domain scope
-          type: string
-          enum:
-            - all
-            - verifications
-            - viewings
-            - applications
-            - extensions
-            - maintenance
-            - reviews
         can_assign_staff:
           default: true
           type: boolean
@@ -4731,16 +7673,6 @@ components:
             - active
             - suspended
             - deactivated
-        scope:
-          type: string
-          enum:
-            - all
-            - verifications
-            - viewings
-            - applications
-            - extensions
-            - maintenance
-            - reviews
         can_assign_staff:
           type: boolean
         can_verify_students:
@@ -4767,7 +7699,6 @@ components:
         - email
         - phone_number
         - account_status
-        - scope
         - can_assign_staff
         - can_verify_students
         - can_verify_apartments
@@ -4803,16 +7734,6 @@ components:
                   - active
                   - suspended
                   - deactivated
-              scope:
-                type: string
-                enum:
-                  - all
-                  - verifications
-                  - viewings
-                  - applications
-                  - extensions
-                  - maintenance
-                  - reviews
               can_assign_staff:
                 type: boolean
               can_verify_students:
@@ -4839,7 +7760,6 @@ components:
               - email
               - phone_number
               - account_status
-              - scope
               - can_assign_staff
               - can_verify_students
               - can_verify_apartments
@@ -4870,16 +7790,6 @@ components:
     UpdateModeratorDto:
       type: object
       properties:
-        scope:
-          type: string
-          enum:
-            - all
-            - verifications
-            - viewings
-            - applications
-            - extensions
-            - maintenance
-            - reviews
         can_assign_staff:
           type: boolean
         can_verify_students:

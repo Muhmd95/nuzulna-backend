@@ -3,8 +3,8 @@ import { createZodDto } from 'nestjs-zod';
 import {
   account_status,
   gender_type,
-  moderation_scope_type,
   staff_status,
+  staff_type,
   user_role_type,
 } from '../../../../../generated/prisma/enums.js';
 import { parseEgyptianNationalId } from '../../../../identity/public/auth.crypto.js';
@@ -250,6 +250,10 @@ export const CreateStaffSchema = BaseProvisionSchema.extend({
     .enum(staff_status)
     .default(staff_status.active)
     .describe('Initial staff status'),
+  staff_type: z
+    .enum(staff_type)
+    .default(staff_type.field)
+    .describe('Operational specialization (field or office)'),
 });
 
 export class CreateStaffDto extends createZodDto(CreateStaffSchema) {}
@@ -257,6 +261,10 @@ export class CreateStaffDto extends createZodDto(CreateStaffSchema) {}
 export const AdminListStaffQuerySchema = z
   .object({
     status: z.enum(staff_status).optional().describe('Filter by staff status'),
+    staff_type: z
+      .enum(staff_type)
+      .optional()
+      .describe('Filter by staff specialization'),
     search: SearchSchema,
     ...KeysetFields,
     min_salary: z.coerce
@@ -294,6 +302,7 @@ export const UpdateStaffSchema = z
     salary: CreateStaffSchema.shape.salary.optional(),
     working_hours: CreateStaffSchema.shape.working_hours.optional(),
     status: z.enum(staff_status).optional(),
+    staff_type: z.enum(staff_type).optional(),
   })
   .refine(
     (data) => Object.keys(data).length > 0,
@@ -313,15 +322,28 @@ export const StaffResponseSchema = z.object({
   hire_date: z.string(),
   working_hours: z.number().int(),
   status: z.enum(staff_status),
+  staff_type: z.enum(staff_type),
   created_at: z.string().datetime(),
   updated_at: z.string().datetime(),
 });
 
 export class StaffResponseDto extends createZodDto(StaffResponseSchema) {}
 
+export const AdminStaffOverviewResponseSchema = StaffResponseSchema.extend({
+  national_id: z.string(),
+  display_name: z.string().nullable(),
+  active_assignments_count: z.number().int(),
+  total_completed_count: z.number().int(),
+  total_declined_count: z.number().int(),
+});
+
+export class AdminStaffOverviewResponseDto extends createZodDto(
+  AdminStaffOverviewResponseSchema,
+) {}
+
 export class AdminListStaffResponseDto extends createZodDto(
   z.object({
-    items: z.array(StaffResponseSchema),
+    items: z.array(AdminStaffOverviewResponseSchema),
     next_cursor: CursorSchema.nullable(),
     has_more: z.boolean(),
   }),
@@ -332,10 +354,6 @@ export class AdminListStaffResponseDto extends createZodDto(
 // =========================================================
 
 export const CreateModeratorSchema = BaseProvisionSchema.extend({
-  scope: z
-    .enum(moderation_scope_type)
-    .default(moderation_scope_type.all)
-    .describe('Moderation domain scope'),
   can_assign_staff: z.boolean().default(true),
   can_verify_students: z.boolean().default(true),
   can_verify_apartments: z.boolean().default(true),
@@ -348,10 +366,6 @@ export class CreateModeratorDto extends createZodDto(CreateModeratorSchema) {}
 
 export const AdminListModeratorsQuerySchema = z
   .object({
-    scope: z
-      .enum(moderation_scope_type)
-      .optional()
-      .describe('Filter by moderation scope'),
     account_status: z
       .enum(account_status)
       .optional()
@@ -367,7 +381,6 @@ export class AdminListModeratorsQueryDto extends createZodDto(
 
 export const UpdateModeratorSchema = z
   .object({
-    scope: z.enum(moderation_scope_type).optional(),
     can_assign_staff: z.boolean().optional(),
     can_verify_students: z.boolean().optional(),
     can_verify_apartments: z.boolean().optional(),
@@ -388,7 +401,6 @@ export const ModeratorResponseSchema = z.object({
   email: z.string().email(),
   phone_number: z.string().nullable(),
   account_status: z.enum(account_status),
-  scope: z.enum(moderation_scope_type),
   can_assign_staff: z.boolean(),
   can_verify_students: z.boolean(),
   can_verify_apartments: z.boolean(),

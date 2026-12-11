@@ -91,8 +91,8 @@ Table assignment_events {
   note String
   from_staff_id BigInt
   to_staff_id BigInt
-  actor_mod_id BigInt
-  moderators moderators
+  actor_user_id BigInt
+  users users
   staff_assignments staff_assignments [not null]
 
   Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
@@ -190,7 +190,6 @@ Table listings {
 }
 
 Table moderators {
-  scope moderation_scope_type [not null, default: 'all']
   can_assign_staff Boolean [not null, default: true]
   can_verify_students Boolean [not null, default: true]
   can_verify_apartments Boolean [not null, default: true]
@@ -199,7 +198,6 @@ Table moderators {
   can_manage_users Boolean [not null, default: true]
   updated_at DateTime [default: `now()`, not null]
   moderator_id BigInt [pk]
-  assignment_events assignment_events [not null]
   users users [not null]
   staff_assignments staff_assignments [not null]
 }
@@ -337,6 +335,7 @@ Table staff {
   hire_date DateTime [not null]
   working_hours Int [not null]
   status staff_status [not null, default: 'active']
+  staff_type staff_type [not null, default: 'field']
   updated_at DateTime [default: `now()`, not null]
   staff_id BigInt [pk]
   users users [not null]
@@ -426,6 +425,7 @@ Table users {
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
   admins admins
+  assignment_events assignment_events [not null]
   landlords landlords
   moderators moderators
   oauth_accounts oauth_accounts [not null]
@@ -497,6 +497,46 @@ Table viewing_requests {
   rental_applications rental_applications [not null]
 }
 
+Table v_moderator_staff_directory {
+  staff_id BigInt [unique, not null]
+  user_name String [not null]
+  email String [not null]
+  phone_number String
+  display_name String
+  profile_picture_url String
+  job_title String [not null]
+  staff_type staff_type [not null]
+  working_hours Int [not null]
+  staff_status staff_status [not null]
+  account_status account_status [not null]
+  active_assignments_count Int [not null]
+  in_progress_count Int [not null]
+  completed_today_count Int [not null]
+  created_at DateTime [not null]
+  updated_at DateTime [not null]
+}
+
+Table v_admin_staff_overview {
+  staff_id BigInt [unique, not null]
+  user_name String [not null]
+  email String [not null]
+  phone_number String
+  national_id String [not null]
+  display_name String
+  job_title String [not null]
+  staff_type staff_type [not null]
+  salary Int [not null]
+  hire_date DateTime [not null]
+  working_hours Int [not null]
+  staff_status staff_status [not null]
+  account_status account_status [not null]
+  active_assignments_count Int [not null]
+  total_completed_count Int [not null]
+  total_declined_count Int [not null]
+  created_at DateTime [not null]
+  updated_at DateTime [not null]
+}
+
 Enum account_status {
   pending_verification
   incomplete_profile
@@ -528,11 +568,9 @@ Enum assignment_event_type {
   accepted
   started
   completed
-  handed_over
   cancelled
   declined
   no_show
-  note_added
 }
 
 Enum assignment_priority {
@@ -547,7 +585,6 @@ Enum assignment_work_status {
   accepted
   in_progress
   completed
-  handed_over
   cancelled
   declined
   no_show
@@ -614,16 +651,6 @@ Enum listing_status {
   archived
 }
 
-Enum moderation_scope_type {
-  all
-  verifications
-  viewings
-  applications
-  extensions
-  maintenance
-  reviews
-}
-
 Enum payment_frequency {
   monthly
   quarterly
@@ -645,6 +672,11 @@ Enum staff_status {
   active
   on_leave
   inactive
+}
+
+Enum staff_type {
+  field
+  office
 }
 
 Enum student_verification_status {
@@ -701,7 +733,7 @@ Ref: apartment_verifications.request_id - verification_requests.id [delete: Casc
 
 Ref: apartments.landlord_id > landlords.landlord_id [delete: Cascade]
 
-Ref: assignment_events.actor_mod_id > moderators.moderator_id
+Ref: assignment_events.actor_user_id > users.user_id [delete: Set Null]
 
 Ref: assignment_events.assignment_id > staff_assignments.assignment_id [delete: Cascade]
 

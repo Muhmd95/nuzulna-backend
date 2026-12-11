@@ -9,6 +9,7 @@ import type {
 import type { ManagementRepository } from '../management.repository.js';
 import { ManagementService } from '../management.service.js';
 import type {
+  AdminStaffOverviewRecord,
   AdminUserRecord,
   ModeratorRecord,
   StaffMemberRecord,
@@ -141,6 +142,7 @@ describe('ManagementService', () => {
       hire_date: new Date('2026-12-01T00:00:00.000Z'),
       working_hours: 40,
       status: 'active',
+      staff_type: 'field',
       updated_at: new Date('2026-12-01T10:00:00.000Z'),
       users: {
         user_name: 'staff_omar',
@@ -162,6 +164,7 @@ describe('ManagementService', () => {
       hire_date: '2026-12-01',
       working_hours: 40,
       status: 'active',
+      staff_type: 'field',
     };
     const createdStaff = await service.createStaff(ADMIN_ACTOR, staffDto);
     expect(createdStaff.staff_id).toBe('30');
@@ -172,7 +175,6 @@ describe('ManagementService', () => {
 
     const modRecord: ModeratorRecord = {
       moderator_id: 31n,
-      scope: 'verifications',
       can_assign_staff: true,
       can_verify_students: false,
       can_verify_apartments: true,
@@ -195,7 +197,6 @@ describe('ManagementService', () => {
       email: 'mod@nuzulna.test',
       password: 'ModSecretPassword!',
       national_id: '30101010101224',
-      scope: 'verifications',
       can_assign_staff: true,
       can_verify_students: false,
       can_verify_apartments: true,
@@ -231,5 +232,61 @@ describe('ManagementService', () => {
     expect(serializedLogs).not.toContain('StaffSecretPassword!');
     expect(serializedLogs).not.toContain('ModSecretPassword!');
     expect(serializedLogs).not.toContain('AdminSecretPassword!');
+  });
+
+  it('maps v_admin_staff_overview rows with HR fields and task metrics in listStaff', async () => {
+    const { service, repositoryMock } = createSut();
+    const overviewRow: AdminStaffOverviewRecord = {
+      staff_id: 30n,
+      user_name: 'staff_omar',
+      email: 'staff@nuzulna.test',
+      phone_number: '01001234567',
+      national_id: '30101010101234',
+      display_name: 'Omar Staff',
+      job_title: 'Field Inspector',
+      staff_type: 'field',
+      salary: 8500,
+      hire_date: new Date('2026-12-01T00:00:00.000Z'),
+      working_hours: 40,
+      staff_status: 'active',
+      account_status: 'active',
+      active_assignments_count: 2,
+      total_completed_count: 14,
+      total_declined_count: 1,
+      created_at: new Date('2026-12-01T10:00:00.000Z'),
+      updated_at: new Date('2026-12-02T10:00:00.000Z'),
+    };
+    repositoryMock.findStaff.mockResolvedValue({
+      items: [overviewRow],
+      hasMore: true,
+    });
+
+    const result = await service.listStaff({ limit: 1 });
+
+    expect(result.has_more).toBe(true);
+    expect(result.next_cursor).toEqual({
+      after_created_at: '2026-12-01T10:00:00.000Z',
+      after_user_id: '30',
+    });
+    expect(result.items[0]).toEqual({
+      staff_id: '30',
+      user_name: 'staff_omar',
+      email: 'staff@nuzulna.test',
+      phone_number: '01001234567',
+      national_id: '30101010101234',
+      display_name: 'Omar Staff',
+      job_title: 'Field Inspector',
+      staff_type: 'field',
+      salary: 8500,
+      hire_date: '2026-12-01',
+      working_hours: 40,
+      status: 'active',
+      account_status: 'active',
+      active_assignments_count: 2,
+      total_completed_count: 14,
+      total_declined_count: 1,
+      created_at: '2026-12-01T10:00:00.000Z',
+      updated_at: '2026-12-02T10:00:00.000Z',
+    });
   });
 });

@@ -47,6 +47,9 @@ function createSut() {
       findMany: vi.fn(),
       update: vi.fn(),
     },
+    v_admin_staff_overview: {
+      findMany: vi.fn(),
+    },
     moderators: {
       findMany: vi.fn(),
       update: vi.fn(),
@@ -100,6 +103,7 @@ describe('ManagementRepository', () => {
       hire_date: new Date('2026-12-01T00:00:00.000Z'),
       working_hours: 40,
       status: 'active',
+      staff_type: 'field',
       updated_at: new Date('2026-12-01T10:00:00.000Z'),
       users: {
         user_name: 'inspector_1',
@@ -122,6 +126,7 @@ describe('ManagementRepository', () => {
       hireDate: new Date('2026-12-01T00:00:00.000Z'),
       workingHours: 40,
       status: 'active',
+      staffType: 'field',
     });
 
     expect(txMock.users.create).toHaveBeenCalledWith({
@@ -181,5 +186,34 @@ describe('ManagementRepository', () => {
       code: 'EMAIL_ALREADY_EXISTS',
       category: 'CONFLICT',
     });
+  });
+
+  it('queries v_admin_staff_overview when listing staff for admins', async () => {
+    const { repository, prismaMock } = createSut();
+    prismaMock.v_admin_staff_overview.findMany.mockResolvedValue([]);
+
+    await repository.findStaff({
+      status: 'active',
+      staffType: 'office',
+      search: 'sara',
+      minSalary: 5000,
+      maxSalary: 12000,
+      limit: 20,
+    });
+
+    expect(prismaMock.v_admin_staff_overview.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            { staff_status: 'active' },
+            { staff_type: 'office' },
+            { salary: { gte: 5000 } },
+            { salary: { lte: 12000 } },
+          ]),
+        },
+        orderBy: [{ created_at: 'desc' }, { staff_id: 'desc' }],
+        take: 21,
+      }),
+    );
   });
 });

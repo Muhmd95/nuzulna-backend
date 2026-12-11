@@ -17,6 +17,7 @@ import {
   AdminListStaffResponseDto,
   type AdminListUsersQueryDto,
   AdminListUsersResponseDto,
+  AdminStaffOverviewResponseDto,
   type AdminUpdateUserDto,
   type AdminUpdateUserStatusDto,
   AdminUserResponseDto,
@@ -31,6 +32,7 @@ import {
 import { ManagementRepository } from './management.repository.js';
 import type {
   AdminRecord,
+  AdminStaffOverviewRecord,
   AdminUpdateUserInput,
   AdminUserRecord,
   ModeratorRecord,
@@ -210,6 +212,7 @@ export class ManagementService {
       hireDate: new Date(`${dto.hire_date}T00:00:00.000Z`),
       workingHours: dto.working_hours,
       status: dto.status,
+      staffType: dto.staff_type,
     });
 
     this.logger.log(
@@ -225,6 +228,9 @@ export class ManagementService {
     const page = await this.repository.findStaff({
       limit: query.limit,
       ...(query.status !== undefined ? { status: query.status } : {}),
+      ...(query.staff_type !== undefined
+        ? { staffType: query.staff_type }
+        : {}),
       ...(query.search !== undefined ? { search: query.search } : {}),
       ...(query.after_created_at !== undefined
         ? { afterCreatedAt: new Date(query.after_created_at) }
@@ -242,11 +248,11 @@ export class ManagementService {
 
     const last = page.items[page.items.length - 1];
     return AdminListStaffResponseDto.create({
-      items: page.items.map(toStaffResponse),
+      items: page.items.map(toAdminStaffOverviewResponse),
       next_cursor:
         page.hasMore && last
           ? {
-              after_created_at: last.users.created_at.toISOString(),
+              after_created_at: last.created_at.toISOString(),
               after_user_id: last.staff_id.toString(),
             }
           : null,
@@ -267,6 +273,7 @@ export class ManagementService {
         ? { workingHours: dto.working_hours }
         : {}),
       ...(dto.status !== undefined ? { status: dto.status } : {}),
+      ...(dto.staff_type !== undefined ? { staffType: dto.staff_type } : {}),
     };
 
     const updated = await this.repository.updateStaff(input);
@@ -311,7 +318,6 @@ export class ManagementService {
       ...(dto.phone_number !== undefined
         ? { phoneNumber: dto.phone_number }
         : {}),
-      scope: dto.scope,
       canAssignStaff: dto.can_assign_staff,
       canVerifyStudents: dto.can_verify_students,
       canVerifyApartments: dto.can_verify_apartments,
@@ -335,7 +341,6 @@ export class ManagementService {
   ): Promise<AdminListModeratorsResponseDto> {
     const page = await this.repository.findModerators({
       limit: query.limit,
-      ...(query.scope !== undefined ? { scope: query.scope } : {}),
       ...(query.account_status !== undefined
         ? { accountStatus: query.account_status }
         : {}),
@@ -369,7 +374,6 @@ export class ManagementService {
   ): Promise<ModeratorResponseDto> {
     const input: UpdateModeratorInput = {
       moderatorId: BigInt(moderatorId),
-      ...(dto.scope !== undefined ? { scope: dto.scope } : {}),
       ...(dto.can_assign_staff !== undefined
         ? { canAssignStaff: dto.can_assign_staff }
         : {}),
@@ -523,9 +527,35 @@ function toStaffResponse(record: StaffMemberRecord): StaffResponseDto {
     hire_date: record.hire_date.toISOString().slice(0, 10),
     working_hours: record.working_hours,
     status: record.status,
+    staff_type: record.staff_type,
     created_at: record.users.created_at.toISOString(),
     updated_at: record.updated_at.toISOString(),
   } satisfies StaffResponseDto);
+}
+
+function toAdminStaffOverviewResponse(
+  record: AdminStaffOverviewRecord,
+): AdminStaffOverviewResponseDto {
+  return AdminStaffOverviewResponseDto.create({
+    staff_id: record.staff_id.toString(),
+    user_name: record.user_name,
+    email: record.email,
+    phone_number: record.phone_number,
+    national_id: record.national_id,
+    display_name: record.display_name,
+    job_title: record.job_title,
+    salary: record.salary,
+    hire_date: record.hire_date.toISOString().slice(0, 10),
+    working_hours: record.working_hours,
+    status: record.staff_status,
+    staff_type: record.staff_type,
+    account_status: record.account_status,
+    active_assignments_count: record.active_assignments_count,
+    total_completed_count: record.total_completed_count,
+    total_declined_count: record.total_declined_count,
+    created_at: record.created_at.toISOString(),
+    updated_at: record.updated_at.toISOString(),
+  } satisfies AdminStaffOverviewResponseDto);
 }
 
 function toModeratorResponse(record: ModeratorRecord): ModeratorResponseDto {
@@ -535,7 +565,6 @@ function toModeratorResponse(record: ModeratorRecord): ModeratorResponseDto {
     email: record.users.email,
     phone_number: record.users.phone_number,
     account_status: record.users.account_status,
-    scope: record.scope,
     can_assign_staff: record.can_assign_staff,
     can_verify_students: record.can_verify_students,
     can_verify_apartments: record.can_verify_apartments,
