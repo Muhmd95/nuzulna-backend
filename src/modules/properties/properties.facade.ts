@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { AuthenticatedUser } from '../identity/public/auth.types.js';
 import { InventoryService } from './internal/inventory/inventory.service.js';
 import { ListingsService } from './internal/listings/listings.service.js';
-import { InventoryService } from './internal/inventory/inventory.service.js';
 import type {
   AmenityResponseDto,
   CreateAmenityDto,
@@ -12,12 +11,6 @@ import type {
   PublicListingSummary,
   PublicListingViewingDetails,
 } from './public/properties.types.js';
-import type { AuthenticatedUser } from '../identity/public/auth.types.js';
-import type {
-  AmenityResponseDto,
-  CreateAmenityDto,
-  UpdateAmenityDto,
-} from './public/amenities.dto.js';
 
 /** Public module entry point for cross-module property and listing queries. */
 @Injectable()
