@@ -28,7 +28,6 @@ function userRecord(overrides: Partial<AdminUserRecord> = {}): AdminUserRecord {
     user_name: 'omar_ahmed',
     email: 'omar@example.com',
     email_verified_at: new Date('2026-12-01T10:00:00.000Z'),
-    phone_number: '01001234567',
     national_id: '30101010101234',
     gender: 'male',
     birth_date: new Date('2001-01-01T00:00:00.000Z'),
@@ -147,7 +146,6 @@ describe('ManagementService', () => {
       users: {
         user_name: 'staff_omar',
         email: 'staff@nuzulna.test',
-        phone_number: null,
         account_status: 'active',
         created_at: new Date('2026-12-01T10:00:00.000Z'),
       },
@@ -185,7 +183,6 @@ describe('ManagementService', () => {
       users: {
         user_name: 'mod_sara',
         email: 'mod@nuzulna.test',
-        phone_number: null,
         account_status: 'active',
         created_at: new Date('2026-12-01T10:00:00.000Z'),
       },
@@ -213,7 +210,6 @@ describe('ManagementService', () => {
       users: {
         user_name: 'super_2',
         email: 'super2@nuzulna.test',
-        phone_number: null,
         account_status: 'active',
         created_at: new Date('2026-12-01T10:00:00.000Z'),
       },

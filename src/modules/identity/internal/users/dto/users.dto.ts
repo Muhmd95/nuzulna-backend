@@ -38,6 +38,17 @@ function livingPreferenceSchema(question: string) {
     .describe(`${question}; null means the user has not answered`);
 }
 
+const ProfilePhoneNumberSchema = z
+  .string()
+  .trim()
+  .min(7, 'Phone number must be at least 7 characters.')
+  .max(20, 'Phone number must be at most 20 characters.')
+  .regex(
+    /^[0-9+\-\s()]{7,20}$/,
+    'Phone number may contain only digits, spaces, +, -, and parentheses.',
+  )
+  .nullable();
+
 // =========================================================
 // Self profile
 // =========================================================
@@ -75,6 +86,9 @@ export const PutMyProfileSchema = z.object({
     'Okay with frequent visitors',
   ).optional(),
   ok_with_late_hours: livingPreferenceSchema('Okay with late hours').optional(),
+  phone_number: ProfilePhoneNumberSchema.optional().describe(
+    'Optional unique contact phone number',
+  ),
   profile_languages: ProfileLanguagesSchema.optional().describe(
     'Spoken languages; omitted means an empty set on PUT',
   ),
@@ -118,6 +132,9 @@ export const PatchMyProfileSchema = z
     ok_with_late_hours: livingPreferenceSchema(
       'Okay with late hours',
     ).optional(),
+    phone_number: ProfilePhoneNumberSchema.optional().describe(
+      'Optional unique contact phone number',
+    ),
     profile_languages: ProfileLanguagesSchema.optional().describe(
       'Spoken languages; when provided, replaces the previous set',
     ),
@@ -172,6 +189,10 @@ export const ProfileResponseSchema = z.object({
   profile_languages: z
     .array(ProfileLanguageSchema)
     .describe('Spoken languages'),
+  phone_number: z
+    .string()
+    .nullable()
+    .describe('Contact phone number stored on user account'),
   created_at: z.string().datetime().describe('UTC creation timestamp'),
   updated_at: z.string().datetime().describe('UTC last-update timestamp'),
 });

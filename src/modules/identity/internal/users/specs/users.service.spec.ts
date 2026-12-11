@@ -50,6 +50,7 @@ function profileRecord(overrides: Partial<ProfileRecord> = {}): ProfileRecord {
     created_at: new Date('2026-12-01T10:00:00.000Z'),
     updated_at: new Date('2026-12-02T10:00:00.000Z'),
     profile_languages: [],
+    phone_number: null,
     ...overrides,
   };
 }

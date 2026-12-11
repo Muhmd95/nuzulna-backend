@@ -20,6 +20,7 @@ const EXPECTED_MIGRATIONS = [
   '20261205000017_profiles_living_preferences',
   '20261205152752_added_public_id_to_apartment_photos',
   '20261210000018_operations_foundation',
+  '20261211000019_move_phone_number_to_profiles',
 ];
 
 const EXPECTED_TABLES = [

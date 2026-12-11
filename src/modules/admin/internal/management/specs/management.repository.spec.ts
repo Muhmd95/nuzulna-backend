@@ -108,7 +108,6 @@ describe('ManagementRepository', () => {
       users: {
         user_name: 'inspector_1',
         email: 'inspector@nuzulna.test',
-        phone_number: null,
         account_status: 'active',
         created_at: new Date('2026-12-01T10:00:00.000Z'),
       },

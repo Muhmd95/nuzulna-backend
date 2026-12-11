@@ -105,9 +105,6 @@ export class ManagementService {
       userId: BigInt(userId),
       ...(dto.user_name !== undefined ? { userName: dto.user_name } : {}),
       ...(dto.email !== undefined ? { email: dto.email } : {}),
-      ...(dto.phone_number !== undefined
-        ? { phoneNumber: dto.phone_number }
-        : {}),
       ...(dto.national_id !== undefined
         ? (() => {
             const details = extractEgyptianNationalIdDetails(dto.national_id);
@@ -204,9 +201,6 @@ export class ManagementService {
       nationalId: dto.national_id,
       birthDate,
       gender,
-      ...(dto.phone_number !== undefined
-        ? { phoneNumber: dto.phone_number }
-        : {}),
       jobTitle: dto.job_title,
       salary: dto.salary,
       hireDate: new Date(`${dto.hire_date}T00:00:00.000Z`),
@@ -315,9 +309,6 @@ export class ManagementService {
       nationalId: dto.national_id,
       birthDate,
       gender,
-      ...(dto.phone_number !== undefined
-        ? { phoneNumber: dto.phone_number }
-        : {}),
       canAssignStaff: dto.can_assign_staff,
       canVerifyStudents: dto.can_verify_students,
       canVerifyApartments: dto.can_verify_apartments,
@@ -433,9 +424,6 @@ export class ManagementService {
       nationalId: dto.national_id,
       birthDate,
       gender,
-      ...(dto.phone_number !== undefined
-        ? { phoneNumber: dto.phone_number }
-        : {}),
     });
 
     this.logger.log(
@@ -498,7 +486,6 @@ function toAdminUserResponse(record: AdminUserRecord): AdminUserResponseDto {
     user_name: record.user_name,
     email: record.email,
     email_verified_at: record.email_verified_at?.toISOString() ?? null,
-    phone_number: record.phone_number,
     national_id: record.national_id,
     gender: record.gender,
     birth_date: record.birth_date
@@ -520,7 +507,6 @@ function toStaffResponse(record: StaffMemberRecord): StaffResponseDto {
     staff_id: record.staff_id.toString(),
     user_name: record.users.user_name,
     email: record.users.email,
-    phone_number: record.users.phone_number,
     account_status: record.users.account_status,
     job_title: record.job_title,
     salary: record.salary,
@@ -563,7 +549,6 @@ function toModeratorResponse(record: ModeratorRecord): ModeratorResponseDto {
     moderator_id: record.moderator_id.toString(),
     user_name: record.users.user_name,
     email: record.users.email,
-    phone_number: record.users.phone_number,
     account_status: record.users.account_status,
     can_assign_staff: record.can_assign_staff,
     can_verify_students: record.can_verify_students,
@@ -581,7 +566,6 @@ function toAdminAccountResponse(record: AdminRecord): AdminAccountResponseDto {
     admin_id: record.admin_id.toString(),
     user_name: record.users.user_name,
     email: record.users.email,
-    phone_number: record.users.phone_number,
     account_status: record.users.account_status,
     created_at: record.users.created_at.toISOString(),
     updated_at: record.updated_at.toISOString(),

@@ -34,7 +34,6 @@ const USER_SELECT = {
   user_name: true,
   email: true,
   email_verified_at: true,
-  phone_number: true,
   national_id: true,
   gender: true,
   birth_date: true,
@@ -64,7 +63,6 @@ const STAFF_SELECT = {
     select: {
       user_name: true,
       email: true,
-      phone_number: true,
       account_status: true,
       created_at: true,
     },
@@ -105,7 +103,6 @@ const MODERATOR_SELECT = {
     select: {
       user_name: true,
       email: true,
-      phone_number: true,
       account_status: true,
       created_at: true,
     },
@@ -119,7 +116,6 @@ const ADMIN_SELECT = {
     select: {
       user_name: true,
       email: true,
-      phone_number: true,
       account_status: true,
       created_at: true,
     },
@@ -156,7 +152,6 @@ export class ManagementRepository {
           OR: [
             { user_name: { contains: input.search, mode: 'insensitive' } },
             { email: { contains: input.search, mode: 'insensitive' } },
-            { phone_number: { contains: input.search, mode: 'insensitive' } },
             { national_id: { contains: input.search } },
             { gender: { equals: input.search as gender_type } },
           ],
@@ -228,8 +223,6 @@ export class ManagementRepository {
       const data: Prisma.usersUpdateInput = {};
       if (input.userName !== undefined) data.user_name = input.userName;
       if (input.email !== undefined) data.email = input.email;
-      if (input.phoneNumber !== undefined)
-        data.phone_number = input.phoneNumber;
       if (input.nationalId !== undefined) {
         data.national_id = input.nationalId;
         data.gender = input.gender ?? null;
@@ -710,7 +703,6 @@ async function createProvisionedUserInTx(
       user_name: input.userName,
       email: input.email,
       email_verified_at: new Date(),
-      phone_number: input.phoneNumber ?? null,
       national_id: input.nationalId,
       birth_date: input.birthDate,
       gender: input.gender,

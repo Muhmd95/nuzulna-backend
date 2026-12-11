@@ -268,6 +268,7 @@ Table profiles {
   ok_with_pets Boolean
   ok_with_guests Boolean
   ok_with_late_hours Boolean
+  phone_number String [unique]
   profile_languages profile_languages [not null]
   users users [not null]
 
@@ -416,7 +417,6 @@ Table users {
   user_name String [unique, not null]
   email String [unique, not null]
   email_verified_at DateTime
-  phone_number String [unique]
   national_id String [unique, not null]
   gender gender_type
   birth_date DateTime
