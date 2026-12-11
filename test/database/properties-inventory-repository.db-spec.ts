@@ -174,7 +174,7 @@ describe('InventoryRepository (PostgreSQL)', () => {
 
           throw new RollbackTransactionSignal();
         },
-        { timeout: 15_000 },
+        { maxWait: 10_000, timeout: 30_000 },
       );
     } catch (error: unknown) {
       if (!(error instanceof RollbackTransactionSignal)) {
