@@ -45,7 +45,7 @@ flowchart LR
 1. The frontend sends `multipart/form-data` with the image file(s) to a **domain endpoint**.
 2. Nest's `FileInterceptor` / `FilesInterceptor` with `createImageMulterOptions()` parses the file into memory (`memoryStorage()`, zero disk temp files) and rejects unsupported MIME types or oversized files immediately.
 3. The domain service checks domain rules (auth, ownership, photo count limits) and calls `CloudinaryService.uploadImage(...)` or `uploadImages(...)`.
-4. `CloudinaryService` validates the buffer, streams it directly to Cloudinary (`upload_stream`), enforces `allowed_formats` (`jpg,jpeg,png,webp,avif` by default), and converts the stored asset to **WebP** (`format: 'webp'`) to save storage space.
+4. `CloudinaryService` validates the buffer (size, MIME type, and image header bytes against `allowedFormats`, `jpg,jpeg,png,webp,avif` by default), streams it directly to Cloudinary (`upload_stream`), and converts the stored asset to **WebP** (`format: 'webp'`) on Cloudinary's servers before saving.
 5. Cloudinary returns `{ public_id, secure_url, width, height, format, bytes }`, which the domain service saves in PostgreSQL.
 
 ```mermaid
@@ -68,7 +68,7 @@ sequenceDiagram
         MUL->>DOM: Passes Express.Multer.File
         Note over DOM: Enforces auth, ownership & DB rules
         DOM->>CLD_SVC: uploadImage(file, { folder, publicIdPrefix })
-        CLD_SVC->>CLD: upload_stream (format: "webp", allowed_formats)
+        CLD_SVC->>CLD: upload_stream (format: "webp")
         Note over CLD: Converts image to WebP before saving
         CLD-->>CLD_SVC: { public_id, secure_url, width, height, format: "webp", bytes }
         CLD_SVC-->>DOM: UploadedImageDto
@@ -153,7 +153,7 @@ Returns NestJS `MulterOptions` using `memoryStorage()` (zero disk temp files):
 - `folder` (`string`, required): Subfolder relative to `CLOUDINARY_BASE_FOLDER` (e.g., `'avatars'` or `'apartments/42'`).
 - `publicIdPrefix` (`string`, default `'img'`): Prefix for UUID-based `public_id`.
 - `publicId` (`string`, optional): Explicit asset ID (e.g., `'user_42'` with `overwrite: true`).
-- `allowedFormats` (`readonly string[]`, default `['jpg', 'jpeg', 'png', 'webp', 'avif']`).
+- `allowedFormats` (`readonly string[]`, default `['jpg', 'jpeg', 'png', 'webp', 'avif']`): Enforced locally against the uploaded file header bytes before streaming to Cloudinary.
 - `storageFormat` (`string`, default `'webp'`): Format Cloudinary converts and stores the image as.
 - `deliveryType` (`'upload' | 'authenticated'`, default `'upload'`).
 - `overwrite` (`boolean`, default `false`).
@@ -166,7 +166,7 @@ All errors are mapped to `DomainError` (`src/shared/errors/index.js`) and format
 | Missing `CLOUDINARY_*` credentials | `INTERNAL` (`500`) | `CLOUDINARY_NOT_CONFIGURED` |
 | Missing/empty file buffer | `VALIDATION` (`400`) | `FILE_REQUIRED` |
 | File exceeds `UPLOAD_MAX_FILE_SIZE_MB` | `VALIDATION` (`400`) / Multer `413` | `FILE_TOO_LARGE` / `LIMIT_FILE_SIZE` |
-| Unsupported MIME type | `VALIDATION` (`400`) | `INVALID_IMAGE_MIME_TYPE` |
+| Unsupported MIME type or invalid/disallowed image file format | `VALIDATION` (`400`) | `INVALID_IMAGE_MIME_TYPE`, `INVALID_IMAGE_FORMAT` |
 | Invalid `folder`, `publicId`, `allowedFormats`, `storageFormat`, or empty/oversized batch | `VALIDATION` (`400`) | `INVALID_MEDIA_FOLDER`, `INVALID_MEDIA_PUBLIC_ID`, `INVALID_ALLOWED_FORMATS`, `INVALID_STORAGE_FORMAT`, `FILES_REQUIRED`, `TOO_MANY_FILES`, `EMPTY_MEDIA_PUBLIC_IDS`, `TOO_MANY_MEDIA_PUBLIC_IDS` |
 | Cloudinary HTTP `400` | `VALIDATION` (`400`) | `CLOUDINARY_INVALID_REQUEST` |
 | Cloudinary HTTP `401` / `403` | `INTERNAL` (`500`) | `CLOUDINARY_AUTH_FAILED` |

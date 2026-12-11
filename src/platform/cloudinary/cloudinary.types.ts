@@ -53,7 +53,7 @@ export interface UploadImageOptions {
   readonly publicIdPrefix?: string | undefined;
   /** Optional explicit public_id; when omitted, a UUID-based public_id is generated. */
   readonly publicId?: string | undefined;
-  /** Allowed input formats enforced by Cloudinary (defaults to jpg,jpeg,png,webp,avif). */
+  /** Allowed input formats verified against file header bytes before uploading (defaults to jpg,jpeg,png,webp,avif). */
   readonly allowedFormats?: readonly string[] | undefined;
   /** Allowed MIME types checked on the Multer buffer before streaming (defaults to jpeg, png, webp, avif). */
   readonly allowedMimeTypes?: readonly string[] | undefined;
