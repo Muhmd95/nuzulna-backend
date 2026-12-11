@@ -78,7 +78,7 @@ No ORM layer has been added: repositories use raw SQL via `pg`.
 ## Database
 
 Migrations are hand-written PostgreSQL in
-[`prisma/migrations`](prisma/migrations/README.md) (mirrored in [`docs/database/ddl`](docs/database/ddl/)).
+[`prisma/migrations`](prisma/migrations/README.md).
 The Prisma schema defines no models; `prisma migrate deploy` only executes the
 SQL files in dependency order.
 

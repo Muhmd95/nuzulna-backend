@@ -1,4 +1,4 @@
-import { validateEnv } from './env.schema.js';
+﻿import { validateEnv } from './env.schema.js';
 
 describe('envSchema', () => {
   const validBase = {
@@ -103,5 +103,23 @@ describe('envSchema', () => {
     });
     expect(validCloudinary.CLOUDINARY_CLOUD_NAME).toBe('demo-cloud');
     expect(validCloudinary.CLOUDINARY_BASE_FOLDER).toBe('nuzulna/prod');
+  });
+
+  it('applies default mailer values and rejects partial SMTP auth credentials', () => {
+    const parsed = validateEnv({
+      ...validBase,
+    });
+
+    expect(parsed.MAIL_HOST).toBeUndefined();
+    expect(parsed.MAIL_PORT).toBe(587);
+    expect(parsed.MAIL_SECURE).toBe(false);
+    expect(parsed.MAIL_FROM).toBe('Nuzulna <no-reply@nuzulna.local>');
+
+    expect(() =>
+      validateEnv({
+        ...validBase,
+        MAIL_USER: 'smtp-user',
+      }),
+    ).toThrow(/MAIL_PASS/);
   });
 });

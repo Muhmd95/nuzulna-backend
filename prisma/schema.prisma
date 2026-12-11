@@ -1,7 +1,7 @@
 generator client {
   provider        = "prisma-client"
   output          = "../src/generated/prisma"
-  previewFeatures = ["partialIndexes"]
+  previewFeatures = ["partialIndexes", "views"]
 }
 
 generator dbml {
@@ -103,9 +103,11 @@ model assignment_events {
   note              String?
   from_staff_id     BigInt?
   to_staff_id       BigInt?
-  actor_mod_id      BigInt?
-  moderators        moderators?             @relation(fields: [actor_mod_id], references: [moderator_id], onUpdate: NoAction, map: "fk_assignment_events_actor")
+  actor_user_id     BigInt?
+  users             users?                  @relation(fields: [actor_user_id], references: [user_id], onDelete: SetNull, onUpdate: NoAction, map: "fk_assignment_events_actor")
   staff_assignments staff_assignments       @relation(fields: [assignment_id], references: [assignment_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_assignment_events_assignment")
+
+  @@index([assignment_id, occurred_at(sort: Desc), event_id(sort: Desc)], map: "idx_assignment_events_assignment_time")
 }
 
 model campuses {
@@ -205,17 +207,15 @@ model listings {
 }
 
 model moderators {
-  scope                 moderation_scope_type @default(all)
-  can_assign_staff      Boolean               @default(true)
-  can_verify_students   Boolean               @default(true)
-  can_verify_apartments Boolean               @default(true)
-  can_moderate_reviews  Boolean               @default(true)
-  can_moderate_listings Boolean               @default(true)
-  can_manage_users      Boolean               @default(true)
-  updated_at            DateTime              @default(now()) @db.Timestamp(6)
-  moderator_id          BigInt                @id
-  assignment_events     assignment_events[]
-  users                 users                 @relation(fields: [moderator_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_moderators_user")
+  can_assign_staff      Boolean             @default(true)
+  can_verify_students   Boolean             @default(true)
+  can_verify_apartments Boolean             @default(true)
+  can_moderate_reviews  Boolean             @default(true)
+  can_moderate_listings Boolean             @default(true)
+  can_manage_users      Boolean             @default(true)
+  updated_at            DateTime            @default(now()) @db.Timestamp(6)
+  moderator_id          BigInt              @id
+  users                 users               @relation(fields: [moderator_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_moderators_user")
   staff_assignments     staff_assignments[]
 }
 
@@ -343,10 +343,13 @@ model staff {
   hire_date         DateTime            @db.Date
   working_hours     Int
   status            staff_status        @default(active)
+  staff_type        staff_type          @default(field)
   updated_at        DateTime            @default(now()) @db.Timestamp(6)
   staff_id          BigInt              @id
   users             users               @relation(fields: [staff_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_staff_user")
   staff_assignments staff_assignments[]
+
+  @@index([status, staff_type], map: "idx_staff_status_type")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -377,6 +380,12 @@ model staff_assignments {
   staff                 staff                  @relation(fields: [staff_id], references: [staff_id], onUpdate: NoAction, map: "fk_staff_assignments_staff")
   verification_requests verification_requests?
   viewing_requests      viewing_requests?
+
+  @@index([created_at(sort: Desc), assignment_id(sort: Desc)], map: "idx_staff_assignments_created_keyset")
+  @@index([staff_id, work_status], map: "idx_staff_assignments_staff_status")
+  @@index([assigned_by_mod_id, work_status, created_at(sort: Desc), assignment_id(sort: Desc)], map: "idx_staff_assignments_mod_status")
+  @@index([concern_code, work_status], map: "idx_staff_assignments_concern_status")
+  @@index([staff_id, scheduled_start, scheduled_end], map: "idx_staff_assignments_staff_schedule", where: raw("(scheduled_start IS NOT NULL)"))
 }
 
 model universities {
@@ -430,6 +439,7 @@ model users {
   created_at          DateTime              @default(now()) @db.Timestamptz(6)
   updated_at          DateTime              @default(now()) @db.Timestamptz(6)
   admins              admins?
+  assignment_events   assignment_events[]
   landlords           landlords?
   moderators          moderators?
   oauth_accounts      oauth_accounts[]
@@ -533,11 +543,9 @@ enum assignment_event_type {
   accepted
   started
   completed
-  handed_over
   cancelled
   declined
   no_show
-  note_added
 }
 
 enum assignment_priority {
@@ -552,7 +560,6 @@ enum assignment_work_status {
   accepted
   in_progress
   completed
-  handed_over
   cancelled
   declined
   no_show
@@ -619,16 +626,6 @@ enum listing_status {
   archived
 }
 
-enum moderation_scope_type {
-  all
-  verifications
-  viewings
-  applications
-  extensions
-  maintenance
-  reviews
-}
-
 enum payment_frequency {
   monthly
   quarterly
@@ -650,6 +647,11 @@ enum staff_status {
   active
   on_leave
   inactive
+}
+
+enum staff_type {
+  field
+  office
 }
 
 enum student_verification_status {
@@ -692,4 +694,44 @@ enum viewing_request_status {
   approved
   refused
   cancelled
+}
+
+view v_moderator_staff_directory {
+  staff_id                 BigInt         @unique
+  user_name                String         @db.Citext
+  email                    String         @db.Citext
+  phone_number             String?        @db.VarChar(20)
+  display_name             String?
+  profile_picture_url      String?
+  job_title                String         @db.VarChar(100)
+  staff_type               staff_type
+  working_hours            Int
+  staff_status             staff_status
+  account_status           account_status
+  active_assignments_count Int
+  in_progress_count        Int
+  completed_today_count    Int
+  created_at               DateTime       @db.Timestamptz(6)
+  updated_at               DateTime       @db.Timestamp(6)
+}
+
+view v_admin_staff_overview {
+  staff_id                 BigInt         @unique
+  user_name                String         @db.Citext
+  email                    String         @db.Citext
+  phone_number             String?        @db.VarChar(20)
+  national_id              String         @db.VarChar(14)
+  display_name             String?
+  job_title                String         @db.VarChar(100)
+  staff_type               staff_type
+  salary                   Int
+  hire_date                DateTime       @db.Date
+  working_hours            Int
+  staff_status             staff_status
+  account_status           account_status
+  active_assignments_count Int
+  total_completed_count    Int
+  total_declined_count     Int
+  created_at               DateTime       @db.Timestamptz(6)
+  updated_at               DateTime       @db.Timestamp(6)
 }

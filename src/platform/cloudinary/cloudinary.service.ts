@@ -27,13 +27,16 @@ import {
 } from './dto/cloudinary.dto.js';
 
 const IDENTIFIER_PATTERN = /^[a-zA-Z0-9_-]+$/;
+const MIN_IMAGE_HEADER_BYTES = 12;
 
 /**
  * Generic Cloudinary platform service using Multer memory buffers.
  *
  * Exposes `upload` and `delete` operations for domain modules:
- * - Streams Multer file buffers directly to Cloudinary via `upload_stream`
- *   (no temp files written to disk) and converts images to WebP before saving.
+ * - Validates file size, MIME type, and actual image header bytes against `allowedFormats`,
+ *   then streams Multer file buffers directly to Cloudinary via `upload_stream`
+ *   (no temp files written to disk) with `format` (default `webp`) so Cloudinary converts
+ *   all accepted uploads before saving.
  * - Deletes single or batched assets with CDN cache invalidation and `DomainError` mapping.
  */
 @Injectable()
@@ -53,23 +56,29 @@ export class CloudinaryService {
     options: UploadImageOptions,
   ): Promise<UploadedImageDto> {
     const credentials = this.requireCredentials();
-    const validFile = validateUploadedFile(file, options, credentials);
+    const allowedFormats = resolveAllowedFormats(options.allowedFormats);
+    const validFile = validateUploadedFile(
+      file,
+      options,
+      credentials,
+      allowedFormats,
+    );
     const relativeFolder = validateFolder(options.folder);
     const fullFolder = `${credentials.baseFolder.replace(/\/+$/, '')}/${relativeFolder}`;
 
-    const allowedFormats = resolveAllowedFormats(options.allowedFormats);
     const storageFormat = resolveStorageFormat(options.storageFormat);
     const deliveryType = options.deliveryType ?? MediaDeliveryType.UPLOAD;
     const publicId = resolvePublicId(options.publicId, options.publicIdPrefix);
 
     this.configureClient(credentials);
 
+    // Omit `allowed_formats` from Cloudinary upload params because Cloudinary skips `format`
+    // conversion for any asset whose input format is listed in `allowed_formats`.
     const uploadOptions: UploadApiOptions = {
       folder: fullFolder,
       public_id: publicId,
       resource_type: 'image',
       type: deliveryType,
-      allowed_formats: [...allowedFormats],
       format: storageFormat,
       overwrite: options.overwrite ?? false,
     };
@@ -119,8 +128,9 @@ export class CloudinaryService {
     }
 
     // Validate all files up front before streaming any of them to Cloudinary.
+    const allowedFormats = resolveAllowedFormats(options.allowedFormats);
     for (const file of files) {
-      validateUploadedFile(file, options, credentials);
+      validateUploadedFile(file, options, credentials, allowedFormats);
     }
     validateFolder(options.folder);
 
@@ -308,6 +318,7 @@ function validateUploadedFile(
   file: MulterUploadedFile | undefined,
   options: UploadImageOptions,
   credentials: CloudinaryCredentials,
+  allowedFormats: readonly string[],
 ): MulterUploadedFile {
   if (!file || !Buffer.isBuffer(file.buffer) || file.buffer.length === 0) {
     throw DomainError.validation(
@@ -335,7 +346,85 @@ function validateUploadedFile(
     );
   }
 
+  const detectedFormat = detectImageFormat(file.buffer);
+  const normalizedAllowedFormats = new Set(
+    allowedFormats.map(normalizeImageFormatAlias),
+  );
+  if (
+    detectedFormat === undefined ||
+    !normalizedAllowedFormats.has(detectedFormat)
+  ) {
+    throw DomainError.validation(
+      'INVALID_IMAGE_FORMAT',
+      `Unsupported or invalid image file format${detectedFormat ? ` "${detectedFormat}"` : ''}. Allowed formats: ${allowedFormats.join(', ')}.`,
+    );
+  }
+
   return file;
+}
+
+function normalizeImageFormatAlias(format: string): string {
+  return format === 'jpg' ? 'jpeg' : format;
+}
+
+function detectImageFormat(buffer: Buffer): string | undefined {
+  if (buffer.length < MIN_IMAGE_HEADER_BYTES) {
+    return undefined;
+  }
+
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'jpeg';
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return 'png';
+  }
+
+  // WebP: RIFF....WEBP
+  if (
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'webp';
+  }
+
+  // GIF: GIF87a / GIF89a (detected so spoofed GIFs are named clearly when rejected)
+  const header6 = buffer.subarray(0, 6).toString('ascii');
+  if (header6 === 'GIF87a' || header6 === 'GIF89a') {
+    return 'gif';
+  }
+
+  // AVIF: ISO-BMFF `ftyp` box with `avif` or `avis` major/compatible brand
+  if (buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const boxSize = buffer.readUInt32BE(0);
+    const ftypEnd =
+      boxSize >= MIN_IMAGE_HEADER_BYTES
+        ? Math.min(boxSize, buffer.length)
+        : Math.min(32, buffer.length);
+    for (let offset = 8; offset + 4 <= ftypEnd; offset += 4) {
+      // Skip minor_version field at bytes 12..15.
+      if (offset === 12) {
+        continue;
+      }
+      const brand = buffer.subarray(offset, offset + 4).toString('ascii');
+      if (brand === 'avif' || brand === 'avis') {
+        return 'avif';
+      }
+    }
+  }
+
+  return undefined;
 }
 
 function validateFolder(folder: string): string {

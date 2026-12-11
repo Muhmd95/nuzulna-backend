@@ -15,6 +15,7 @@ import {
   type AdminListStaffInput,
   type AdminListUsersInput,
   type AdminRecord,
+  type AdminStaffOverviewRecord,
   type AdminUpdateUserInput,
   type AdminUserRecord,
   type BaseProvisionInput,
@@ -57,6 +58,7 @@ const STAFF_SELECT = {
   hire_date: true,
   working_hours: true,
   status: true,
+  staff_type: true,
   updated_at: true,
   users: {
     select: {
@@ -69,9 +71,29 @@ const STAFF_SELECT = {
   },
 } satisfies Prisma.staffSelect;
 
+const ADMIN_STAFF_OVERVIEW_SELECT = {
+  staff_id: true,
+  user_name: true,
+  email: true,
+  phone_number: true,
+  national_id: true,
+  display_name: true,
+  job_title: true,
+  staff_type: true,
+  salary: true,
+  hire_date: true,
+  working_hours: true,
+  staff_status: true,
+  account_status: true,
+  active_assignments_count: true,
+  total_completed_count: true,
+  total_declined_count: true,
+  created_at: true,
+  updated_at: true,
+} satisfies Prisma.v_admin_staff_overviewSelect;
+
 const MODERATOR_SELECT = {
   moderator_id: true,
-  scope: true,
   can_assign_staff: true,
   can_verify_students: true,
   can_verify_apartments: true,
@@ -353,6 +375,7 @@ export class ManagementRepository {
             hire_date: input.hireDate,
             working_hours: input.workingHours,
             status: input.status,
+            staff_type: input.staffType,
           },
           select: STAFF_SELECT,
         });
@@ -364,22 +387,22 @@ export class ManagementRepository {
 
   async findStaff(
     input: AdminListStaffInput,
-  ): Promise<KeysetPage<StaffMemberRecord>> {
+  ): Promise<KeysetPage<AdminStaffOverviewRecord>> {
     try {
-      const filters: Prisma.staffWhereInput[] = [];
-      if (input.status !== undefined) filters.push({ status: input.status });
+      const filters: Prisma.v_admin_staff_overviewWhereInput[] = [];
+      if (input.status !== undefined) {
+        filters.push({ staff_status: input.status });
+      }
+      if (input.staffType !== undefined) {
+        filters.push({ staff_type: input.staffType });
+      }
       if (input.search !== undefined) {
         filters.push({
           OR: [
             { job_title: { contains: input.search, mode: 'insensitive' } },
-            {
-              users: {
-                user_name: { contains: input.search, mode: 'insensitive' },
-              },
-            },
-            {
-              users: { email: { contains: input.search, mode: 'insensitive' } },
-            },
+            { user_name: { contains: input.search, mode: 'insensitive' } },
+            { email: { contains: input.search, mode: 'insensitive' } },
+            { display_name: { contains: input.search, mode: 'insensitive' } },
           ],
         });
       }
@@ -395,20 +418,20 @@ export class ManagementRepository {
       ) {
         filters.push({
           OR: [
-            { users: { created_at: { lt: input.afterCreatedAt } } },
+            { created_at: { lt: input.afterCreatedAt } },
             {
-              users: { created_at: input.afterCreatedAt },
+              created_at: input.afterCreatedAt,
               staff_id: { lt: input.afterUserId },
             },
           ],
         });
       }
 
-      const rows = await this.prisma.staff.findMany({
+      const rows = await this.prisma.v_admin_staff_overview.findMany({
         ...(filters.length > 0 ? { where: { AND: filters } } : {}),
-        orderBy: [{ users: { created_at: 'desc' } }, { staff_id: 'desc' }],
+        orderBy: [{ created_at: 'desc' }, { staff_id: 'desc' }],
         take: input.limit + 1,
-        select: STAFF_SELECT,
+        select: ADMIN_STAFF_OVERVIEW_SELECT,
       });
 
       return toKeysetPage(rows, input.limit);
@@ -425,6 +448,7 @@ export class ManagementRepository {
       if (input.workingHours !== undefined)
         data.working_hours = input.workingHours;
       if (input.status !== undefined) data.status = input.status;
+      if (input.staffType !== undefined) data.staff_type = input.staffType;
 
       const updated = await this.prisma.staff.update({
         where: { staff_id: input.staffId },
@@ -470,7 +494,6 @@ export class ManagementRepository {
         return await tx.moderators.create({
           data: {
             moderator_id: userId,
-            scope: input.scope,
             can_assign_staff: input.canAssignStaff,
             can_verify_students: input.canVerifyStudents,
             can_verify_apartments: input.canVerifyApartments,
@@ -491,7 +514,6 @@ export class ManagementRepository {
   ): Promise<KeysetPage<ModeratorRecord>> {
     try {
       const filters: Prisma.moderatorsWhereInput[] = [];
-      if (input.scope !== undefined) filters.push({ scope: input.scope });
       if (input.accountStatus !== undefined) {
         filters.push({ users: { account_status: input.accountStatus } });
       }
@@ -540,7 +562,6 @@ export class ManagementRepository {
   async updateModerator(input: UpdateModeratorInput): Promise<ModeratorRecord> {
     try {
       const data: Prisma.moderatorsUpdateInput = {};
-      if (input.scope !== undefined) data.scope = input.scope;
       if (input.canAssignStaff !== undefined)
         data.can_assign_staff = input.canAssignStaff;
       if (input.canVerifyStudents !== undefined)

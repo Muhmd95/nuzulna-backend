@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
+import type { PropertiesFacade } from '../../../../properties/properties.facade.js';
+import type {
+  CreateAmenityDto,
+  UpdateAmenityDto,
+} from '../../../../properties/public/amenities.dto.js';
 import type {
   AdminListUsersQueryDto,
   AdminUpdateUserDto,
@@ -41,11 +46,19 @@ function createSut() {
     demoteAdmin: vi.fn(),
   };
 
+  const propertiesFacadeMock = {
+    createAmenity: vi.fn(),
+    updateAmenity: vi.fn(),
+    deleteAmenity: vi.fn(),
+  };
+
   return {
     controller: new ManagementController(
       serviceMock as unknown as ManagementService,
+      propertiesFacadeMock as unknown as PropertiesFacade,
     ),
     serviceMock,
+    propertiesFacadeMock,
   };
 }
 
@@ -125,5 +138,32 @@ describe('ManagementController', () => {
     expect(serviceMock.revokeModerator).toHaveBeenCalledWith(ADMIN_ACTOR, '11');
     expect(serviceMock.createAdmin).toHaveBeenCalledWith(ADMIN_ACTOR, adminDto);
     expect(serviceMock.demoteAdmin).toHaveBeenCalledWith(ADMIN_ACTOR, '12');
+  });
+
+  it('delegates admin amenity catalog endpoints to PropertiesFacade', async () => {
+    const { controller, propertiesFacadeMock } = createSut();
+    const createDto = {
+      name: 'Wi-Fi',
+      category: 'connectivity',
+    } as CreateAmenityDto;
+    const updateDto = { name: 'Fiber Wi-Fi' } as UpdateAmenityDto;
+
+    await controller.createAmenity(ADMIN_ACTOR, createDto);
+    await controller.updateAmenity(ADMIN_ACTOR, { amenityId: '3' }, updateDto);
+    await controller.deleteAmenity(ADMIN_ACTOR, { amenityId: '3' });
+
+    expect(propertiesFacadeMock.createAmenity).toHaveBeenCalledWith(
+      ADMIN_ACTOR,
+      createDto,
+    );
+    expect(propertiesFacadeMock.updateAmenity).toHaveBeenCalledWith(
+      ADMIN_ACTOR,
+      '3',
+      updateDto,
+    );
+    expect(propertiesFacadeMock.deleteAmenity).toHaveBeenCalledWith(
+      ADMIN_ACTOR,
+      '3',
+    );
   });
 });

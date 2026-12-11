@@ -42,5 +42,3 @@ dependency order:
    `CREATE EXTENSION IF NOT EXISTS`). `CREATE TYPE` and `CREATE TABLE` are
    intentionally not guarded so mistakes surface immediately.
 4. Run `npm run db:deploy` followed by `npm run test:db`.
-5. Mirror the same change in `docs/database/ddl/` so the readable design docs
-   stay in sync with the executable migrations.

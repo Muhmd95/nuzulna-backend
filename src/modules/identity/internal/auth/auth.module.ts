@@ -7,7 +7,7 @@ import { AuthenticationRepository } from './auth.repository.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import {
-  DevVerificationEmailAdapter,
+  SmtpVerificationEmailAdapter,
   VERIFICATION_EMAIL_PORT,
 } from './ports/verification-email.port.js';
 
@@ -31,7 +31,7 @@ import {
     RolesGuard,
     {
       provide: VERIFICATION_EMAIL_PORT,
-      useClass: DevVerificationEmailAdapter,
+      useClass: SmtpVerificationEmailAdapter,
     },
   ],
   exports: [AuthenticationService, JwtAuthGuard, RolesGuard, JwtModule],

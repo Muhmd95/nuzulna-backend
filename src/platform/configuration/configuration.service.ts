@@ -115,6 +115,34 @@ export class ConfigurationService {
     );
   }
 
+  get mailHost(): EnvConfig['MAIL_HOST'] {
+    return this.get('MAIL_HOST');
+  }
+
+  get mailPort(): EnvConfig['MAIL_PORT'] {
+    return this.get('MAIL_PORT');
+  }
+
+  get mailSecure(): EnvConfig['MAIL_SECURE'] {
+    return this.get('MAIL_SECURE');
+  }
+
+  get mailUser(): EnvConfig['MAIL_USER'] {
+    return this.get('MAIL_USER');
+  }
+
+  get mailPass(): EnvConfig['MAIL_PASS'] {
+    return this.get('MAIL_PASS');
+  }
+
+  get mailFrom(): EnvConfig['MAIL_FROM'] {
+    return this.get('MAIL_FROM');
+  }
+
+  get isMailerConfigured(): boolean {
+    return Boolean(this.mailHost);
+  }
+
   get isProduction(): boolean {
     return this.nodeEnv === 'production';
   }

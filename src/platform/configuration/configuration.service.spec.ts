@@ -26,6 +26,9 @@ describe('ConfigurationService', () => {
     CLOUDINARY_API_SECRET: undefined,
     CLOUDINARY_BASE_FOLDER: 'nuzulna',
     UPLOAD_MAX_FILE_SIZE_MB: 5,
+    MAIL_PORT: 587,
+    MAIL_SECURE: false,
+    MAIL_FROM: 'Nuzulna <no-reply@nuzulna.local>',
   };
 
   const mockConfigService = {

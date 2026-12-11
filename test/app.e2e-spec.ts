@@ -8,6 +8,8 @@ import { AppModule } from './../src/app.module.js';
 import { ManagementRepository } from '../src/modules/admin/internal/management/management.repository.js';
 import { AuthenticationRepository } from '../src/modules/identity/internal/auth/auth.repository.js';
 import { UsersRepository } from '../src/modules/identity/internal/users/users.repository.js';
+import { AssignmentsRepository } from '../src/modules/operations/internal/assignments/assignments.repository.js';
+import { SchedulesRepository } from '../src/modules/operations/internal/schedules/schedules.repository.js';
 import { InventoryRepository } from '../src/modules/properties/internal/inventory/inventory.repository.js';
 import {
   CurrentUser,
@@ -711,15 +713,23 @@ describe('Admin API & RolesGuard (e2e)', () => {
       .expect(403);
   });
 
-  it('allows moderators on GET /api/v1/admin/staff while keeping POST /api/v1/admin/staff admin-only', async () => {
+  it('blocks moderators from GET /api/v1/admin/staff (admin-only HR view)', async () => {
     findStaffMock.mockResolvedValue({ items: [], hasMore: false });
 
-    const listRes = await request(app.getHttpServer())
+    const modRes = await request(app.getHttpServer())
       .get('/api/v1/admin/staff')
       .set('Authorization', `Bearer ${await tokenFor('moderator', '20')}`)
-      .expect(200);
+      .expect(403);
+    expect(modRes.body).toMatchObject({
+      statusCode: 403,
+      errorCode: 'INSUFFICIENT_ROLE',
+    });
 
-    expect(listRes.body).toEqual({
+    const adminRes = await request(app.getHttpServer())
+      .get('/api/v1/admin/staff')
+      .set('Authorization', `Bearer ${await tokenFor('admin', '1')}`)
+      .expect(200);
+    expect(adminRes.body).toEqual({
       items: [],
       next_cursor: null,
       has_more: false,
@@ -736,6 +746,7 @@ describe('Admin API & RolesGuard (e2e)', () => {
       hire_date: new Date('2026-12-01T00:00:00.000Z'),
       working_hours: 40,
       status: 'active',
+      staff_type: 'field',
       updated_at: new Date('2026-12-01T10:00:00.000Z'),
       users: {
         user_name: 'staff_1',
@@ -765,12 +776,12 @@ describe('Admin API & RolesGuard (e2e)', () => {
       staff_id: '10',
       user_name: 'staff_1',
       account_status: 'active',
+      staff_type: 'field',
       hire_date: '2026-12-01',
     });
 
     createModeratorMock.mockResolvedValue({
       moderator_id: 11n,
-      scope: 'all',
       can_assign_staff: true,
       can_verify_students: true,
       can_verify_apartments: true,
@@ -801,8 +812,9 @@ describe('Admin API & RolesGuard (e2e)', () => {
     expect(modRes.body).toMatchObject({
       moderator_id: '11',
       user_name: 'mod_1',
-      scope: 'all',
+      can_assign_staff: true,
     });
+    expect(modRes.body.scope).toBeUndefined();
 
     createAdminMock.mockResolvedValue({
       admin_id: 12n,
@@ -885,6 +897,362 @@ describe('Admin API & RolesGuard (e2e)', () => {
       statusCode: 403,
       errorCode: 'ACCOUNT_UNAVAILABLE',
     });
+  });
+});
+
+describe('Operations API (e2e)', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+  const getModeratorDashboardDataMock = vi.fn();
+  const getStaffDashboardDataMock = vi.fn();
+  const createAssignmentMock = vi.fn();
+  const findAssignmentsMock = vi.fn();
+  const transitionAssignmentByStaffMock = vi.fn();
+  const findStaffDirectoryMock = vi.fn();
+  const findStaffByIdMock = vi.fn();
+  const findStaffScheduleMock = vi.fn();
+
+  beforeEach(async () => {
+    getModeratorDashboardDataMock.mockReset();
+    getStaffDashboardDataMock.mockReset();
+    createAssignmentMock.mockReset();
+    findAssignmentsMock.mockReset();
+    transitionAssignmentByStaffMock.mockReset();
+    findStaffDirectoryMock.mockReset();
+    findStaffByIdMock.mockReset();
+    findStaffScheduleMock.mockReset();
+
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(PrismaService)
+      .useValue({
+        users: {
+          findUnique: ({ where }: { where: { user_id: bigint } }) => {
+            if (where.user_id === 20n) {
+              return Promise.resolve({
+                role_type: 'moderator',
+                account_status: 'active',
+                admins: null,
+                moderators: { moderator_id: 20n },
+                staff: null,
+              });
+            }
+            if (where.user_id === 18n) {
+              return Promise.resolve({
+                role_type: 'staff',
+                account_status: 'active',
+                admins: null,
+                moderators: null,
+                staff: { staff_id: 18n, status: 'active' },
+              });
+            }
+            return Promise.resolve({
+              role_type: 'admin',
+              account_status: 'active',
+              admins: { admin_id: where.user_id },
+              moderators: null,
+              staff: null,
+            });
+          },
+        },
+      })
+      .overrideProvider(AssignmentsRepository)
+      .useValue({
+        getModeratorDashboardData: getModeratorDashboardDataMock,
+        getStaffDashboardData: getStaffDashboardDataMock,
+        createAssignment: createAssignmentMock,
+        findAssignments: findAssignmentsMock,
+        transitionAssignmentByStaff: transitionAssignmentByStaffMock,
+      })
+      .overrideProvider(SchedulesRepository)
+      .useValue({
+        findStaffDirectory: findStaffDirectoryMock,
+        findStaffById: findStaffByIdMock,
+        findStaffSchedule: findStaffScheduleMock,
+      })
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    configureHttp(app);
+    await app.init();
+    jwtService = app.get(JwtService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  async function tokenFor(
+    role: 'moderator' | 'staff' | 'admin',
+    userId: string,
+  ): Promise<string> {
+    return jwtService.signAsync({
+      sub: userId,
+      user_id: userId,
+      session_id: '11111111-1111-4111-8111-111111111111',
+      roles: [role],
+    });
+  }
+
+  it('restricts moderator dispatch endpoints strictly to moderators (blocks admin and staff)', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/operations/dashboard')
+      .expect(401);
+
+    const adminRes = await request(app.getHttpServer())
+      .get('/api/v1/operations/dashboard')
+      .set('Authorization', `Bearer ${await tokenFor('admin', '1')}`)
+      .expect(403);
+    expect(adminRes.body.errorCode).toBe('INSUFFICIENT_ROLE');
+
+    const staffRes = await request(app.getHttpServer())
+      .get('/api/v1/operations/dashboard')
+      .set('Authorization', `Bearer ${await tokenFor('staff', '18')}`)
+      .expect(403);
+    expect(staffRes.body.errorCode).toBe('INSUFFICIENT_ROLE');
+  });
+
+  it('serves moderator dashboard, staff directory, and assignment creation with Zod validation', async () => {
+    const modToken = await tokenFor('moderator', '20');
+
+    getModeratorDashboardDataMock.mockResolvedValue({
+      activeTasksCount: 1,
+      activeTasksPreview: [],
+      activeStaffCounts: { total: 2, field: 1, office: 1 },
+      activeStaffPreview: [],
+    });
+
+    const dashRes = await request(app.getHttpServer())
+      .get('/api/v1/operations/dashboard')
+      .set('Authorization', `Bearer ${modToken}`)
+      .expect(200);
+    expect(dashRes.body).toEqual({
+      active_tasks_count: 1,
+      active_tasks_preview: [],
+      active_staff_counts: { total: 2, field: 1, office: 1 },
+      active_staff_preview: [],
+    });
+
+    findStaffDirectoryMock.mockResolvedValue({ items: [], hasMore: false });
+    await request(app.getHttpServer())
+      .get('/api/v1/operations/staff?concern_code=verification')
+      .set('Authorization', `Bearer ${modToken}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/operations/assignments')
+      .set('Authorization', `Bearer ${modToken}`)
+      .send({ staff_id: 'bad', concern_code: 'invalid' })
+      .expect(400);
+
+    const now = new Date('2026-12-10T18:00:00.000Z');
+    createAssignmentMock.mockResolvedValue({
+      assignment_id: 45n,
+      concern_code: 'verification',
+      work_status: 'assigned',
+      priority: 'high',
+      staff_id: 18n,
+      assigned_by_mod_id: 20n,
+      scheduled_start: null,
+      scheduled_end: null,
+      due_at: null,
+      assigned_at: now,
+      accepted_at: null,
+      started_at: null,
+      completed_at: null,
+      closed_at: null,
+      closure_reason: null,
+      notes: 'Inspect apartment',
+      outcome_summary: null,
+      row_version: 1,
+      created_at: now,
+      updated_at: now,
+      staff: {
+        staff_type: 'field',
+        users: {
+          user_name: 'karim_h',
+          profiles: { display_name: 'Karim Hassan' },
+        },
+      },
+    });
+
+    const createRes = await request(app.getHttpServer())
+      .post('/api/v1/operations/assignments')
+      .set('Authorization', `Bearer ${modToken}`)
+      .send({
+        staff_id: '18',
+        concern_code: 'verification',
+        priority: 'high',
+        notes: 'Inspect apartment',
+      })
+      .expect(201);
+
+    expect(createRes.body).toMatchObject({
+      assignment_id: '45',
+      work_status: 'assigned',
+      staff_name: 'Karim Hassan',
+      staff_type: 'field',
+      row_version: 1,
+    });
+  });
+
+  it('allows staff to list their queue and accept assigned tasks', async () => {
+    const staffToken = await tokenFor('staff', '18');
+    const now = new Date('2026-12-10T18:00:00.000Z');
+
+    findAssignmentsMock.mockResolvedValue({ items: [], hasMore: false });
+    await request(app.getHttpServer())
+      .get('/api/v1/operations/me/assignments')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+
+    transitionAssignmentByStaffMock.mockResolvedValue({
+      assignment_id: 45n,
+      concern_code: 'verification',
+      work_status: 'accepted',
+      priority: 'high',
+      staff_id: 18n,
+      assigned_by_mod_id: 20n,
+      scheduled_start: null,
+      scheduled_end: null,
+      due_at: null,
+      assigned_at: now,
+      accepted_at: now,
+      started_at: null,
+      completed_at: null,
+      closed_at: null,
+      closure_reason: null,
+      notes: null,
+      outcome_summary: null,
+      row_version: 2,
+      created_at: now,
+      updated_at: now,
+      staff: {
+        staff_type: 'field',
+        users: {
+          user_name: 'karim_h',
+          profiles: { display_name: 'Karim Hassan' },
+        },
+      },
+    });
+
+    const acceptRes = await request(app.getHttpServer())
+      .post('/api/v1/operations/assignments/45/accept')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ row_version: 1 })
+      .expect(200);
+
+    expect(acceptRes.body).toMatchObject({
+      assignment_id: '45',
+      work_status: 'accepted',
+      row_version: 2,
+    });
+  });
+
+  it('serves staff me/dashboard, me/schedule, moderator staff/:staffId, and restricts staff/:staffId/schedule to moderators', async () => {
+    const staffToken = await tokenFor('staff', '18');
+    const modToken = await tokenFor('moderator', '20');
+    const now = new Date('2026-12-11T10:00:00.000Z');
+
+    getStaffDashboardDataMock.mockResolvedValue({
+      staff: {
+        staff_id: 18n,
+        user_name: 'karim_h',
+        display_name: 'Karim Hassan',
+        job_title: 'Field Inspector',
+        staff_type: 'field',
+        working_hours: 40,
+        staff_status: 'active',
+      },
+      counts: {
+        assigned: 1,
+        accepted: 2,
+        in_progress: 0,
+        completed_today: 3,
+      },
+      pendingAcceptancePreview: [],
+      upcomingSchedulePreview: [],
+    });
+
+    const dashRes = await request(app.getHttpServer())
+      .get('/api/v1/operations/me/dashboard')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    expect(dashRes.body).toMatchObject({
+      staff: { staff_id: '18', staff_type: 'field' },
+      counts: { assigned: 1, accepted: 2, in_progress: 0, completed_today: 3 },
+    });
+
+    await request(app.getHttpServer())
+      .get('/api/v1/operations/me/dashboard')
+      .set('Authorization', `Bearer ${modToken}`)
+      .expect(403);
+
+    findStaffScheduleMock.mockResolvedValue({
+      staff: {
+        staff_id: 18n,
+        display_name: 'Karim Hassan',
+        user_name: 'karim_h',
+        staff_type: 'field',
+        working_hours: 40,
+        staff_status: 'active',
+      },
+      slots: [],
+    });
+
+    await request(app.getHttpServer())
+      .get(
+        '/api/v1/operations/me/schedule?from=2026-12-11T00:00:00.000Z&to=2026-12-12T00:00:00.000Z',
+      )
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .get(
+        '/api/v1/operations/staff/18/schedule?from=2026-12-11T00:00:00.000Z&to=2026-12-12T00:00:00.000Z',
+      )
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get(
+        '/api/v1/operations/staff/18/schedule?from=2026-12-11T00:00:00.000Z&to=2026-12-12T00:00:00.000Z',
+      )
+      .set('Authorization', `Bearer ${modToken}`)
+      .expect(200);
+
+    findStaffByIdMock.mockResolvedValue({
+      staff_id: 18n,
+      user_name: 'karim_h',
+      email: 'karim@nuzulna.test',
+      phone_number: null,
+      display_name: 'Karim Hassan',
+      profile_picture_url: null,
+      job_title: 'Field Inspector',
+      staff_type: 'field',
+      working_hours: 40,
+      staff_status: 'active',
+      account_status: 'active',
+      active_assignments_count: 1,
+      in_progress_count: 0,
+      completed_today_count: 3,
+      created_at: now,
+    });
+
+    const staffDetailRes = await request(app.getHttpServer())
+      .get('/api/v1/operations/staff/18')
+      .set('Authorization', `Bearer ${modToken}`)
+      .expect(200);
+    expect(staffDetailRes.body).toMatchObject({
+      staff_id: '18',
+      staff_type: 'field',
+    });
+
+    await request(app.getHttpServer())
+      .get('/api/v1/operations/staff/18')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(403);
   });
 });
 

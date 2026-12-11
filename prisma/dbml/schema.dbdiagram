@@ -192,6 +192,18 @@
         "schemaName": "public",
         "x": 0,
         "y": 2576
+      },
+      {
+        "name": "v_moderator_staff_directory",
+        "schemaName": "public",
+        "x": 0,
+        "y": 3178
+      },
+      {
+        "name": "v_admin_staff_overview",
+        "schemaName": "public",
+        "x": 368.45068359375,
+        "y": 3178
       }
     ],
     "tableGroupCollapseStates": [],
@@ -283,21 +295,6 @@
           "landlord_id"
         ],
         "secondTableName": "landlords",
-        "secondSchemaName": "public",
-        "secondRelation": "1",
-        "checkPoints": []
-      },
-      {
-        "firstFieldNames": [
-          "actor_mod_id"
-        ],
-        "firstTableName": "assignment_events",
-        "firstSchemaName": "public",
-        "firstRelation": "*",
-        "secondFieldNames": [
-          "moderator_id"
-        ],
-        "secondTableName": "moderators",
         "secondSchemaName": "public",
         "secondRelation": "1",
         "checkPoints": []
@@ -750,6 +747,21 @@
           "id"
         ],
         "secondTableName": "rental_applications",
+        "secondSchemaName": "public",
+        "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "actor_user_id"
+        ],
+        "firstTableName": "assignment_events",
+        "firstSchemaName": "public",
+        "firstRelation": "*",
+        "secondFieldNames": [
+          "user_id"
+        ],
+        "secondTableName": "users",
         "secondSchemaName": "public",
         "secondRelation": "1",
         "checkPoints": []

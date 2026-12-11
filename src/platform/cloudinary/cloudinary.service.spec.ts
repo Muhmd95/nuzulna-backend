@@ -11,11 +11,24 @@ import type { Logger } from 'nestjs-pino';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigurationService } from '../configuration/configuration.service.js';
 import { DomainError } from '../../shared/errors/index.js';
-import {
-  DEFAULT_ALLOWED_IMAGE_FORMATS,
-  type MulterUploadedFile,
-} from './cloudinary.types.js';
+import type { MulterUploadedFile } from './cloudinary.types.js';
 import { CloudinaryService } from './cloudinary.service.js';
+
+const VALID_JPEG_HEADER = Buffer.from([
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+]);
+const VALID_PNG_HEADER = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+]);
+const VALID_WEBP_HEADER = Buffer.from('RIFF\x00\x00\x00\x00WEBP', 'latin1');
+const VALID_AVIF_HEADER = Buffer.from(
+  '\x00\x00\x00\x18ftypavif\x00\x00\x00\x00avif',
+  'latin1',
+);
+const VALID_GIF_HEADER = Buffer.from(
+  'GIF89a\x01\x00\x01\x00\x00\x00',
+  'latin1',
+);
 
 describe('CloudinaryService', () => {
   const mockLogger = {
@@ -58,7 +71,7 @@ describe('CloudinaryService', () => {
   function makeFile(
     overrides: Partial<MulterUploadedFile> = {},
   ): MulterUploadedFile {
-    const buffer = overrides.buffer ?? Buffer.from('fake-image-bytes');
+    const buffer = overrides.buffer ?? VALID_JPEG_HEADER;
     return {
       fieldname: overrides.fieldname ?? 'file',
       originalname: overrides.originalname ?? 'photo.jpg',
@@ -151,8 +164,8 @@ describe('CloudinaryService', () => {
     });
   });
 
-  it('validates file presence, size, MIME type, and folder before uploading', async () => {
-    const service = createService({ uploadMaxFileSizeBytes: 10 });
+  it('validates file presence, size, MIME type, image header format, and folder before uploading', async () => {
+    const service = createService({ uploadMaxFileSizeBytes: 30 });
 
     await expect(
       service.uploadImage(undefined, { folder: 'avatars' }),
@@ -162,7 +175,7 @@ describe('CloudinaryService', () => {
     });
 
     await expect(
-      service.uploadImage(makeFile({ buffer: Buffer.alloc(11) }), {
+      service.uploadImage(makeFile({ buffer: Buffer.alloc(31) }), {
         folder: 'avatars',
       }),
     ).rejects.toMatchObject({
@@ -173,7 +186,7 @@ describe('CloudinaryService', () => {
     await expect(
       service.uploadImage(
         makeFile({
-          buffer: Buffer.from('ok'),
+          buffer: VALID_JPEG_HEADER,
           mimetype: 'application/pdf',
         }),
         {
@@ -186,15 +199,46 @@ describe('CloudinaryService', () => {
     });
 
     await expect(
-      service.uploadImage(makeFile({ buffer: Buffer.from('ok') }), {
+      service.uploadImage(
+        makeFile({
+          buffer: VALID_GIF_HEADER,
+          mimetype: 'image/jpeg',
+        }),
+        {
+          folder: 'avatars',
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: 'INVALID_IMAGE_FORMAT',
+      category: 'VALIDATION',
+    });
+
+    await expect(
+      service.uploadImage(
+        makeFile({
+          buffer: VALID_JPEG_HEADER,
+          mimetype: 'image/jpeg',
+        }),
+        {
+          folder: 'avatars',
+          allowedFormats: ['png'],
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: 'INVALID_IMAGE_FORMAT',
+      category: 'VALIDATION',
+    });
+
+    await expect(
+      service.uploadImage(makeFile({ buffer: VALID_JPEG_HEADER }), {
         folder: '../escape',
       }),
     ).rejects.toThrow(DomainError);
   });
 
-  it('streams Multer buffer to Cloudinary with WebP conversion and default allowed_formats', async () => {
+  it('streams Multer buffer to Cloudinary with WebP conversion and omits allowed_formats', async () => {
     const service = createService();
-    const { recordedOptions, spy } = mockUploadStream([{}]);
+    const { recordedOptions, spy } = mockUploadStream([{}, {}, {}, {}]);
 
     const uploaded = await service.uploadImage(makeFile(), {
       folder: 'apartments/42',
@@ -207,10 +251,10 @@ describe('CloudinaryService', () => {
       folder: 'nuzulna/apartments/42',
       resource_type: 'image',
       type: 'upload',
-      allowed_formats: [...DEFAULT_ALLOWED_IMAGE_FORMATS],
       format: 'webp',
       overwrite: false,
     });
+    expect(uploadOptions?.allowed_formats).toBeUndefined();
     expect(uploadOptions?.public_id).toMatch(/^apt_[a-f0-9]{32}$/);
 
     expect(uploaded).toEqual({
@@ -221,6 +265,20 @@ describe('CloudinaryService', () => {
       format: 'webp',
       bytes: 32000,
     });
+
+    await service.uploadImage(
+      makeFile({ buffer: VALID_PNG_HEADER, mimetype: 'image/png' }),
+      { folder: 'apartments/42' },
+    );
+    await service.uploadImage(
+      makeFile({ buffer: VALID_WEBP_HEADER, mimetype: 'image/webp' }),
+      { folder: 'apartments/42' },
+    );
+    await service.uploadImage(
+      makeFile({ buffer: VALID_AVIF_HEADER, mimetype: 'image/avif' }),
+      { folder: 'apartments/42' },
+    );
+    expect(spy).toHaveBeenCalledTimes(4);
   });
 
   it('uploads multiple images and rolls back partial batch if one fails', async () => {

@@ -23,6 +23,13 @@ import {
   Roles,
 } from '../../../identity/public/auth.decorators.js';
 import type { AuthenticatedUser } from '../../../identity/public/auth.types.js';
+import { PropertiesFacade } from '../../../properties/properties.facade.js';
+import {
+  AmenityIdParamDto,
+  AmenityResponseDto,
+  CreateAmenityDto,
+  UpdateAmenityDto,
+} from '../../../properties/public/amenities.dto.js';
 import {
   AdminAccountResponseDto,
   AdminIdParamDto,
@@ -59,6 +66,8 @@ export class ManagementController {
   constructor(
     @Inject(ManagementService)
     private readonly service: ManagementService,
+    @Inject(PropertiesFacade)
+    private readonly propertiesFacade: PropertiesFacade,
   ) {}
 
   // =========================================================
@@ -170,9 +179,8 @@ export class ManagementController {
   }
 
   @Get('staff')
-  @Roles('admin', 'moderator')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'List staff members (admin and moderator)' })
+  @ApiOperation({ summary: 'List staff members' })
   @ApiResponse({ status: HttpStatus.OK, type: AdminListStaffResponseDto })
   async listStaff(
     @Query() query: AdminListStaffQueryDto,
@@ -238,7 +246,7 @@ export class ManagementController {
 
   @Patch('moderators/:moderatorId')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Update moderator scope or permission flags' })
+  @ApiOperation({ summary: 'Update moderator permission flags' })
   @ApiParam({ name: 'moderatorId', description: 'Moderator user ID' })
   @ApiResponse({ status: HttpStatus.OK, type: ModeratorResponseDto })
   @ApiResponse({
@@ -317,5 +325,104 @@ export class ManagementController {
     @Param() params: AdminIdParamDto,
   ): Promise<void> {
     await this.service.demoteAdmin(actor, params.adminId);
+  }
+
+  // =========================================================
+  // Amenities (/admin/amenities)
+  // =========================================================
+
+  @Post('amenities')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create a new catalog amenity (admin only)' })
+  @ApiResponse({ status: HttpStatus.CREATED, type: AmenityResponseDto })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Admin role required',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Amenity name already exists',
+  })
+  async createAmenity(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: CreateAmenityDto,
+  ): Promise<AmenityResponseDto> {
+    return this.propertiesFacade.createAmenity(actor, dto);
+  }
+
+  @Patch('amenities/:amenityId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update a catalog amenity (admin only)' })
+  @ApiParam({ name: 'amenityId', description: 'Catalog amenity ID' })
+  @ApiResponse({ status: HttpStatus.OK, type: AmenityResponseDto })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Admin role required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Amenity not found',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Amenity name already exists',
+  })
+  async updateAmenity(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param() params: AmenityIdParamDto,
+    @Body() dto: UpdateAmenityDto,
+  ): Promise<AmenityResponseDto> {
+    return this.propertiesFacade.updateAmenity(actor, params.amenityId, dto);
+  }
+
+  @Delete('amenities/:amenityId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete a catalog amenity (admin only)' })
+  @ApiParam({ name: 'amenityId', description: 'Catalog amenity ID' })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Amenity deleted',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid amenityId format',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid Bearer token',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Admin role required',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Amenity not found',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Amenity is still referenced by apartments',
+  })
+  async deleteAmenity(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param() params: AmenityIdParamDto,
+  ): Promise<void> {
+    await this.propertiesFacade.deleteAmenity(actor, params.amenityId);
   }
 }
