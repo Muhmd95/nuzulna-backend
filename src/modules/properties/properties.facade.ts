@@ -1,6 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuthenticatedUser } from '../identity/public/auth.types.js';
+import { InventoryService } from './internal/inventory/inventory.service.js';
 import { ListingsService } from './internal/listings/listings.service.js';
 import { InventoryService } from './internal/inventory/inventory.service.js';
+import type {
+  AmenityResponseDto,
+  CreateAmenityDto,
+  UpdateAmenityDto,
+} from './public/amenities.dto.js';
 import type {
   PublicListingSummary,
   PublicListingViewingDetails,

@@ -39,6 +39,7 @@ const PROFILE_SELECT = {
     select: { language: true },
     orderBy: { language: 'asc' },
   },
+  phone_number: true,
 } satisfies Prisma.profilesSelect;
 
 /** Persistence layer for users, profiles, profile_languages, and landlords tables. */
@@ -78,6 +79,9 @@ export class UsersRepository {
           ok_with_pets: input.okWithPets,
           ok_with_guests: input.okWithGuests,
           ok_with_late_hours: input.okWithLateHours,
+          ...(input.phoneNumber !== undefined
+            ? { phone_number: input.phoneNumber }
+            : {}),
           ...(input.languages.length > 0
             ? {
                 profile_languages: {
@@ -98,6 +102,9 @@ export class UsersRepository {
           ok_with_pets: input.okWithPets,
           ok_with_guests: input.okWithGuests,
           ok_with_late_hours: input.okWithLateHours,
+          ...(input.phoneNumber !== undefined
+            ? { phone_number: input.phoneNumber }
+            : {}),
           profile_languages: {
             deleteMany: {},
             ...(input.languages.length > 0
@@ -148,6 +155,9 @@ export class UsersRepository {
       }
       if (input.okWithLateHours !== undefined) {
         data.ok_with_late_hours = input.okWithLateHours;
+      }
+      if (input.phoneNumber !== undefined) {
+        data.phone_number = input.phoneNumber;
       }
       if (input.languages !== undefined) {
         data.profile_languages = {
@@ -364,6 +374,13 @@ function mapUsersPersistenceError(error: unknown): never {
   }
 
   if (dbError.kind === 'UNIQUE') {
+    if (dbError.target.includes('phone_number')) {
+      throw DomainError.conflict(
+        'PHONE_NUMBER_ALREADY_EXISTS',
+        'Phone number is already registered.',
+        { field: 'phone_number' },
+      );
+    }
     throw DomainError.conflict(
       'PROFILE_CONFLICT',
       'Profile data conflicts with an existing record.',

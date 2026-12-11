@@ -22,6 +22,7 @@ const EXPECTED_MIGRATIONS = [
   '20261210000018_operations_foundation',
   '20261211151414_listings_indexes_and_uniqueness',
   '20261211203000_verification_indexes_and_uniqueness',
+  '20261211000019_move_phone_number_to_profiles',
 ];
 
 const EXPECTED_TABLES = [

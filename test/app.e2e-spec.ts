@@ -751,7 +751,6 @@ describe('Admin API & RolesGuard (e2e)', () => {
       users: {
         user_name: 'staff_1',
         email: 'staff1@nuzulna.test',
-        phone_number: null,
         account_status: 'active',
         created_at: new Date('2026-12-01T10:00:00.000Z'),
       },
