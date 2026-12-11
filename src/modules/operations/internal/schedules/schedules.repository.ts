@@ -151,6 +151,47 @@ export class SchedulesRepository {
     }
   }
 
+  async findStaffById(
+    staffId: bigint,
+    availableStart?: Date,
+    availableEnd?: Date,
+  ): Promise<StaffDirectoryWithAvailabilityRecord> {
+    try {
+      const staff = await this.prisma.v_moderator_staff_directory.findFirst({
+        where: { staff_id: staffId },
+        select: MODERATOR_STAFF_SELECT,
+      });
+
+      if (!staff) {
+        throw DomainError.notFound(
+          'STAFF_NOT_FOUND',
+          'Staff member not found.',
+        );
+      }
+
+      if (availableStart === undefined || availableEnd === undefined) {
+        return staff;
+      }
+
+      const conflictingCount = await this.prisma.staff_assignments.count({
+        where: {
+          staff_id: staffId,
+          work_status: { in: [...ACTIVE_WORK_STATUSES] },
+          scheduled_start: { not: null, lt: availableEnd },
+          scheduled_end: { not: null, gt: availableStart },
+        },
+      });
+
+      return {
+        ...staff,
+        conflicting_slots_count: conflictingCount,
+        is_available_in_window: conflictingCount === 0,
+      };
+    } catch (error: unknown) {
+      mapSchedulesPersistenceError(error);
+    }
+  }
+
   async findStaffSchedule(
     staffId: bigint,
     from: Date,

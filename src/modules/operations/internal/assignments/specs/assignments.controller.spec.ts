@@ -34,6 +34,7 @@ describe('AssignmentsController', () => {
   function createSut() {
     const serviceMock = {
       getDashboard: vi.fn(),
+      getStaffDashboard: vi.fn(),
       listMyAssignments: vi.fn(),
       createAssignment: vi.fn(),
       listAssignments: vi.fn(),
@@ -78,6 +79,7 @@ describe('AssignmentsController', () => {
     const eventsQuery = { limit: 20 } as ListAssignmentEventsQueryDto;
 
     await controller.getDashboard(MOD_ACTOR);
+    await controller.getStaffDashboard(STAFF_ACTOR);
     await controller.createAssignment(MOD_ACTOR, createDto);
     await controller.listAssignments(MOD_ACTOR, listQuery);
     await controller.getAssignmentById(MOD_ACTOR, { assignmentId: '45' });

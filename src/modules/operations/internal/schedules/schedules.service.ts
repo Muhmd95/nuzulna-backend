@@ -9,6 +9,7 @@ import type {
 } from '../../public/operations.types.js';
 import { requiredStaffTypeForConcern } from '../assignments/domain/assignment-rules.js';
 import {
+  type GetOperationsStaffByIdQueryDto,
   type GetStaffScheduleQueryDto,
   type ListOperationsStaffQueryDto,
   ListOperationsStaffResponseDto,
@@ -88,18 +89,35 @@ export class SchedulesService {
     } satisfies ListOperationsStaffResponseDto);
   }
 
+  async getStaffById(
+    staffId: string,
+    query: GetOperationsStaffByIdQueryDto,
+  ): Promise<StaffDirectoryItemDto> {
+    const record = await this.repository.findStaffById(
+      BigInt(staffId),
+      query.available_start !== undefined
+        ? new Date(query.available_start)
+        : undefined,
+      query.available_end !== undefined
+        ? new Date(query.available_end)
+        : undefined,
+    );
+
+    return toStaffDirectoryItem(record);
+  }
+
+  async getMySchedule(
+    actor: AuthenticatedUser,
+    query: GetStaffScheduleQueryDto,
+  ): Promise<StaffScheduleResponseDto> {
+    return this.getStaffSchedule(actor, actor.userId, query);
+  }
+
   async getStaffSchedule(
     actor: AuthenticatedUser,
     staffId: string,
     query: GetStaffScheduleQueryDto,
   ): Promise<StaffScheduleResponseDto> {
-    if (actor.roleType === 'staff' && actor.userId !== staffId) {
-      throw DomainError.forbidden(
-        'ASSIGNMENT_ACCESS_DENIED',
-        'Staff members can only view their own schedule.',
-      );
-    }
-
     const record = await this.repository.findStaffSchedule(
       BigInt(staffId),
       new Date(query.from),

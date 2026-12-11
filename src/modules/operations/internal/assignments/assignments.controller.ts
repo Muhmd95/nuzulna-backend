@@ -37,6 +37,7 @@ import {
   ModeratorDashboardResponseDto,
   ReassignAssignmentDto,
   StaffCompleteAssignmentDto,
+  StaffDashboardResponseDto,
   StaffNoShowAssignmentDto,
   StaffTransitionReasonDto,
   StaffTransitionVersionDto,
@@ -74,8 +75,25 @@ export class AssignmentsController {
   }
 
   // =========================================================
-  // Staff Self Queue
+  // Staff Self Queue & Dashboard
   // =========================================================
+
+  @Get('me/dashboard')
+  @Roles('staff')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Get staff dashboard overview (counts, pending acceptance, upcoming schedule)',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: StaffDashboardResponseDto,
+  })
+  async getStaffDashboard(
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<StaffDashboardResponseDto> {
+    return this.service.getStaffDashboard(actor);
+  }
 
   @Get('me/assignments')
   @Roles('staff')

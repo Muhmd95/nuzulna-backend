@@ -5,6 +5,7 @@ import {
   assignment_priority,
   assignment_work_status,
   concern_type,
+  staff_status,
   staff_type,
 } from '../../../../../generated/prisma/enums.js';
 
@@ -210,8 +211,21 @@ export const ListMyAssignmentsQuerySchema = z
     active: QueryBooleanSchema.optional().describe(
       'Filter open assignments (assigned, accepted, in_progress)',
     ),
+    scheduled_from: IsoDateTimeSchema.optional(),
+    scheduled_to: IsoDateTimeSchema.optional(),
     ...AssignmentKeysetFields,
   })
+  .refine(
+    (data) =>
+      data.scheduled_from === undefined ||
+      data.scheduled_to === undefined ||
+      new Date(data.scheduled_to).getTime() >=
+        new Date(data.scheduled_from).getTime(),
+    {
+      message: 'scheduled_to must be on or after scheduled_from.',
+      path: ['scheduled_to'],
+    },
+  )
   .refine(
     (data) =>
       (data.after_created_at === undefined) ===
@@ -413,6 +427,30 @@ export const AssignmentItemSchema = z.object({
 });
 
 export class AssignmentItemDto extends createZodDto(AssignmentItemSchema) {}
+
+export const StaffDashboardStaffSchema = z.object({
+  staff_id: z.string(),
+  user_name: z.string(),
+  display_name: z.string().nullable(),
+  job_title: z.string(),
+  staff_type: z.enum(staff_type),
+  working_hours: z.number().int(),
+  staff_status: z.enum(staff_status),
+});
+
+export class StaffDashboardResponseDto extends createZodDto(
+  z.object({
+    staff: StaffDashboardStaffSchema,
+    counts: z.object({
+      assigned: z.number().int().nonnegative(),
+      accepted: z.number().int().nonnegative(),
+      in_progress: z.number().int().nonnegative(),
+      completed_today: z.number().int().nonnegative(),
+    }),
+    pending_acceptance_preview: z.array(AssignmentItemSchema),
+    upcoming_schedule_preview: z.array(AssignmentItemSchema),
+  }),
+) {}
 
 export const AssignmentEventItemSchema = z.object({
   event_id: z.string(),

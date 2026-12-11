@@ -82,18 +82,30 @@ describe('SchedulesService', () => {
     expect(repositoryMock.findStaffDirectory).not.toHaveBeenCalled();
   });
 
-  it('blocks a staff user from reading another staff member schedule', async () => {
+  it('delegates getMySchedule to findStaffSchedule using the authenticated staff userId', async () => {
     const { service, repositoryMock } = createSut();
-
-    await expect(
-      service.getStaffSchedule(STAFF_ACTOR, '99', {
-        from: '2026-12-11T00:00:00.000Z',
-        to: '2026-12-12T00:00:00.000Z',
-      }),
-    ).rejects.toMatchObject({
-      code: 'ASSIGNMENT_ACCESS_DENIED',
-      category: 'FORBIDDEN',
+    repositoryMock.findStaffSchedule.mockResolvedValue({
+      staff: {
+        staff_id: 18n,
+        display_name: 'Karim Hassan',
+        user_name: 'karim_h',
+        staff_type: 'field',
+        working_hours: 40,
+        staff_status: 'active',
+      },
+      slots: [],
     });
-    expect(repositoryMock.findStaffSchedule).not.toHaveBeenCalled();
+
+    const result = await service.getMySchedule(STAFF_ACTOR, {
+      from: '2026-12-11T00:00:00.000Z',
+      to: '2026-12-12T00:00:00.000Z',
+    });
+
+    expect(repositoryMock.findStaffSchedule).toHaveBeenCalledWith(
+      18n,
+      new Date('2026-12-11T00:00:00.000Z'),
+      new Date('2026-12-12T00:00:00.000Z'),
+    );
+    expect(result.staff.staff_id).toBe('18');
   });
 });

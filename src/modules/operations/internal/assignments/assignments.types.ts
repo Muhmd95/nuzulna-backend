@@ -145,6 +145,28 @@ export interface ListAssignmentsRepoInput {
   readonly limit: number;
 }
 
+export interface StaffDashboardStaffRecord {
+  readonly staff_id: bigint;
+  readonly user_name: string;
+  readonly display_name: string | null;
+  readonly job_title: string;
+  readonly staff_type: staff_type;
+  readonly working_hours: number;
+  readonly staff_status: staff_status;
+}
+
+export interface StaffDashboardDataRecord {
+  readonly staff: StaffDashboardStaffRecord;
+  readonly counts: {
+    readonly assigned: number;
+    readonly accepted: number;
+    readonly in_progress: number;
+    readonly completed_today: number;
+  };
+  readonly pendingAcceptancePreview: readonly AssignmentRecord[];
+  readonly upcomingSchedulePreview: readonly AssignmentRecord[];
+}
+
 export interface UpdateAssignmentRepoInput {
   readonly assignmentId: bigint;
   readonly rowVersion: number;

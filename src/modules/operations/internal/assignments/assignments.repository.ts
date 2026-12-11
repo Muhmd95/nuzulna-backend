@@ -31,6 +31,7 @@ import type {
   ListAssignmentsRepoInput,
   ModeratorDashboardDataRecord,
   ReassignAssignmentRepoInput,
+  StaffDashboardDataRecord,
   StaffTargetRecord,
   StaffTransitionRepoInput,
   UpdateAssignmentRepoInput,
@@ -282,6 +283,105 @@ export class AssignmentsRepository {
         },
         activeStaffPreview:
           activeStaffPreview as readonly DashboardStaffPreviewRecord[],
+      };
+    } catch (error: unknown) {
+      mapAssignmentsPersistenceError(error);
+    }
+  }
+
+  async getStaffDashboardData(
+    staffId: bigint,
+  ): Promise<StaffDashboardDataRecord> {
+    try {
+      const staff = await this.prisma.v_moderator_staff_directory.findFirst({
+        where: { staff_id: staffId },
+        select: {
+          staff_id: true,
+          user_name: true,
+          display_name: true,
+          job_title: true,
+          staff_type: true,
+          working_hours: true,
+          staff_status: true,
+        },
+      });
+
+      if (!staff) {
+        throw DomainError.notFound(
+          'STAFF_NOT_FOUND',
+          'Staff member not found.',
+        );
+      }
+
+      const now = new Date();
+      const startOfTodayUtc = new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+      );
+
+      const [
+        assigned,
+        accepted,
+        inProgress,
+        completedToday,
+        pendingAcceptancePreview,
+        upcomingSchedulePreview,
+      ] = await Promise.all([
+        this.prisma.staff_assignments.count({
+          where: {
+            staff_id: staffId,
+            work_status: assignment_work_status.assigned,
+          },
+        }),
+        this.prisma.staff_assignments.count({
+          where: {
+            staff_id: staffId,
+            work_status: assignment_work_status.accepted,
+          },
+        }),
+        this.prisma.staff_assignments.count({
+          where: {
+            staff_id: staffId,
+            work_status: assignment_work_status.in_progress,
+          },
+        }),
+        this.prisma.staff_assignments.count({
+          where: {
+            staff_id: staffId,
+            work_status: assignment_work_status.completed,
+            completed_at: { gte: startOfTodayUtc },
+          },
+        }),
+        this.prisma.staff_assignments.findMany({
+          where: {
+            staff_id: staffId,
+            work_status: assignment_work_status.assigned,
+          },
+          orderBy: [{ created_at: 'desc' }, { assignment_id: 'desc' }],
+          take: 3,
+          select: ASSIGNMENT_SELECT,
+        }),
+        this.prisma.staff_assignments.findMany({
+          where: {
+            staff_id: staffId,
+            work_status: { in: [...ACTIVE_WORK_STATUSES] },
+            scheduled_start: { gte: now },
+          },
+          orderBy: [{ scheduled_start: 'asc' }, { assignment_id: 'asc' }],
+          take: 3,
+          select: ASSIGNMENT_SELECT,
+        }),
+      ]);
+
+      return {
+        staff,
+        counts: {
+          assigned,
+          accepted,
+          in_progress: inProgress,
+          completed_today: completedToday,
+        },
+        pendingAcceptancePreview,
+        upcomingSchedulePreview,
       };
     } catch (error: unknown) {
       mapAssignmentsPersistenceError(error);
