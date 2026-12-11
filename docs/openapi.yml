@@ -610,6 +610,23 @@ paths:
       summary: Get moderator dashboard overview (max 3 tasks & 3 active staff)
       tags:
         - Operations - Assignments
+  /api/v1/operations/me/dashboard:
+    get:
+      operationId: AssignmentsController_getStaffDashboard
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffDashboardResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Get staff dashboard overview (counts, pending acceptance, upcoming
+        schedule)
+      tags:
+        - Operations - Assignments
   /api/v1/operations/me/assignments:
     get:
       operationId: AssignmentsController_listMyAssignments
@@ -652,6 +669,20 @@ paths:
             enum:
               - "true"
               - "false"
+        - name: scheduled_from
+          required: false
+          in: query
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: scheduled_to
+          required: false
+          in: query
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
         - name: after_created_at
           required: false
           in: query
@@ -1235,6 +1266,47 @@ paths:
       summary: List staff directory for moderator dispatch (no HR fields)
       tags:
         - Operations - Staff & Schedules
+  /api/v1/operations/staff/{staffId}:
+    get:
+      operationId: SchedulesController_getStaffById
+      parameters:
+        - name: staffId
+          required: true
+          in: path
+          description: Target staff user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: available_start
+          required: false
+          in: query
+          description: Window start to check scheduling availability
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: available_end
+          required: false
+          in: query
+          description: Window end to check scheduling availability
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffDirectoryItemDto"
+        "404":
+          description: Staff member not found
+      security:
+        - JWT-auth: []
+      summary: Get single staff operational summary for moderator dispatch
+      tags:
+        - Operations - Staff & Schedules
   /api/v1/operations/staff/{staffId}/schedule:
     get:
       operationId: SchedulesController_getStaffSchedule
@@ -1274,6 +1346,38 @@ paths:
       security:
         - JWT-auth: []
       summary: Get scheduled assignment slots for a staff member
+      tags:
+        - Operations - Staff & Schedules
+  /api/v1/operations/me/schedule:
+    get:
+      operationId: SchedulesController_getMySchedule
+      parameters:
+        - name: from
+          required: true
+          in: query
+          description: Schedule range start (ISO 8601 UTC)
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: to
+          required: true
+          in: query
+          description: Schedule range end (ISO 8601 UTC)
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffScheduleResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Get scheduled assignment slots for the current staff member
       tags:
         - Operations - Staff & Schedules
   /api/v1/amenities:
@@ -3997,6 +4101,329 @@ components:
         - active_tasks_preview
         - active_staff_counts
         - active_staff_preview
+    StaffDashboardResponseDto:
+      type: object
+      properties:
+        staff:
+          type: object
+          properties:
+            staff_id:
+              type: string
+            user_name:
+              type: string
+            display_name:
+              type: string
+              nullable: true
+            job_title:
+              type: string
+            staff_type:
+              type: string
+              enum:
+                - field
+                - office
+            working_hours:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            staff_status:
+              type: string
+              enum:
+                - active
+                - on_leave
+                - inactive
+          required:
+            - staff_id
+            - user_name
+            - display_name
+            - job_title
+            - staff_type
+            - working_hours
+            - staff_status
+        counts:
+          type: object
+          properties:
+            assigned:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            accepted:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            in_progress:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            completed_today:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+          required:
+            - assigned
+            - accepted
+            - in_progress
+            - completed_today
+        pending_acceptance_preview:
+          type: array
+          items:
+            type: object
+            properties:
+              assignment_id:
+                type: string
+              concern_code:
+                type: string
+                enum:
+                  - verification
+                  - viewing
+                  - application
+                  - extension
+                  - maintenance
+                  - conversation
+              work_status:
+                type: string
+                enum:
+                  - assigned
+                  - accepted
+                  - in_progress
+                  - completed
+                  - cancelled
+                  - declined
+                  - no_show
+              priority:
+                type: string
+                enum:
+                  - low
+                  - normal
+                  - high
+                  - urgent
+              staff_id:
+                type: string
+              staff_name:
+                type: string
+              staff_type:
+                type: string
+                enum:
+                  - field
+                  - office
+              assigned_by_mod_id:
+                type: string
+                nullable: true
+              scheduled_start:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              scheduled_end:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              due_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              assigned_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              accepted_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              started_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              completed_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              closed_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              closure_reason:
+                type: string
+                nullable: true
+              notes:
+                type: string
+                nullable: true
+              outcome_summary:
+                type: string
+                nullable: true
+              row_version:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - assignment_id
+              - concern_code
+              - work_status
+              - priority
+              - staff_id
+              - staff_name
+              - staff_type
+              - assigned_by_mod_id
+              - scheduled_start
+              - scheduled_end
+              - due_at
+              - assigned_at
+              - accepted_at
+              - started_at
+              - completed_at
+              - closed_at
+              - closure_reason
+              - notes
+              - outcome_summary
+              - row_version
+              - created_at
+              - updated_at
+        upcoming_schedule_preview:
+          type: array
+          items:
+            type: object
+            properties:
+              assignment_id:
+                type: string
+              concern_code:
+                type: string
+                enum:
+                  - verification
+                  - viewing
+                  - application
+                  - extension
+                  - maintenance
+                  - conversation
+              work_status:
+                type: string
+                enum:
+                  - assigned
+                  - accepted
+                  - in_progress
+                  - completed
+                  - cancelled
+                  - declined
+                  - no_show
+              priority:
+                type: string
+                enum:
+                  - low
+                  - normal
+                  - high
+                  - urgent
+              staff_id:
+                type: string
+              staff_name:
+                type: string
+              staff_type:
+                type: string
+                enum:
+                  - field
+                  - office
+              assigned_by_mod_id:
+                type: string
+                nullable: true
+              scheduled_start:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              scheduled_end:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              due_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              assigned_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              accepted_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              started_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              completed_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              closed_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                nullable: true
+              closure_reason:
+                type: string
+                nullable: true
+              notes:
+                type: string
+                nullable: true
+              outcome_summary:
+                type: string
+                nullable: true
+              row_version:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - assignment_id
+              - concern_code
+              - work_status
+              - priority
+              - staff_id
+              - staff_name
+              - staff_type
+              - assigned_by_mod_id
+              - scheduled_start
+              - scheduled_end
+              - due_at
+              - assigned_at
+              - accepted_at
+              - started_at
+              - completed_at
+              - closed_at
+              - closure_reason
+              - notes
+              - outcome_summary
+              - row_version
+              - created_at
+              - updated_at
+      required:
+        - staff
+        - counts
+        - pending_acceptance_preview
+        - upcoming_schedule_preview
     ListAssignmentsResponseDto:
       type: object
       properties:
@@ -4864,6 +5291,84 @@ components:
         - items
         - next_cursor
         - has_more
+    StaffDirectoryItemDto:
+      type: object
+      properties:
+        staff_id:
+          type: string
+        user_name:
+          type: string
+        email:
+          type: string
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+        phone_number:
+          type: string
+          nullable: true
+        display_name:
+          type: string
+          nullable: true
+        profile_picture_url:
+          type: string
+          nullable: true
+        job_title:
+          type: string
+        staff_type:
+          type: string
+          enum:
+            - field
+            - office
+        working_hours:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        staff_status:
+          type: string
+          enum:
+            - active
+            - on_leave
+            - inactive
+        account_status:
+          type: string
+          enum:
+            - pending_verification
+            - incomplete_profile
+            - active
+            - suspended
+            - deactivated
+        active_assignments_count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        in_progress_count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        completed_today_count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        is_available_in_window:
+          type: boolean
+        conflicting_slots_count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - staff_id
+        - user_name
+        - email
+        - phone_number
+        - display_name
+        - profile_picture_url
+        - job_title
+        - staff_type
+        - working_hours
+        - staff_status
+        - account_status
+        - active_assignments_count
+        - in_progress_count
+        - completed_today_count
     StaffScheduleResponseDto:
       type: object
       properties:

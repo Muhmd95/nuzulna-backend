@@ -86,7 +86,8 @@ Keep the landing dashboard focused on **3 simple overview sections**. Every sect
 
 ### 2.4 Staff Work Queue (`/staff`)
 
-- **My Queue:** Calls `GET /operations/me/assignments` with tabs such as **All**, **Open** (`active=true`), and **Closed** (`completed`, `cancelled`, `declined`, `no_show`).
+- **My Queue:** Calls `GET /operations/me/assignments` (supports `work_status`, `priority`, `concern_code`, `active`, `scheduled_from`, `scheduled_to`) with tabs such as **All**, **Open** (`active=true`), and **Closed** (`completed`, `cancelled`, `declined`, `no_show`).
+- **Staff Dashboard & Schedule:** Boot the Staff Portal with `GET /operations/me/dashboard` (returns `staff` summary, `counts`, `pending_acceptance_preview`, and `upcoming_schedule_preview`) and load the staff calendar via `GET /operations/me/schedule?from=...&to=...` (`GET /operations/staff/:staffId/schedule` is moderator-only; `GET /operations/staff/:staffId` gives moderators a single staff card).
 - **Action Button Visibility Matrix:** Render action buttons strictly according to `work_status`:
 
 | Current `work_status` | Visible Action Buttons | Modal / Input Required |
