@@ -5,7 +5,6 @@ import type {
   ListApartmentListingsQueryDto,
   ListModerationListingsQueryDto,
   ListMyListingsQueryDto,
-  ListPublicListingsQueryDto,
   UpdateListingDto,
   UpdateListingStatusDto,
 } from '../dto/listings.dto.js';
@@ -33,7 +32,6 @@ function createSut() {
     updateListing: vi.fn(),
     updateListingStatus: vi.fn(),
     deleteListing: vi.fn(),
-    listPublicListings: vi.fn(),
     listApartmentListings: vi.fn(),
     getPublicListingById: vi.fn(),
     listModerationListings: vi.fn(),
@@ -83,24 +81,18 @@ describe('ListingsController', () => {
     expect(serviceMock.deleteListing).toHaveBeenCalledWith(LANDLORD, '77');
   });
 
-  it('delegates public catalog, apartment listings, detail, and moderation reads', async () => {
+  it('delegates apartment listings, detail, and moderation reads', async () => {
     const { controller, serviceMock } = createSut();
-    const publicQuery = {
-      city: 'Cairo',
-      limit: 25,
-    } as ListPublicListingsQueryDto;
     const aptQuery = { limit: 10 } as ListApartmentListingsQueryDto;
     const modQuery = {
       listing_status: 'paused',
       limit: 25,
     } as ListModerationListingsQueryDto;
 
-    await controller.listPublicListings(publicQuery);
     await controller.listApartmentListings({ apartmentId: '50' }, aptQuery);
     await controller.getPublicListingById({ listingId: '77' });
     await controller.listModerationListings(MODERATOR, modQuery);
 
-    expect(serviceMock.listPublicListings).toHaveBeenCalledWith(publicQuery);
     expect(serviceMock.listApartmentListings).toHaveBeenCalledWith(
       '50',
       aptQuery,

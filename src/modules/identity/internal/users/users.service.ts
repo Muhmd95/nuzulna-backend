@@ -1,9 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
+import type { Prisma } from '../../../../generated/prisma/client.js';
 import { CloudinaryService } from '../../../../platform/cloudinary/cloudinary.service.js';
 import type { MulterUploadedFile } from '../../../../platform/cloudinary/cloudinary.types.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type { AuthenticatedUser } from '../../public/auth.types.js';
+import type {
+  FindPublicPeopleInput,
+  PublicMatchProfile,
+  PublicPeoplePage,
+  PublicUserSummary,
+} from '../../public/identity.types.js';
 import {
   LandlordProfileResponseDto,
   type ListHousematesQueryDto,
@@ -17,8 +24,10 @@ import {
 } from './dto/users.dto.js';
 import { UsersRepository } from './users.repository.js';
 import type {
+  FindPublicPeopleRepoInput,
   LandlordProfileRecord,
   ListHousematesInput,
+  MatchProfileRecord,
   ProfilePictureChangeRecord,
   ProfileRecord,
   UpdateProfileInput,
@@ -256,6 +265,97 @@ export class UsersService {
     return toLandlordProfileResponse(landlord);
   }
 
+  async getProfileForMatchingForFacade(
+    userIdRaw: string,
+  ): Promise<PublicMatchProfile | null> {
+    const profile = await this.repository.findProfileForMatching(
+      parsePositiveBigInt(userIdRaw, 'userId'),
+    );
+    return profile ? toPublicMatchProfile(profile) : null;
+  }
+
+  async findPublicPeopleForFacade(
+    input: FindPublicPeopleInput,
+  ): Promise<PublicPeoplePage> {
+    const repoInput: FindPublicPeopleRepoInput = {
+      excludeUserId: parsePositiveBigInt(input.excludeUserId, 'excludeUserId'),
+      limit: input.limit,
+      ...(input.openToHousemates !== undefined
+        ? { openToHousemates: input.openToHousemates }
+        : {}),
+      ...(input.okWithSmoking !== undefined
+        ? { okWithSmoking: input.okWithSmoking }
+        : {}),
+      ...(input.okWithPets !== undefined
+        ? { okWithPets: input.okWithPets }
+        : {}),
+      ...(input.okWithGuests !== undefined
+        ? { okWithGuests: input.okWithGuests }
+        : {}),
+      ...(input.okWithLateHours !== undefined
+        ? { okWithLateHours: input.okWithLateHours }
+        : {}),
+      ...(input.language !== undefined ? { language: input.language } : {}),
+      ...(input.location !== undefined ? { location: input.location } : {}),
+      ...(input.workplace !== undefined ? { workplace: input.workplace } : {}),
+      ...(input.query !== undefined ? { query: input.query } : {}),
+      ...(input.afterCreatedAt !== undefined
+        ? { afterCreatedAt: new Date(input.afterCreatedAt) }
+        : {}),
+      ...(input.afterUserId !== undefined
+        ? {
+            afterUserId: parsePositiveBigInt(
+              input.afterUserId,
+              'after_user_id',
+            ),
+          }
+        : {}),
+    };
+
+    const page = await this.repository.findPublicPeopleKeyset(repoInput);
+    const lastItem = page.items[page.items.length - 1];
+
+    return {
+      items: page.items.map(toPublicMatchProfile),
+      nextCursor:
+        page.hasMore && lastItem
+          ? {
+              afterCreatedAt: lastItem.created_at.toISOString(),
+              afterUserId: lastItem.user_id.toString(),
+            }
+          : null,
+      hasMore: page.hasMore,
+    };
+  }
+
+  async getPublicUserSummariesForFacade(
+    userIds: readonly string[],
+  ): Promise<ReadonlyMap<string, PublicUserSummary>> {
+    const uniqueIds = Array.from(
+      new Set(userIds.map((id) => parsePositiveBigInt(id, 'userId'))),
+    );
+    if (uniqueIds.length === 0) {
+      return new Map();
+    }
+
+    const rows = await this.repository.findPublicUserSummaries(uniqueIds);
+    const map = new Map<string, PublicUserSummary>();
+    for (const row of rows) {
+      const id = row.user_id.toString();
+      map.set(id, {
+        userId: id,
+        displayName: row.profiles?.display_name ?? row.user_name,
+        profilePictureUrl: row.profiles?.profile_picture_url ?? null,
+        ratingValue:
+          row.profiles?.rating_value === null ||
+          row.profiles?.rating_value === undefined
+            ? null
+            : Number(row.profiles.rating_value),
+      });
+    }
+    return map;
+  }
+
   private async deleteCloudinaryAsset(
     publicId: string | null,
     skipPublicId: string | null,
@@ -279,6 +379,53 @@ export class UsersService {
 
 function toUserId(user: AuthenticatedUser): bigint {
   return BigInt(user.userId);
+}
+
+function parsePositiveBigInt(raw: string, fieldName: string): bigint {
+  if (!/^[1-9]\d*$/.test(raw)) {
+    throw DomainError.validation(
+      'INVALID_ID',
+      `${fieldName} must be a positive integer string.`,
+      { field: fieldName },
+    );
+  }
+  return BigInt(raw);
+}
+
+function toPreferencesRecord(
+  value: Prisma.JsonValue,
+): Readonly<Record<string, unknown>> {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    return value as Readonly<Record<string, unknown>>;
+  }
+  return {};
+}
+
+function toPublicMatchProfile(record: MatchProfileRecord): PublicMatchProfile {
+  return {
+    userId: record.user_id.toString(),
+    displayName: record.display_name,
+    firstName: record.first_name,
+    secondName: record.second_name,
+    about: record.about,
+    location: record.location,
+    isPublic: record.is_public,
+    profilePictureUrl: record.profile_picture_url,
+    openToHousemates: record.open_to_housemates,
+    okWithSmoking: record.ok_with_smoking,
+    okWithPets: record.ok_with_pets,
+    okWithGuests: record.ok_with_guests,
+    okWithLateHours: record.ok_with_late_hours,
+    workplace: record.workplace,
+    ratingValue:
+      record.rating_value === null ? null : Number(record.rating_value),
+    profileLanguages: record.profile_languages
+      .map((item) => item.language)
+      .sort(),
+    preferences: toPreferencesRecord(record.preferences),
+    createdAt: record.created_at.toISOString(),
+    updatedAt: record.updated_at.toISOString(),
+  };
 }
 
 function notFoundProfile(): never {

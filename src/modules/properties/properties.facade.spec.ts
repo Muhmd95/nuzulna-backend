@@ -16,6 +16,8 @@ describe('PropertiesFacade', () => {
     const listingsServiceMock = {
       getPublicListingSummaryForFacade: vi.fn(),
       getListingViewingDetailsForFacade: vi.fn(),
+      searchPublicListingsForFacade: vi.fn(),
+      getPublicListingsByIdsForFacade: vi.fn(),
     };
     const inventoryServiceMock = {
       verifyLandlordOwnsApartmentForFacade: vi.fn(),
@@ -124,5 +126,46 @@ describe('PropertiesFacade', () => {
       ADMIN_ACTOR,
       '7',
     );
+
+    const searchPage = { items: [], nextCursor: null };
+    const proposalListings = new Map([
+      [
+        '77',
+        {
+          listingId: '77',
+          apartmentId: '50',
+          roomNumber: null,
+          title: 'Sunny Apartment',
+          rentalMode: 'whole' as const,
+          rent: 12000,
+          deposit: 12000,
+          paymentFrequency: 'monthly' as const,
+          listingStatus: 'published' as const,
+          city: 'Cairo',
+          neighborhood: 'Maadi',
+        },
+      ],
+    ]);
+    listingsServiceMock.searchPublicListingsForFacade.mockResolvedValue(
+      searchPage,
+    );
+    listingsServiceMock.getPublicListingsByIdsForFacade.mockResolvedValue(
+      proposalListings,
+    );
+
+    const searchInput = { city: 'Cairo', limit: 20 };
+    await expect(
+      facade.searchPublicListingsKeyset(searchInput),
+    ).resolves.toEqual(searchPage);
+    expect(
+      listingsServiceMock.searchPublicListingsForFacade,
+    ).toHaveBeenCalledWith(searchInput);
+
+    await expect(facade.getPublicListingsByIds(['77'])).resolves.toEqual(
+      proposalListings,
+    );
+    expect(
+      listingsServiceMock.getPublicListingsByIdsForFacade,
+    ).toHaveBeenCalledWith(['77']);
   });
 });

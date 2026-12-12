@@ -2,6 +2,21 @@
 //// THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 //// ------------------------------------------------------
 
+Table accommodation_proposals {
+  id BigInt [pk, increment]
+  post_id BigInt [not null]
+  landlord_id BigInt [not null]
+  listing_id BigInt [not null]
+  proposed_rent Decimal [not null]
+  message String
+  status proposal_status [not null, default: 'submitted']
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  landlords landlords [not null]
+  listings listings [not null]
+  housing_wanted_posts housing_wanted_posts [not null]
+}
+
 Table admins {
   admin_id BigInt [pk]
   updated_at DateTime [default: `now()`, not null]
@@ -151,6 +166,28 @@ Table extension_requests {
   contracts contracts [not null]
 }
 
+Table housing_wanted_posts {
+  id BigInt [pk, increment]
+  author_user_id BigInt [not null]
+  title String [not null]
+  city String [not null]
+  neighborhood String
+  desired_rental_mode rental_mode [not null]
+  budget_min Decimal
+  budget_max Decimal [not null]
+  desired_start DateTime [not null]
+  desired_end DateTime
+  body String
+  status housing_post_status [not null, default: 'open']
+  expires_at DateTime
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  accommodation_proposals accommodation_proposals [not null]
+  users users [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
 Table landlords {
   owner_type landlord_owner_type [not null]
   business_name String
@@ -160,6 +197,7 @@ Table landlords {
   updated_at DateTime [default: `now()`, not null]
   created_at DateTime [default: `now()`, not null]
   landlord_id BigInt [pk]
+  accommodation_proposals accommodation_proposals [not null]
   apartments apartments [not null]
   users users [not null]
 
@@ -182,6 +220,7 @@ Table listings {
   paused_at DateTime
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
+  accommodation_proposals accommodation_proposals [not null]
   apartments apartments [not null]
   rooms rooms
   rental_applications rental_applications [not null]
@@ -426,6 +465,7 @@ Table users {
   updated_at DateTime [default: `now()`, not null]
   admins admins
   assignment_events assignment_events [not null]
+  housing_wanted_posts housing_wanted_posts [not null]
   landlords landlords
   moderators moderators
   oauth_accounts oauth_accounts [not null]
@@ -635,6 +675,12 @@ Enum gender_type {
   female
 }
 
+Enum housing_post_status {
+  open
+  fulfilled
+  expired
+}
+
 Enum landlord_owner_type {
   individual
   agency
@@ -655,6 +701,11 @@ Enum payment_frequency {
   monthly
   quarterly
   annually
+}
+
+Enum proposal_status {
+  submitted
+  withdrawn
 }
 
 Enum rental_application_status {
@@ -721,6 +772,12 @@ Enum viewing_request_status {
   cancelled
 }
 
+Ref: accommodation_proposals.landlord_id > landlords.landlord_id [delete: Cascade]
+
+Ref: accommodation_proposals.listing_id > listings.id [delete: Cascade]
+
+Ref: accommodation_proposals.post_id > housing_wanted_posts.id [delete: Cascade]
+
 Ref: admins.admin_id - users.user_id [delete: Cascade]
 
 Ref: apartment_amenities.amenity_id > amenities.id
@@ -744,6 +801,8 @@ Ref: contract_events.contract_id > contracts.id [delete: Cascade]
 Ref: contracts.rental_application_id - rental_applications.id
 
 Ref: extension_requests.contract_id > contracts.id [delete: Cascade]
+
+Ref: housing_wanted_posts.author_user_id > users.user_id [delete: Cascade]
 
 Ref: landlords.landlord_id - users.user_id [delete: Cascade]
 

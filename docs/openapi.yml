@@ -445,103 +445,6 @@ paths:
       summary: Explicitly set housemate discovery visibility
       tags:
         - Identity - Profiles
-  /api/v1/users/housemates:
-    get:
-      operationId: UsersController_listHousemates
-      parameters:
-        - name: ok_with_smoking
-          required: false
-          in: query
-          description: Filter by smoking preference
-          schema:
-            type: string
-            enum:
-              - "true"
-              - "false"
-        - name: ok_with_pets
-          required: false
-          in: query
-          description: Filter by pets preference
-          schema:
-            type: string
-            enum:
-              - "true"
-              - "false"
-        - name: ok_with_guests
-          required: false
-          in: query
-          description: Filter by guests preference
-          schema:
-            type: string
-            enum:
-              - "true"
-              - "false"
-        - name: ok_with_late_hours
-          required: false
-          in: query
-          description: Filter by late hours preference
-          schema:
-            type: string
-            enum:
-              - "true"
-              - "false"
-        - name: language
-          required: false
-          in: query
-          description: Filter by spoken language
-          schema:
-            type: string
-            enum:
-              - english
-              - arabic
-        - name: location
-          required: false
-          in: query
-          description: Filter by city or area substring (case-insensitive)
-          schema:
-            minLength: 1
-            maxLength: 150
-            type: string
-        - name: after_created_at
-          required: false
-          in: query
-          description: "Keyset cursor: created_at of the last item on previous page"
-          schema:
-            format: date-time
-            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            type: string
-        - name: after_user_id
-          required: false
-          in: query
-          description: "Keyset cursor: user_id of the last item on previous page"
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-        - name: limit
-          required: false
-          in: query
-          description: Maximum number of profiles to return (1-50, default 20)
-          schema:
-            minimum: 1
-            maximum: 50
-            default: 20
-            type: integer
-      responses:
-        "200":
-          description: Keyset-paginated list of housemate profiles
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListHousematesResponseDto"
-        "400":
-          description: Query validation failed
-        "401":
-          description: Missing, invalid, or expired Bearer access token
-      security:
-        - JWT-auth: []
-      summary: List public profiles open to housemates (excluding caller)
-      tags:
-        - Identity - Profiles
   /api/v1/users/{userId}/profile:
     get:
       operationId: UsersController_getUserProfile
@@ -2362,102 +2265,6 @@ paths:
       summary: Create and publish a listing for a verified owned apartment
       tags:
         - Properties - Listings
-    get:
-      operationId: ListingsController_listPublicListings
-      parameters:
-        - name: city
-          required: false
-          in: query
-          description: Optional case-insensitive city filter
-          schema:
-            minLength: 1
-            maxLength: 100
-            type: string
-        - name: neighborhood
-          required: false
-          in: query
-          description: Optional case-insensitive neighborhood filter
-          schema:
-            minLength: 1
-            maxLength: 100
-            type: string
-        - name: rental_mode
-          required: false
-          in: query
-          description: Optional filter by rental mode
-          schema:
-            type: string
-            enum:
-              - whole
-              - rooms
-        - name: payment_frequency
-          required: false
-          in: query
-          description: Optional filter by payment frequency
-          schema:
-            type: string
-            enum:
-              - monthly
-              - quarterly
-              - annually
-        - name: min_rent
-          required: false
-          in: query
-          description: Optional minimum rent (inclusive)
-          schema:
-            minimum: 0
-            maximum: 99999999.99
-            type: number
-        - name: max_rent
-          required: false
-          in: query
-          description: Optional maximum rent (inclusive)
-          schema:
-            minimum: 0
-            maximum: 99999999.99
-            type: number
-        - name: furnished
-          required: false
-          in: query
-          description: Optional furnished filter (true or false)
-          schema:
-            type: string
-        - name: after_published_at
-          required: false
-          in: query
-          description: Cursor published_at timestamp from the previous page last item
-          schema:
-            format: date-time
-            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            type: string
-        - name: after_id
-          required: false
-          in: query
-          description: Cursor listing ID tie-breaker from the previous page last item
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-        - name: limit
-          required: false
-          in: query
-          description: Maximum number of items to return (1-100)
-          schema:
-            minimum: 1
-            maximum: 100
-            default: 25
-            type: integer
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListPublicListingsResponseDto"
-        "400":
-          description: Invalid query parameters
-      summary: List published listings in the public catalog
-      tags:
-        - Properties - Listings
   /api/v1/me/listings:
     get:
       operationId: ListingsController_listMyListings
@@ -3060,7 +2867,7 @@ paths:
       summary: List verification requests across apartments (moderator/admin)
       tags:
         - Properties - Verification
-  /api/v1/verification-requests/{requestId}/assign:
+  /api/v1/moderation/verification-requests/{requestId}/assign:
     post:
       operationId: VerificationController_assignVerificationRequest
       parameters:
@@ -3335,6 +3142,869 @@ paths:
       summary: Get the latest passed verification record for an apartment
       tags:
         - Properties - Verification
+  /api/v1/discovery/search:
+    get:
+      operationId: SearchController_searchListings
+      parameters:
+        - name: city
+          required: false
+          in: query
+          description: Optional case-insensitive city filter
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: neighborhood
+          required: false
+          in: query
+          description: Optional case-insensitive neighborhood filter
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: rental_mode
+          required: false
+          in: query
+          description: Optional filter by rental mode
+          schema:
+            type: string
+            enum:
+              - whole
+              - rooms
+        - name: payment_frequency
+          required: false
+          in: query
+          description: Optional filter by payment frequency
+          schema:
+            type: string
+            enum:
+              - monthly
+              - quarterly
+              - annually
+        - name: min_rent
+          required: false
+          in: query
+          description: Optional minimum rent (inclusive)
+          schema:
+            minimum: 0
+            maximum: 99999999.99
+            type: number
+        - name: max_rent
+          required: false
+          in: query
+          description: Optional maximum rent (inclusive)
+          schema:
+            minimum: 0
+            maximum: 99999999.99
+            type: number
+        - name: furnished
+          required: false
+          in: query
+          description: Optional furnished filter (true or false)
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: amenity_ids
+          required: false
+          in: query
+          description: Optional amenity IDs (comma-separated or repeated) that the
+            apartment must include
+          schema:
+            anyOf:
+              - type: string
+              - type: array
+                items:
+                  type: string
+        - name: has_private_bathroom
+          required: false
+          in: query
+          description: Optional filter for private-room listings with or without a private
+            bathroom
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: min_bedrooms
+          required: false
+          in: query
+          description: Optional minimum apartment bedroom count (inclusive)
+          schema:
+            minimum: 0
+            maximum: 50
+            type: integer
+        - name: min_bathrooms
+          required: false
+          in: query
+          description: Optional minimum apartment bathroom count (inclusive)
+          schema:
+            minimum: 0
+            maximum: 50
+            type: integer
+        - name: q
+          required: false
+          in: query
+          description: Case-insensitive search across listing title, description, city,
+            and neighborhood
+          schema:
+            minLength: 1
+            maxLength: 150
+            type: string
+        - name: after_published_at
+          required: false
+          in: query
+          description: Cursor published_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor listing ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of listings to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: Keyset-paginated published listings matching search criteria
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchListingsResponseDto"
+        "400":
+          description: Invalid query parameters
+      summary: Search and list published property listings
+      tags:
+        - Discovery - Search
+  /api/v1/discovery/matching:
+    get:
+      operationId: MatchingController_matchPeople
+      parameters:
+        - name: open_to_housemates
+          required: false
+          in: query
+          description: Filter by whether the user is open to housemate discovery
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: ok_with_smoking
+          required: false
+          in: query
+          description: Filter by smoking preference
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: ok_with_pets
+          required: false
+          in: query
+          description: Filter by pets preference
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: ok_with_guests
+          required: false
+          in: query
+          description: Filter by guests preference
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: ok_with_late_hours
+          required: false
+          in: query
+          description: Filter by late hours preference
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: language
+          required: false
+          in: query
+          description: Filter by spoken language
+          schema:
+            type: string
+            enum:
+              - english
+              - arabic
+        - name: location
+          required: false
+          in: query
+          description: Filter by city or area substring (case-insensitive)
+          schema:
+            minLength: 1
+            maxLength: 150
+            type: string
+        - name: workplace
+          required: false
+          in: query
+          description: Filter by workplace or university substring (case-insensitive)
+          schema:
+            minLength: 1
+            maxLength: 150
+            type: string
+        - name: q
+          required: false
+          in: query
+          description: Case-insensitive search across display name, location, workplace,
+            and bio
+          schema:
+            minLength: 1
+            maxLength: 150
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: "Keyset cursor: created_at of the last item on previous page"
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_user_id
+          required: false
+          in: query
+          description: "Keyset cursor: user_id of the last item on previous page"
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of profiles to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: Keyset-paginated list of public profiles with compatibility scores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatchPeopleResponseDto"
+        "400":
+          description: Query validation failed
+        "401":
+          description: Missing, invalid, or expired Bearer access token
+      security:
+        - JWT-auth: []
+      summary: Search public profiles and compute housemate compatibility scores
+      tags:
+        - Discovery - Matching
+  /api/v1/discovery/posts:
+    post:
+      operationId: PostsController_createPost
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePostDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Standard or student role required
+      security:
+        - JWT-auth: []
+      summary: Create a housing-wanted post
+      tags:
+        - Discovery - Posts
+    get:
+      operationId: PostsController_listOpenPosts
+      parameters:
+        - name: city
+          required: false
+          in: query
+          description: Optional case-insensitive city filter
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: neighborhood
+          required: false
+          in: query
+          description: Optional case-insensitive neighborhood filter
+          schema:
+            minLength: 1
+            maxLength: 100
+            type: string
+        - name: desired_rental_mode
+          required: false
+          in: query
+          description: Optional filter by desired rental mode
+          schema:
+            type: string
+            enum:
+              - whole
+              - rooms
+        - name: min_budget
+          required: false
+          in: query
+          description: Optional lower bound on post budget_max (inclusive)
+          schema:
+            minimum: 0
+            maximum: 99999999.99
+            type: number
+        - name: max_budget
+          required: false
+          in: query
+          description: Optional upper bound on post budget_max (inclusive)
+          schema:
+            minimum: 0
+            maximum: 99999999.99
+            type: number
+        - name: desired_start_from
+          required: false
+          in: query
+          description: Optional lower bound on desired_start (inclusive)
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: q
+          required: false
+          in: query
+          description: Case-insensitive search across post title, body, city, and
+            neighborhood
+          schema:
+            minLength: 1
+            maxLength: 150
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor created_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor post ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of posts to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListPostsResponseDto"
+        "400":
+          description: Invalid query parameters
+      summary: Search open housing-wanted posts (public)
+      tags:
+        - Discovery - Posts
+  /api/v1/discovery/posts/me:
+    get:
+      operationId: PostsController_listMyPosts
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by post status
+          schema:
+            type: string
+            enum:
+              - open
+              - fulfilled
+              - expired
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor created_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor post ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of posts to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListPostsResponseDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Standard or student role required
+      security:
+        - JWT-auth: []
+      summary: List the authenticated user's housing-wanted posts
+      tags:
+        - Discovery - Posts
+  /api/v1/discovery/posts/me/{postId}:
+    get:
+      operationId: PostsController_getMyPostById
+      parameters:
+        - name: postId
+          required: true
+          in: path
+          description: Housing-wanted post ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostResponseDto"
+        "400":
+          description: Invalid postId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Post owner access required
+        "404":
+          description: Housing-wanted post not found
+      security:
+        - JWT-auth: []
+      summary: Get details for one of the authenticated user's own housing-wanted
+        posts across any status
+      tags:
+        - Discovery - Posts
+  /api/v1/discovery/posts/{postId}:
+    get:
+      operationId: PostsController_getPublicPostById
+      parameters:
+        - name: postId
+          required: true
+          in: path
+          description: Housing-wanted post ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostResponseDto"
+        "400":
+          description: Invalid postId format
+        "404":
+          description: Open housing-wanted post not found
+      summary: Get public details for an open housing-wanted post
+      tags:
+        - Discovery - Posts
+    patch:
+      operationId: PostsController_updatePost
+      parameters:
+        - name: postId
+          required: true
+          in: path
+          description: Housing-wanted post ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePostDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Post owner access required
+        "404":
+          description: Housing-wanted post not found
+        "422":
+          description: Only open posts can be updated
+      security:
+        - JWT-auth: []
+      summary: Update own open housing-wanted post
+      tags:
+        - Discovery - Posts
+    delete:
+      operationId: PostsController_deletePost
+      parameters:
+        - name: postId
+          required: true
+          in: path
+          description: Housing-wanted post ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Housing-wanted post deleted
+        "400":
+          description: Invalid postId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Post owner access required
+        "404":
+          description: Housing-wanted post not found
+      security:
+        - JWT-auth: []
+      summary: Delete own housing-wanted post
+      tags:
+        - Discovery - Posts
+  /api/v1/discovery/posts/{postId}/status:
+    patch:
+      operationId: PostsController_updatePostStatus
+      parameters:
+        - name: postId
+          required: true
+          in: path
+          description: Housing-wanted post ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePostStatusDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Post owner access required
+        "404":
+          description: Housing-wanted post not found
+        "422":
+          description: Invalid status transition or post is already fulfilled
+      security:
+        - JWT-auth: []
+      summary: Transition own housing-wanted post status (open, fulfilled, expired)
+      tags:
+        - Discovery - Posts
+  /api/v1/discovery/proposals:
+    post:
+      operationId: ProposalsController_createProposal
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProposalDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProposalResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Landlord role and apartment ownership required
+        "404":
+          description: Post or listing not found
+        "409":
+          description: An active proposal for this listing already exists on this post
+        "422":
+          description: Post is not open or listing is not published
+      security:
+        - JWT-auth: []
+      summary: Submit a landlord proposal for an open housing-wanted post
+      tags:
+        - Discovery - Proposals
+  /api/v1/discovery/proposals/me:
+    get:
+      operationId: ProposalsController_listMyProposals
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by proposal status (submitted or withdrawn)
+          schema:
+            type: string
+            enum:
+              - submitted
+              - withdrawn
+        - name: post_id
+          required: false
+          in: query
+          description: Optional filter by target housing-wanted post ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor created_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor proposal ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of proposals to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListProposalsResponseDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Landlord role required
+      security:
+        - JWT-auth: []
+      summary: List the authenticated landlord's submitted and withdrawn proposals
+      tags:
+        - Discovery - Proposals
+  /api/v1/discovery/posts/me/{postId}/proposals:
+    get:
+      operationId: ProposalsController_listMyPostProposals
+      parameters:
+        - name: postId
+          required: true
+          in: path
+          description: Housing-wanted post ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by proposal status (submitted or withdrawn)
+          schema:
+            type: string
+            enum:
+              - submitted
+              - withdrawn
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor created_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor proposal ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of proposals to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListProposalsResponseDto"
+        "400":
+          description: Invalid postId or query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Post owner access required
+        "404":
+          description: Housing-wanted post not found
+      security:
+        - JWT-auth: []
+      summary: List all proposals (submitted and withdrawn) on an authenticated user's
+        own post
+      tags:
+        - Discovery - Proposals
+  /api/v1/discovery/posts/{postId}/proposals:
+    get:
+      operationId: ProposalsController_listPublicPostProposals
+      parameters:
+        - name: postId
+          required: true
+          in: path
+          description: Housing-wanted post ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by proposal status (submitted or withdrawn)
+          schema:
+            type: string
+            enum:
+              - submitted
+              - withdrawn
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor created_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor proposal ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of proposals to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListProposalsResponseDto"
+        "400":
+          description: Invalid postId or query parameters
+        "404":
+          description: Open housing-wanted post not found
+      summary: List submitted proposals for an open housing-wanted post with linked
+        listing summaries (public)
+      tags:
+        - Discovery - Proposals
+  /api/v1/discovery/proposals/{proposalId}/withdraw:
+    patch:
+      operationId: ProposalsController_withdrawProposal
+      parameters:
+        - name: proposalId
+          required: true
+          in: path
+          description: Accommodation proposal ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProposalResponseDto"
+        "400":
+          description: Invalid proposalId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Proposal owner landlord access required
+        "404":
+          description: Accommodation proposal not found
+        "422":
+          description: Proposal is already withdrawn
+      security:
+        - JWT-auth: []
+      summary: Withdraw own submitted accommodation proposal
+      tags:
+        - Discovery - Proposals
   /api/v1/admin/users:
     get:
       operationId: ManagementController_listUsers
@@ -4612,6 +5282,10 @@ components:
               - arabic
             description: Spoken language code (english or arabic)
           description: Spoken languages
+        phone_number:
+          description: Contact phone number stored on user account
+          type: string
+          nullable: true
         created_at:
           type: string
           format: date-time
@@ -4639,6 +5313,7 @@ components:
         - workplace
         - rating_value
         - profile_languages
+        - phone_number
         - created_at
         - updated_at
     PutMyProfileDto:
@@ -4697,6 +5372,13 @@ components:
         ok_with_late_hours:
           description: Okay with late hours; null means the user has not answered
           type: boolean
+          nullable: true
+        phone_number:
+          type: string
+          minLength: 7
+          maxLength: 20
+          pattern: ^[0-9+\-\s()]{7,20}$
+          description: Optional unique contact phone number
           nullable: true
         profile_languages:
           description: Spoken languages; omitted means an empty set on PUT
@@ -4767,6 +5449,13 @@ components:
           description: Okay with late hours; null means the user has not answered
           type: boolean
           nullable: true
+        phone_number:
+          type: string
+          minLength: 7
+          maxLength: 20
+          pattern: ^[0-9+\-\s()]{7,20}$
+          description: Optional unique contact phone number
+          nullable: true
         profile_languages:
           description: Spoken languages; when provided, replaces the previous set
           maxItems: 2
@@ -4800,134 +5489,6 @@ components:
           description: Explicitly enable or disable housemate discovery
       required:
         - open_to_housemates
-    ListHousematesResponseDto:
-      type: object
-      properties:
-        items:
-          type: array
-          items:
-            type: object
-            properties:
-              user_id:
-                type: string
-                description: User ID owning the profile
-              display_name:
-                type: string
-                description: Name shown on the profile
-              first_name:
-                description: First name
-                type: string
-                nullable: true
-              second_name:
-                description: Second name
-                type: string
-                nullable: true
-              about:
-                description: Profile bio
-                type: string
-                nullable: true
-              location:
-                description: City or area
-                type: string
-                nullable: true
-              is_public:
-                type: boolean
-                description: Whether other users may see the full profile
-              profile_picture_url:
-                description: Cloudinary HTTPS URL for the profile picture
-                type: string
-                nullable: true
-              open_to_housemates:
-                type: boolean
-                description: Whether the user is open to housemate discovery
-              ok_with_smoking:
-                description: Okay with smoking indoors; null = not answered
-                type: boolean
-                nullable: true
-              ok_with_pets:
-                description: Okay with pets in the apartment; null = not answered
-                type: boolean
-                nullable: true
-              ok_with_guests:
-                description: Okay with frequent visitors; null = not answered
-                type: boolean
-                nullable: true
-              ok_with_late_hours:
-                description: Okay with late hours; null = not answered
-                type: boolean
-                nullable: true
-              workplace:
-                description: Workplace or university
-                type: string
-                nullable: true
-              rating_value:
-                type: number
-                minimum: 0
-                maximum: 5
-                description: Cached person rating (0.00 to 5.00)
-                nullable: true
-              profile_languages:
-                type: array
-                items:
-                  type: string
-                  enum:
-                    - english
-                    - arabic
-                  description: Spoken language code (english or arabic)
-                description: Spoken languages
-              created_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC creation timestamp
-              updated_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC last-update timestamp
-            required:
-              - user_id
-              - display_name
-              - first_name
-              - second_name
-              - about
-              - location
-              - is_public
-              - profile_picture_url
-              - open_to_housemates
-              - ok_with_smoking
-              - ok_with_pets
-              - ok_with_guests
-              - ok_with_late_hours
-              - workplace
-              - rating_value
-              - profile_languages
-              - created_at
-              - updated_at
-          description: Public profiles open to housemate discovery
-        next_cursor:
-          type: object
-          properties:
-            after_created_at:
-              type: string
-              format: date-time
-              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              description: Cursor created_at for the next page
-            after_user_id:
-              type: string
-              description: Cursor user_id for the next page
-          required:
-            - after_created_at
-            - after_user_id
-          description: Cursor for fetching the next page, or null when exhausted
-          nullable: true
-        has_more:
-          type: boolean
-          description: Whether more matching profiles exist beyond this page
-      required:
-        - items
-        - next_cursor
-        - has_more
     LandlordProfileResponseDto:
       type: object
       properties:
@@ -7748,269 +8309,6 @@ components:
           description: Target listing status (published, paused, archived)
       required:
         - listing_status
-    ListPublicListingsResponseDto:
-      type: object
-      properties:
-        items:
-          type: array
-          items:
-            type: object
-            properties:
-              listing_id:
-                type: string
-                description: Listing ID
-              apartment_id:
-                type: string
-                description: Parent apartment ID
-              room_number:
-                type: integer
-                exclusiveMinimum: 0
-                maximum: 9007199254740991
-                description: Private room number, or null for whole apartment mode
-                nullable: true
-              title:
-                type: string
-                description: Listing headline
-              rental_mode:
-                type: string
-                enum:
-                  - whole
-                  - rooms
-                description: Rental format
-              description:
-                type: string
-                description: Listing description
-              rent:
-                type: number
-                minimum: 0
-                description: Advertised rent amount
-              deposit:
-                type: number
-                minimum: 0
-                description: Security deposit amount
-              payment_frequency:
-                type: string
-                enum:
-                  - monthly
-                  - quarterly
-                  - annually
-                description: Rent payment frequency
-              rules:
-                description: House rules, if specified
-                type: string
-                nullable: true
-              listing_status:
-                type: string
-                enum:
-                  - published
-                  - paused
-                  - archived
-                description: Publication status
-              published_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC timestamp when listing was published
-                nullable: true
-              paused_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC timestamp when listing was paused, or null
-                nullable: true
-              created_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC creation timestamp
-              updated_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                description: UTC last update timestamp
-              apartment:
-                type: object
-                properties:
-                  apartment_id:
-                    type: string
-                    description: Apartment ID
-                  neighborhood:
-                    type: string
-                    description: Neighborhood
-                  city:
-                    type: string
-                    description: City
-                  floor_number:
-                    type: integer
-                    minimum: -9007199254740991
-                    maximum: 9007199254740991
-                    description: Floor number
-                  total_area_m2:
-                    type: number
-                    description: Total apartment area in square meters
-                  bedroom_count:
-                    type: integer
-                    minimum: 0
-                    maximum: 9007199254740991
-                    description: Bedroom count
-                  bathroom_count:
-                    type: integer
-                    minimum: 0
-                    maximum: 9007199254740991
-                    description: Bathroom count
-                  furnished:
-                    type: boolean
-                    description: Apartment furnished flag
-                  rating:
-                    description: Aggregate apartment rating (0.00-5.00 or null)
-                    type: number
-                    nullable: true
-                  photos:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        photo_id:
-                          type: string
-                          description: Apartment photo ID
-                        apartment_id:
-                          type: string
-                          description: Owning apartment ID
-                        photo_url:
-                          type: string
-                          description: CDN photo URL
-                        caption:
-                          description: Optional photo caption
-                          type: string
-                          nullable: true
-                        display_order:
-                          type: integer
-                          minimum: 0
-                          maximum: 9007199254740991
-                          description: Display sort order
-                        created_at:
-                          type: string
-                          format: date-time
-                          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                          description: UTC creation timestamp
-                        updated_at:
-                          type: string
-                          format: date-time
-                          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                          description: UTC last update timestamp
-                      required:
-                        - photo_id
-                        - apartment_id
-                        - photo_url
-                        - caption
-                        - display_order
-                        - created_at
-                        - updated_at
-                    description: Ordered apartment photos
-                required:
-                  - apartment_id
-                  - neighborhood
-                  - city
-                  - floor_number
-                  - total_area_m2
-                  - bedroom_count
-                  - bathroom_count
-                  - furnished
-                  - rating
-                  - photos
-                description: Public apartment summary (excludes private landlord contact
-                  details)
-              room:
-                type: object
-                properties:
-                  apartment_id:
-                    type: string
-                    description: Parent apartment ID
-                  room_number:
-                    type: integer
-                    exclusiveMinimum: true
-                    maximum: 9007199254740991
-                    description: Room number
-                    minimum: 0
-                  capacity:
-                    type: integer
-                    minimum: -9007199254740991
-                    maximum: 9007199254740991
-                    description: Room capacity (fixed at 1)
-                  area_m2:
-                    description: Room area in square meters, or null
-                    type: number
-                    nullable: true
-                  has_private_bathroom:
-                    type: boolean
-                    description: Whether the room has a private bathroom
-                  furnished:
-                    type: boolean
-                    description: Whether the room is furnished
-                  description:
-                    description: Optional room description
-                    type: string
-                    nullable: true
-                  created_at:
-                    type: string
-                    format: date-time
-                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                    description: UTC creation timestamp
-                  updated_at:
-                    type: string
-                    format: date-time
-                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                    description: UTC last update timestamp
-                required:
-                  - apartment_id
-                  - room_number
-                  - capacity
-                  - area_m2
-                  - has_private_bathroom
-                  - furnished
-                  - description
-                  - created_at
-                  - updated_at
-                description: Private room details when rental_mode is rooms, otherwise null
-                nullable: true
-            required:
-              - listing_id
-              - apartment_id
-              - room_number
-              - title
-              - rental_mode
-              - description
-              - rent
-              - deposit
-              - payment_frequency
-              - rules
-              - listing_status
-              - published_at
-              - paused_at
-              - created_at
-              - updated_at
-              - apartment
-              - room
-          description: Published listings catalog page
-        next_cursor:
-          type: object
-          properties:
-            after_published_at:
-              type: string
-              format: date-time
-              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              description: Cursor published_at timestamp for fetching the next page
-            after_id:
-              type: string
-              description: Cursor ID tie-breaker for the next page
-          required:
-            - after_published_at
-            - after_id
-          description: Cursor for the next page, or null when no more items exist
-          nullable: true
-      required:
-        - items
-        - next_cursor
     ListingDetailResponseDto:
       type: object
       properties:
@@ -8689,6 +8987,1080 @@ components:
         - findings
         - created_at
         - updated_at
+    SearchListingsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              listing_id:
+                type: string
+                description: Listing ID
+              apartment_id:
+                type: string
+                description: Parent apartment ID
+              room_number:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+                description: Private room number, or null for whole apartment mode
+                nullable: true
+              title:
+                type: string
+                description: Listing headline
+              rental_mode:
+                type: string
+                enum:
+                  - whole
+                  - rooms
+                description: Rental format
+              description:
+                type: string
+                description: Listing description
+              rent:
+                type: number
+                minimum: 0
+                description: Advertised rent amount
+              deposit:
+                type: number
+                minimum: 0
+                description: Security deposit amount
+              payment_frequency:
+                type: string
+                enum:
+                  - monthly
+                  - quarterly
+                  - annually
+                description: Rent payment frequency
+              rules:
+                description: House rules, if specified
+                type: string
+                nullable: true
+              listing_status:
+                type: string
+                enum:
+                  - published
+                  - paused
+                  - archived
+                description: Publication status
+              published_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC timestamp when listing was published
+                nullable: true
+              paused_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC timestamp when listing was paused, or null
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+              apartment:
+                type: object
+                properties:
+                  apartment_id:
+                    type: string
+                    description: Apartment ID
+                  neighborhood:
+                    type: string
+                    description: Neighborhood
+                  city:
+                    type: string
+                    description: City
+                  floor_number:
+                    type: integer
+                    minimum: -9007199254740991
+                    maximum: 9007199254740991
+                    description: Floor number
+                  total_area_m2:
+                    type: number
+                    description: Total apartment area in square meters
+                  bedroom_count:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                    description: Bedroom count
+                  bathroom_count:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                    description: Bathroom count
+                  furnished:
+                    type: boolean
+                    description: Apartment furnished flag
+                  rating:
+                    description: Aggregate apartment rating (0.00-5.00 or null)
+                    type: number
+                    nullable: true
+                  photos:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        photo_id:
+                          type: string
+                          description: Apartment photo ID
+                        apartment_id:
+                          type: string
+                          description: Owning apartment ID
+                        photo_url:
+                          type: string
+                          description: CDN photo URL
+                        caption:
+                          description: Optional photo caption
+                          type: string
+                          nullable: true
+                        display_order:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                          description: Display sort order
+                        created_at:
+                          type: string
+                          format: date-time
+                          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                          description: UTC creation timestamp
+                        updated_at:
+                          type: string
+                          format: date-time
+                          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                          description: UTC last update timestamp
+                      required:
+                        - photo_id
+                        - apartment_id
+                        - photo_url
+                        - caption
+                        - display_order
+                        - created_at
+                        - updated_at
+                    description: Ordered apartment photos
+                required:
+                  - apartment_id
+                  - neighborhood
+                  - city
+                  - floor_number
+                  - total_area_m2
+                  - bedroom_count
+                  - bathroom_count
+                  - furnished
+                  - rating
+                  - photos
+                description: Public apartment summary (excludes private landlord contact
+                  details)
+              room:
+                type: object
+                properties:
+                  apartment_id:
+                    type: string
+                    description: Parent apartment ID
+                  room_number:
+                    type: integer
+                    exclusiveMinimum: true
+                    maximum: 9007199254740991
+                    description: Room number
+                    minimum: 0
+                  capacity:
+                    type: integer
+                    minimum: -9007199254740991
+                    maximum: 9007199254740991
+                    description: Room capacity (fixed at 1)
+                  area_m2:
+                    description: Room area in square meters, or null
+                    type: number
+                    nullable: true
+                  has_private_bathroom:
+                    type: boolean
+                    description: Whether the room has a private bathroom
+                  furnished:
+                    type: boolean
+                    description: Whether the room is furnished
+                  description:
+                    description: Optional room description
+                    type: string
+                    nullable: true
+                  created_at:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                    description: UTC creation timestamp
+                  updated_at:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                    description: UTC last update timestamp
+                required:
+                  - apartment_id
+                  - room_number
+                  - capacity
+                  - area_m2
+                  - has_private_bathroom
+                  - furnished
+                  - description
+                  - created_at
+                  - updated_at
+                description: Private room details when rental_mode is rooms, otherwise null
+                nullable: true
+            required:
+              - listing_id
+              - apartment_id
+              - room_number
+              - title
+              - rental_mode
+              - description
+              - rent
+              - deposit
+              - payment_frequency
+              - rules
+              - listing_status
+              - published_at
+              - paused_at
+              - created_at
+              - updated_at
+              - apartment
+              - room
+          description: Published listings matching search criteria
+        next_cursor:
+          type: object
+          properties:
+            after_published_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor published_at timestamp for fetching the next page
+            after_id:
+              type: string
+              description: Cursor listing ID tie-breaker for the next page
+          required:
+            - after_published_at
+            - after_id
+          description: Cursor for the next page, or null when no more items exist
+          nullable: true
+      required:
+        - items
+        - next_cursor
+    MatchPeopleResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              user_id:
+                type: string
+                description: User ID owning the profile
+              display_name:
+                type: string
+                description: Name shown on the profile
+              first_name:
+                description: First name
+                type: string
+                nullable: true
+              second_name:
+                description: Second name
+                type: string
+                nullable: true
+              about:
+                description: Profile bio
+                type: string
+                nullable: true
+              location:
+                description: City or area
+                type: string
+                nullable: true
+              is_public:
+                type: boolean
+                description: Whether the profile is publicly visible
+              profile_picture_url:
+                description: Cloudinary HTTPS URL for the profile picture
+                type: string
+                nullable: true
+              open_to_housemates:
+                type: boolean
+                description: Whether the user is open to housemate discovery
+              ok_with_smoking:
+                description: Okay with smoking indoors; null = not answered
+                type: boolean
+                nullable: true
+              ok_with_pets:
+                description: Okay with pets in the apartment; null = not answered
+                type: boolean
+                nullable: true
+              ok_with_guests:
+                description: Okay with frequent visitors; null = not answered
+                type: boolean
+                nullable: true
+              ok_with_late_hours:
+                description: Okay with late hours; null = not answered
+                type: boolean
+                nullable: true
+              workplace:
+                description: Workplace or university
+                type: string
+                nullable: true
+              rating_value:
+                type: number
+                minimum: 0
+                maximum: 5
+                description: Cached person rating (0.00 to 5.00)
+                nullable: true
+              profile_languages:
+                type: array
+                items:
+                  type: string
+                  enum:
+                    - english
+                    - arabic
+                  description: Spoken language code (english or arabic)
+                description: Spoken languages
+              compatibility_score:
+                type: integer
+                minimum: 0
+                maximum: 100
+                description: Compatibility score (0-100) against the caller profile, or null
+                  when no comparable preferences exist
+                nullable: true
+              matched_preferences:
+                type: array
+                items:
+                  type: string
+                description: Preference or attribute keys that match the caller profile
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last-update timestamp
+            required:
+              - user_id
+              - display_name
+              - first_name
+              - second_name
+              - about
+              - location
+              - is_public
+              - profile_picture_url
+              - open_to_housemates
+              - ok_with_smoking
+              - ok_with_pets
+              - ok_with_guests
+              - ok_with_late_hours
+              - workplace
+              - rating_value
+              - profile_languages
+              - compatibility_score
+              - matched_preferences
+              - created_at
+              - updated_at
+          description: Public user profiles with compatibility matching metadata
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor created_at for the next page
+            after_user_id:
+              type: string
+              description: Cursor user_id for the next page
+          required:
+            - after_created_at
+            - after_user_id
+          description: Cursor for fetching the next page, or null when exhausted
+          nullable: true
+        has_more:
+          type: boolean
+          description: Whether more matching profiles exist beyond this page
+      required:
+        - items
+        - next_cursor
+        - has_more
+    CreatePostDto:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Headline summarizing the housing request
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Target city
+        neighborhood:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Optional preferred neighborhood
+        desired_rental_mode:
+          type: string
+          enum:
+            - whole
+            - rooms
+          description: Desired rental format (whole or rooms)
+        budget_min:
+          type: number
+          minimum: 0
+          maximum: 99999999.99
+          description: Optional minimum monthly budget (>= 0)
+        budget_max:
+          type: number
+          minimum: 0
+          maximum: 99999999.99
+          description: Maximum budget (>= 0)
+        desired_start:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Desired move-in timestamp (ISO-8601 UTC)
+        desired_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Optional desired move-out timestamp (ISO-8601 UTC)
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+          description: Optional post body describing requirements
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Optional expiration timestamp (ISO-8601 UTC)
+      required:
+        - title
+        - city
+        - desired_rental_mode
+        - budget_max
+        - desired_start
+    PostResponseDto:
+      type: object
+      properties:
+        post_id:
+          type: string
+          description: Housing-wanted post ID
+        author_user_id:
+          type: string
+          description: Author user ID
+        title:
+          type: string
+          description: Post headline
+        city:
+          type: string
+          description: Target city
+        neighborhood:
+          description: Preferred neighborhood, or null
+          type: string
+          nullable: true
+        desired_rental_mode:
+          type: string
+          enum:
+            - whole
+            - rooms
+          description: Desired rental format (whole or rooms)
+        budget_min:
+          type: number
+          minimum: 0
+          description: Optional minimum budget
+          nullable: true
+        budget_max:
+          type: number
+          minimum: 0
+          description: Maximum budget
+        desired_start:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Desired move-in timestamp (UTC)
+        desired_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Optional desired move-out timestamp (UTC)
+          nullable: true
+        body:
+          description: Optional post details body
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - open
+            - fulfilled
+            - expired
+          description: Post lifecycle status
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Optional expiration timestamp (UTC)
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+        author:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: Author user ID
+            display_name:
+              type: string
+              description: Author public display name
+            profile_picture_url:
+              description: Author profile picture URL, or null
+              type: string
+              nullable: true
+            rating_value:
+              type: number
+              minimum: 0
+              maximum: 5
+              description: Author cached rating (0.00-5.00), or null
+              nullable: true
+          required:
+            - user_id
+            - display_name
+            - profile_picture_url
+            - rating_value
+          description: Public author summary (excludes private contact details)
+          nullable: true
+      required:
+        - post_id
+        - author_user_id
+        - title
+        - city
+        - neighborhood
+        - desired_rental_mode
+        - budget_min
+        - budget_max
+        - desired_start
+        - desired_end
+        - body
+        - status
+        - expires_at
+        - created_at
+        - updated_at
+        - author
+    ListPostsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              post_id:
+                type: string
+                description: Housing-wanted post ID
+              author_user_id:
+                type: string
+                description: Author user ID
+              title:
+                type: string
+                description: Post headline
+              city:
+                type: string
+                description: Target city
+              neighborhood:
+                description: Preferred neighborhood, or null
+                type: string
+                nullable: true
+              desired_rental_mode:
+                type: string
+                enum:
+                  - whole
+                  - rooms
+                description: Desired rental format (whole or rooms)
+              budget_min:
+                type: number
+                minimum: 0
+                description: Optional minimum budget
+                nullable: true
+              budget_max:
+                type: number
+                minimum: 0
+                description: Maximum budget
+              desired_start:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: Desired move-in timestamp (UTC)
+              desired_end:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: Optional desired move-out timestamp (UTC)
+                nullable: true
+              body:
+                description: Optional post details body
+                type: string
+                nullable: true
+              status:
+                type: string
+                enum:
+                  - open
+                  - fulfilled
+                  - expired
+                description: Post lifecycle status
+              expires_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: Optional expiration timestamp (UTC)
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+              author:
+                type: object
+                properties:
+                  user_id:
+                    type: string
+                    description: Author user ID
+                  display_name:
+                    type: string
+                    description: Author public display name
+                  profile_picture_url:
+                    description: Author profile picture URL, or null
+                    type: string
+                    nullable: true
+                  rating_value:
+                    type: number
+                    minimum: 0
+                    maximum: 5
+                    description: Author cached rating (0.00-5.00), or null
+                    nullable: true
+                required:
+                  - user_id
+                  - display_name
+                  - profile_picture_url
+                  - rating_value
+                description: Public author summary (excludes private contact details)
+                nullable: true
+            required:
+              - post_id
+              - author_user_id
+              - title
+              - city
+              - neighborhood
+              - desired_rental_mode
+              - budget_min
+              - budget_max
+              - desired_start
+              - desired_end
+              - body
+              - status
+              - expires_at
+              - created_at
+              - updated_at
+              - author
+          description: Housing-wanted posts page
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor created_at timestamp for fetching the next page
+            after_id:
+              type: string
+              description: Cursor post ID tie-breaker for fetching the next page
+          required:
+            - after_created_at
+            - after_id
+          description: Cursor for the next page, or null when no more items exist
+          nullable: true
+      required:
+        - items
+        - next_cursor
+    UpdatePostDto:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Headline summarizing the housing request
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Target city
+        neighborhood:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Optional preferred neighborhood
+          nullable: true
+        desired_rental_mode:
+          type: string
+          enum:
+            - whole
+            - rooms
+          description: Desired rental format (whole or rooms)
+        budget_min:
+          type: number
+          minimum: 0
+          maximum: 99999999.99
+          description: Optional minimum monthly budget (>= 0)
+          nullable: true
+        budget_max:
+          type: number
+          minimum: 0
+          maximum: 99999999.99
+          description: Maximum budget (>= 0)
+        desired_start:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Desired move-in timestamp (ISO-8601 UTC)
+        desired_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Optional desired move-out timestamp (ISO-8601 UTC)
+          nullable: true
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+          description: Optional post body describing requirements
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Optional expiration timestamp (ISO-8601 UTC)
+          nullable: true
+      additionalProperties: false
+    UpdatePostStatusDto:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - open
+            - fulfilled
+            - expired
+          description: Target post status (open, fulfilled, expired)
+      required:
+        - status
+    CreateProposalDto:
+      type: object
+      properties:
+        post_id:
+          type: string
+          pattern: ^[1-9]\d*$
+          description: Target housing-wanted post ID
+        listing_id:
+          type: string
+          pattern: ^[1-9]\d*$
+          description: Published listing ID owned by the proposing landlord
+        proposed_rent:
+          type: number
+          minimum: 0
+          maximum: 99999999.99
+          description: Proposed rent amount (>= 0)
+        message:
+          description: Optional landlord note introducing the offered listing
+          type: string
+          minLength: 1
+          maxLength: 3000
+      required:
+        - post_id
+        - listing_id
+        - proposed_rent
+    ProposalResponseDto:
+      type: object
+      properties:
+        proposal_id:
+          type: string
+          description: Accommodation proposal ID
+        post_id:
+          type: string
+          description: Target housing-wanted post ID
+        landlord_id:
+          type: string
+          description: Proposing landlord user ID
+        listing_id:
+          type: string
+          description: Offered listing ID
+        proposed_rent:
+          type: number
+          minimum: 0
+          description: Proposed rent amount
+        message:
+          description: Optional landlord message, or null
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - submitted
+            - withdrawn
+          description: Proposal status (submitted or withdrawn)
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+        listing:
+          type: object
+          properties:
+            listing_id:
+              type: string
+              description: Proposed listing ID
+            apartment_id:
+              type: string
+              description: Parent apartment ID
+            room_number:
+              type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+              description: Private room number, or null for whole apartment listings
+              nullable: true
+            title:
+              type: string
+              description: Listing title
+            rental_mode:
+              type: string
+              enum:
+                - whole
+                - rooms
+              description: Rental format (whole or rooms)
+            rent:
+              type: number
+              minimum: 0
+              description: Advertised listing rent
+            deposit:
+              type: number
+              minimum: 0
+              description: Advertised security deposit
+            payment_frequency:
+              type: string
+              enum:
+                - monthly
+                - quarterly
+                - annually
+              description: Rent payment frequency
+            listing_status:
+              type: string
+              enum:
+                - published
+                - paused
+                - archived
+              description: Listing publication status
+            city:
+              type: string
+              description: Apartment city
+            neighborhood:
+              type: string
+              description: Apartment neighborhood
+          required:
+            - listing_id
+            - apartment_id
+            - room_number
+            - title
+            - rental_mode
+            - rent
+            - deposit
+            - payment_frequency
+            - listing_status
+            - city
+            - neighborhood
+          description: Linked listing summary (excludes private landlord contact details)
+          nullable: true
+      required:
+        - proposal_id
+        - post_id
+        - landlord_id
+        - listing_id
+        - proposed_rent
+        - message
+        - status
+        - created_at
+        - updated_at
+        - listing
+    ListProposalsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              proposal_id:
+                type: string
+                description: Accommodation proposal ID
+              post_id:
+                type: string
+                description: Target housing-wanted post ID
+              landlord_id:
+                type: string
+                description: Proposing landlord user ID
+              listing_id:
+                type: string
+                description: Offered listing ID
+              proposed_rent:
+                type: number
+                minimum: 0
+                description: Proposed rent amount
+              message:
+                description: Optional landlord message, or null
+                type: string
+                nullable: true
+              status:
+                type: string
+                enum:
+                  - submitted
+                  - withdrawn
+                description: Proposal status (submitted or withdrawn)
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+              listing:
+                type: object
+                properties:
+                  listing_id:
+                    type: string
+                    description: Proposed listing ID
+                  apartment_id:
+                    type: string
+                    description: Parent apartment ID
+                  room_number:
+                    type: integer
+                    exclusiveMinimum: 0
+                    maximum: 9007199254740991
+                    description: Private room number, or null for whole apartment listings
+                    nullable: true
+                  title:
+                    type: string
+                    description: Listing title
+                  rental_mode:
+                    type: string
+                    enum:
+                      - whole
+                      - rooms
+                    description: Rental format (whole or rooms)
+                  rent:
+                    type: number
+                    minimum: 0
+                    description: Advertised listing rent
+                  deposit:
+                    type: number
+                    minimum: 0
+                    description: Advertised security deposit
+                  payment_frequency:
+                    type: string
+                    enum:
+                      - monthly
+                      - quarterly
+                      - annually
+                    description: Rent payment frequency
+                  listing_status:
+                    type: string
+                    enum:
+                      - published
+                      - paused
+                      - archived
+                    description: Listing publication status
+                  city:
+                    type: string
+                    description: Apartment city
+                  neighborhood:
+                    type: string
+                    description: Apartment neighborhood
+                required:
+                  - listing_id
+                  - apartment_id
+                  - room_number
+                  - title
+                  - rental_mode
+                  - rent
+                  - deposit
+                  - payment_frequency
+                  - listing_status
+                  - city
+                  - neighborhood
+                description: Linked listing summary (excludes private landlord contact details)
+                nullable: true
+            required:
+              - proposal_id
+              - post_id
+              - landlord_id
+              - listing_id
+              - proposed_rent
+              - message
+              - status
+              - created_at
+              - updated_at
+              - listing
+          description: Accommodation proposals page
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor created_at timestamp for fetching the next page
+            after_id:
+              type: string
+              description: Cursor proposal ID tie-breaker for fetching the next page
+          required:
+            - after_created_at
+            - after_id
+          description: Cursor for the next page, or null when no more items exist
+          nullable: true
+      required:
+        - items
+        - next_cursor
     AdminListUsersResponseDto:
       type: object
       properties:
@@ -8709,9 +10081,6 @@ components:
                 type: string
                 format: date-time
                 pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-                nullable: true
-              phone_number:
-                type: string
                 nullable: true
               national_id:
                 type: string
@@ -8769,7 +10138,6 @@ components:
               - user_name
               - email
               - email_verified_at
-              - phone_number
               - national_id
               - gender
               - birth_date
@@ -8814,9 +10182,6 @@ components:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          nullable: true
-        phone_number:
-          type: string
           nullable: true
         national_id:
           type: string
@@ -8874,7 +10239,6 @@ components:
         - user_name
         - email
         - email_verified_at
-        - phone_number
         - national_id
         - gender
         - birth_date
@@ -8900,11 +10264,6 @@ components:
           format: email
           pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
           description: Unique email address
-        phone_number:
-          type: string
-          minLength: 7
-          maxLength: 20
-          nullable: true
         national_id:
           type: string
           pattern: ^[23]\d{13}$
@@ -8947,11 +10306,6 @@ components:
           type: string
           pattern: ^[23]\d{13}$
           description: 14-digit Egyptian national ID
-        phone_number:
-          description: Optional phone number
-          type: string
-          minLength: 7
-          maxLength: 20
         job_title:
           type: string
           minLength: 2
@@ -9006,9 +10360,6 @@ components:
           type: string
           format: email
           pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-        phone_number:
-          type: string
-          nullable: true
         account_status:
           type: string
           enum:
@@ -9052,7 +10403,6 @@ components:
         - staff_id
         - user_name
         - email
-        - phone_number
         - account_status
         - job_title
         - salary
@@ -9078,9 +10428,6 @@ components:
                 type: string
                 format: email
                 pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-              phone_number:
-                type: string
-                nullable: true
               account_status:
                 type: string
                 enum:
@@ -9120,6 +10467,9 @@ components:
                 type: string
                 format: date-time
                 pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              phone_number:
+                type: string
+                nullable: true
               national_id:
                 type: string
               display_name:
@@ -9141,7 +10491,6 @@ components:
               - staff_id
               - user_name
               - email
-              - phone_number
               - account_status
               - job_title
               - salary
@@ -9151,6 +10500,7 @@ components:
               - staff_type
               - created_at
               - updated_at
+              - phone_number
               - national_id
               - display_name
               - active_assignments_count
@@ -9228,11 +10578,6 @@ components:
           type: string
           pattern: ^[23]\d{13}$
           description: 14-digit Egyptian national ID
-        phone_number:
-          description: Optional phone number
-          type: string
-          minLength: 7
-          maxLength: 20
         can_assign_staff:
           default: true
           type: boolean
@@ -9267,9 +10612,6 @@ components:
           type: string
           format: email
           pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-        phone_number:
-          type: string
-          nullable: true
         account_status:
           type: string
           enum:
@@ -9302,7 +10644,6 @@ components:
         - moderator_id
         - user_name
         - email
-        - phone_number
         - account_status
         - can_assign_staff
         - can_verify_students
@@ -9328,9 +10669,6 @@ components:
                 type: string
                 format: email
                 pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-              phone_number:
-                type: string
-                nullable: true
               account_status:
                 type: string
                 enum:
@@ -9363,7 +10701,6 @@ components:
               - moderator_id
               - user_name
               - email
-              - phone_number
               - account_status
               - can_assign_staff
               - can_verify_students
@@ -9431,11 +10768,6 @@ components:
           type: string
           pattern: ^[23]\d{13}$
           description: 14-digit Egyptian national ID
-        phone_number:
-          description: Optional phone number
-          type: string
-          minLength: 7
-          maxLength: 20
       required:
         - user_name
         - email
@@ -9452,9 +10784,6 @@ components:
           type: string
           format: email
           pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-        phone_number:
-          type: string
-          nullable: true
         account_status:
           type: string
           enum:
@@ -9475,7 +10804,6 @@ components:
         - admin_id
         - user_name
         - email
-        - phone_number
         - account_status
         - created_at
         - updated_at
@@ -9495,9 +10823,6 @@ components:
                 type: string
                 format: email
                 pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
-              phone_number:
-                type: string
-                nullable: true
               account_status:
                 type: string
                 enum:
@@ -9518,7 +10843,6 @@ components:
               - admin_id
               - user_name
               - email
-              - phone_number
               - account_status
               - created_at
               - updated_at

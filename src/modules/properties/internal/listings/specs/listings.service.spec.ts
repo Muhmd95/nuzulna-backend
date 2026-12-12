@@ -74,6 +74,7 @@ function createSut() {
     findPublishedListingDetailById: vi.fn(),
     findFacadeListingSummaryById: vi.fn(),
     findFacadeListingViewingDetailsById: vi.fn(),
+    findFacadeListingsByIds: vi.fn(),
     updateListing: vi.fn(),
     updateListingStatus: vi.fn(),
     deleteListing: vi.fn(),
@@ -427,5 +428,69 @@ describe('ListingsService', () => {
     await expect(
       service.getListingViewingDetailsForFacade('999'),
     ).resolves.toBeNull();
+
+    repositoryMock.findPublicListingsKeyset.mockResolvedValueOnce({
+      items: [
+        {
+          ...listingRecord(),
+          apartments: {
+            id: 50n,
+            neighborhood: 'Maadi',
+            city: 'Cairo',
+            floor_number: 3,
+            total_area_m2: new Prisma.Decimal('110.00'),
+            bedroom_count: 2,
+            bathroom_count: 1,
+            furnished: true,
+            rating: null,
+            apartment_photos: [],
+          },
+          rooms: null,
+        } satisfies ListingPublicCatalogRecord,
+      ],
+      nextCursor: null,
+    });
+
+    const facadeSearch = await service.searchPublicListingsForFacade({
+      city: 'Cairo',
+      amenityIds: ['5'],
+      limit: 20,
+    });
+    expect(repositoryMock.findPublicListingsKeyset).toHaveBeenCalledWith(
+      expect.objectContaining({
+        city: 'Cairo',
+        amenityIds: [5n],
+        limit: 20,
+      }),
+    );
+    expect(facadeSearch.items[0]).toMatchObject({
+      listingId: '77',
+      apartment: { city: 'Cairo', neighborhood: 'Maadi' },
+    });
+
+    repositoryMock.findFacadeListingsByIds.mockResolvedValueOnce([
+      {
+        id: 77n,
+        apartment_id: 50n,
+        room_number: null,
+        title: 'Sunny Apartment in Maadi',
+        rental_mode: 'whole',
+        rent: new Prisma.Decimal('12000.00'),
+        deposit: new Prisma.Decimal('12000.00'),
+        payment_frequency: 'monthly',
+        listing_status: 'published',
+        apartments: { city: 'Cairo', neighborhood: 'Maadi' },
+      },
+    ]);
+    const listingsMap = await service.getPublicListingsByIdsForFacade([
+      '77',
+      '77',
+    ]);
+    expect(repositoryMock.findFacadeListingsByIds).toHaveBeenCalledWith([77n]);
+    expect(listingsMap.get('77')).toMatchObject({
+      listingId: '77',
+      title: 'Sunny Apartment in Maadi',
+      city: 'Cairo',
+    });
   });
 });

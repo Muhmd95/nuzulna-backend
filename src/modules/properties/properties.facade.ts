@@ -8,8 +8,11 @@ import type {
   UpdateAmenityDto,
 } from './public/amenities.dto.js';
 import type {
+  PublicListingCatalogPage,
   PublicListingSummary,
   PublicListingViewingDetails,
+  PublicProposalListingSummary,
+  SearchPublicListingsInput,
 } from './public/properties.types.js';
 
 /** Public module entry point for cross-module property and listing queries. */
@@ -30,6 +33,18 @@ export class PropertiesFacade {
     listingId: string,
   ): Promise<PublicListingViewingDetails | null> {
     return this.listingsService.getListingViewingDetailsForFacade(listingId);
+  }
+
+  async searchPublicListingsKeyset(
+    input: SearchPublicListingsInput,
+  ): Promise<PublicListingCatalogPage> {
+    return this.listingsService.searchPublicListingsForFacade(input);
+  }
+
+  async getPublicListingsByIds(
+    listingIds: readonly string[],
+  ): Promise<ReadonlyMap<string, PublicProposalListingSummary>> {
+    return this.listingsService.getPublicListingsByIdsForFacade(listingIds);
   }
 
   async verifyLandlordOwnsApartment(

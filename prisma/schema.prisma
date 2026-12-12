@@ -13,6 +13,25 @@ datasource db {
   provider = "postgresql"
 }
 
+model accommodation_proposals {
+  id                   BigInt               @id @default(autoincrement())
+  post_id              BigInt
+  landlord_id          BigInt
+  listing_id           BigInt
+  proposed_rent        Decimal              @db.Decimal(10, 2)
+  message              String?
+  status               proposal_status      @default(submitted)
+  created_at           DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime             @default(now()) @db.Timestamptz(6)
+  landlords            landlords            @relation(fields: [landlord_id], references: [landlord_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_accommodation_proposals_landlord")
+  listings             listings             @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_accommodation_proposals_listing")
+  housing_wanted_posts housing_wanted_posts @relation(fields: [post_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_accommodation_proposals_post")
+
+  @@unique([post_id, listing_id], map: "uq_accommodation_proposals_active_post_listing", where: raw("(status <> 'withdrawn'::proposal_status)"))
+  @@index([post_id, created_at(sort: Desc), id(sort: Desc)], map: "idx_accommodation_proposals_post_created")
+  @@index([landlord_id, created_at(sort: Desc), id(sort: Desc)], map: "idx_accommodation_proposals_landlord_created")
+}
+
 model admins {
   admin_id   BigInt   @id
   updated_at DateTime @default(now()) @db.Timestamp(6)
@@ -165,17 +184,43 @@ model extension_requests {
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model housing_wanted_posts {
+  id                      BigInt                    @id @default(autoincrement())
+  author_user_id          BigInt
+  title                   String                    @db.VarChar(200)
+  city                    String                    @db.VarChar(100)
+  neighborhood            String?                   @db.VarChar(100)
+  desired_rental_mode     rental_mode
+  budget_min              Decimal?                  @db.Decimal(10, 2)
+  budget_max              Decimal                   @db.Decimal(10, 2)
+  desired_start           DateTime                  @db.Timestamptz(6)
+  desired_end             DateTime?                 @db.Timestamptz(6)
+  body                    String?
+  status                  housing_post_status       @default(open)
+  expires_at              DateTime?                 @db.Timestamptz(6)
+  created_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  accommodation_proposals accommodation_proposals[]
+  users                   users                     @relation(fields: [author_user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_housing_wanted_posts_user")
+
+  @@index([created_at(sort: Desc), id(sort: Desc)], map: "idx_housing_wanted_posts_open_feed", where: raw("(status = 'open'::housing_post_status)"))
+  @@index([author_user_id, created_at(sort: Desc), id(sort: Desc)], map: "idx_housing_wanted_posts_author")
+  @@index([city, desired_rental_mode], map: "idx_housing_wanted_posts_city_mode", where: raw("(status = 'open'::housing_post_status)"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model landlords {
-  owner_type      landlord_owner_type
-  business_name   String?             @db.VarChar(150)
-  business_phone  String              @db.VarChar(20)
-  registration_no String?             @unique(map: "uq_landlords_registration_no") @db.VarChar(64)
-  about           String?
-  updated_at      DateTime            @default(now()) @db.Timestamp(6)
-  created_at      DateTime            @default(now()) @db.Timestamp(6)
-  landlord_id     BigInt              @id
-  apartments      apartments[]
-  users           users               @relation(fields: [landlord_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_landlords_user")
+  owner_type              landlord_owner_type
+  business_name           String?                   @db.VarChar(150)
+  business_phone          String                    @db.VarChar(20)
+  registration_no         String?                   @unique(map: "uq_landlords_registration_no") @db.VarChar(64)
+  about                   String?
+  updated_at              DateTime                  @default(now()) @db.Timestamp(6)
+  created_at              DateTime                  @default(now()) @db.Timestamp(6)
+  landlord_id             BigInt                    @id
+  accommodation_proposals accommodation_proposals[]
+  apartments              apartments[]
+  users                   users                     @relation(fields: [landlord_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_landlords_user")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -195,9 +240,10 @@ model listings {
   paused_at           DateTime?             @db.Timestamptz(6)
   created_at          DateTime              @default(now()) @db.Timestamptz(6)
   updated_at          DateTime              @default(now()) @db.Timestamptz(6)
-  apartments          apartments            @relation(fields: [apartment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_listings_apartment")
-  rooms               rooms?                @relation(fields: [apartment_id, room_number], references: [apartment_id, room_number], onDelete: Cascade, onUpdate: NoAction, map: "fk_listings_room")
-  rental_applications rental_applications[]
+  accommodation_proposals accommodation_proposals[]
+  apartments              apartments                @relation(fields: [apartment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_listings_apartment")
+  rooms                   rooms?                    @relation(fields: [apartment_id, room_number], references: [apartment_id, room_number], onDelete: Cascade, onUpdate: NoAction, map: "fk_listings_room")
+  rental_applications     rental_applications[]
 
   @@unique([apartment_id], map: "uq_listings_active_whole", where: raw("((rental_mode = 'whole'::rental_mode) AND (listing_status <> 'archived'::listing_status))"))
   @@unique([apartment_id, room_number], map: "uq_listings_active_room", where: raw("((rental_mode = 'rooms'::rental_mode) AND (listing_status <> 'archived'::listing_status))"))
@@ -285,6 +331,7 @@ model profiles {
   users                     users               @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_profiles_user_id")
 
   @@index([preferences(ops: JsonbPathOps)], map: "idx_profiles_preference", type: Gin)
+  @@index([created_at(sort: Desc), user_id(sort: Desc)], map: "idx_profiles_public_keyset", where: raw("(is_public = true)"))
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -438,9 +485,10 @@ model users {
   account_status      account_status        @default(pending_verification)
   created_at          DateTime              @default(now()) @db.Timestamptz(6)
   updated_at          DateTime              @default(now()) @db.Timestamptz(6)
-  admins              admins?
-  assignment_events   assignment_events[]
-  landlords           landlords?
+  admins               admins?
+  assignment_events    assignment_events[]
+  housing_wanted_posts housing_wanted_posts[]
+  landlords            landlords?
   moderators          moderators?
   oauth_accounts      oauth_accounts[]
   person_reviews      person_reviews[]
@@ -614,6 +662,12 @@ enum gender_type {
   female
 }
 
+enum housing_post_status {
+  open
+  fulfilled
+  expired
+}
+
 enum landlord_owner_type {
   individual
   agency
@@ -634,6 +688,11 @@ enum payment_frequency {
   monthly
   quarterly
   annually
+}
+
+enum proposal_status {
+  submitted
+  withdrawn
 }
 
 enum rental_application_status {
