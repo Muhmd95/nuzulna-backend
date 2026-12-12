@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../../../public/auth.types.js';
 import type {
-  ListHousematesQueryDto,
   PatchMyHousemateDto,
   PatchMyProfileDto,
   PutMyProfileDto,
@@ -25,7 +24,6 @@ function createSut() {
     updateMyProfilePicture: vi.fn(),
     deleteMyProfilePicture: vi.fn(),
     patchMyHousemate: vi.fn(),
-    listHousemates: vi.fn(),
     getUserProfile: vi.fn(),
     getMyLandlordProfile: vi.fn(),
   };
@@ -98,18 +96,6 @@ describe('UsersController', () => {
       response,
     );
     expect(serviceMock.patchMyHousemate).toHaveBeenCalledWith(USER, dto);
-  });
-
-  it('delegates GET /users/housemates', async () => {
-    const { controller, serviceMock } = createSut();
-    const query = { limit: 10, ok_with_pets: true } as ListHousematesQueryDto;
-    const response = { items: [], next_cursor: null, has_more: false };
-    serviceMock.listHousemates.mockResolvedValue(response);
-
-    await expect(controller.listHousemates(USER, query)).resolves.toBe(
-      response,
-    );
-    expect(serviceMock.listHousemates).toHaveBeenCalledWith(USER, query);
   });
 
   it('delegates GET /users/:userId/profile', async () => {

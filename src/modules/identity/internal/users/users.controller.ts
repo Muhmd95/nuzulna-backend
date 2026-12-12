@@ -9,7 +9,6 @@ import {
   Param,
   Patch,
   Put,
-  Query,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -29,8 +28,6 @@ import { CurrentUser } from '../../public/auth.decorators.js';
 import type { AuthenticatedUser } from '../../public/auth.types.js';
 import {
   LandlordProfileResponseDto,
-  ListHousematesQueryDto,
-  ListHousematesResponseDto,
   PatchMyHousemateDto,
   PatchMyProfileDto,
   ProfilePictureResponseDto,
@@ -236,32 +233,6 @@ export class UsersController {
     @Body() dto: PatchMyHousemateDto,
   ): Promise<ProfileResponseDto> {
     return this.service.patchMyHousemate(user, dto);
-  }
-
-  @Get('users/housemates')
-  @HttpCode(HttpStatus.OK)
-  @ApiBearerAuth('JWT-auth')
-  @ApiOperation({
-    summary: 'List public profiles open to housemates (excluding caller)',
-  })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    type: ListHousematesResponseDto,
-    description: 'Keyset-paginated list of housemate profiles',
-  })
-  @ApiResponse({
-    status: HttpStatus.BAD_REQUEST,
-    description: 'Query validation failed',
-  })
-  @ApiResponse({
-    status: HttpStatus.UNAUTHORIZED,
-    description: 'Missing, invalid, or expired Bearer access token',
-  })
-  async listHousemates(
-    @CurrentUser() user: AuthenticatedUser,
-    @Query() query: ListHousematesQueryDto,
-  ): Promise<ListHousematesResponseDto> {
-    return this.service.listHousemates(user, query);
   }
 
   @Get('users/:userId/profile')

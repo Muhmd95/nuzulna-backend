@@ -428,7 +428,6 @@ describe('Me Profile (e2e)', () => {
   const upsertProfileMock = vi.fn();
   const updateProfileMock = vi.fn();
   const updateHousemateStatusMock = vi.fn();
-  const findHousematesMock = vi.fn();
   const findLandlordByUserIdMock = vi.fn();
 
   const profile = {
@@ -457,7 +456,6 @@ describe('Me Profile (e2e)', () => {
     upsertProfileMock.mockReset();
     updateProfileMock.mockReset();
     updateHousemateStatusMock.mockReset();
-    findHousematesMock.mockReset();
     findLandlordByUserIdMock.mockReset();
 
     const moduleFixture = await Test.createTestingModule({
@@ -469,7 +467,6 @@ describe('Me Profile (e2e)', () => {
         upsertProfile: upsertProfileMock,
         updateProfile: updateProfileMock,
         updateHousemateStatus: updateHousemateStatusMock,
-        findHousemates: findHousematesMock,
         findLandlordByUserId: findLandlordByUserIdMock,
       })
       .compile();
@@ -498,9 +495,6 @@ describe('Me Profile (e2e)', () => {
     await request(app.getHttpServer())
       .patch('/api/v1/me/profile/housemate')
       .send({ open_to_housemates: true })
-      .expect(401);
-    await request(app.getHttpServer())
-      .get('/api/v1/users/housemates')
       .expect(401);
     await request(app.getHttpServer()).get('/api/v1/me/landlord').expect(401);
   });
@@ -570,25 +564,7 @@ describe('Me Profile (e2e)', () => {
     });
   });
 
-  it('routes GET /users/housemates before GET /users/:userId/profile and validates GET /me/landlord', async () => {
-    findHousematesMock.mockResolvedValue({ items: [], hasMore: false });
-
-    const housematesRes = await request(app.getHttpServer())
-      .get('/api/v1/users/housemates?ok_with_pets=true&limit=10')
-      .set('Authorization', `Bearer ${await accessToken()}`)
-      .expect(200);
-
-    expect(findHousematesMock).toHaveBeenCalledWith({
-      excludeUserId: 42n,
-      okWithPets: true,
-      limit: 10,
-    });
-    expect(housematesRes.body).toEqual({
-      items: [],
-      next_cursor: null,
-      has_more: false,
-    });
-
+  it('validates GET /me/landlord role and response', async () => {
     findLandlordByUserIdMock.mockResolvedValueOnce(null);
     await request(app.getHttpServer())
       .get('/api/v1/me/landlord')
@@ -613,6 +589,147 @@ describe('Me Profile (e2e)', () => {
       landlord_id: '42',
       owner_type: 'individual',
       business_phone: '01000000000',
+    });
+  });
+});
+
+describe('Discovery Matching (e2e)', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+  const findProfileForMatchingMock = vi.fn();
+  const findPublicPeopleKeysetMock = vi.fn();
+
+  beforeEach(async () => {
+    findProfileForMatchingMock.mockReset();
+    findPublicPeopleKeysetMock.mockReset();
+
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(UsersRepository)
+      .useValue({
+        findProfileForMatching: findProfileForMatchingMock,
+        findPublicPeopleKeyset: findPublicPeopleKeysetMock,
+      })
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    configureHttp(app);
+    await app.init();
+    jwtService = app.get(JwtService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  async function accessToken(): Promise<string> {
+    return jwtService.signAsync({
+      sub: '42',
+      user_id: '42',
+      session_id: '11111111-1111-4111-8111-111111111111',
+      roles: ['standard'],
+    });
+  }
+
+  it('requires Bearer auth and validates query parameters on GET /api/v1/discovery/matching', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/discovery/matching')
+      .expect(401);
+
+    const token = await accessToken();
+    await request(app.getHttpServer())
+      .get('/api/v1/discovery/matching?limit=99')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/users/housemates')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(404);
+  });
+
+  it('searches public profiles and computes compatibility scores via IdentityFacade', async () => {
+    const ts = new Date('2026-12-01T10:00:00.000Z');
+    findProfileForMatchingMock.mockResolvedValue({
+      user_id: 42n,
+      display_name: 'Nour',
+      first_name: 'Nour',
+      second_name: null,
+      about: null,
+      location: 'Cairo',
+      is_public: true,
+      profile_picture_url: null,
+      open_to_housemates: true,
+      ok_with_smoking: false,
+      ok_with_pets: true,
+      ok_with_guests: null,
+      ok_with_late_hours: null,
+      workplace: 'Cairo University',
+      rating_value: null,
+      preferences: {},
+      created_at: ts,
+      updated_at: ts,
+      profile_languages: [{ language: 'arabic' }],
+    });
+    findPublicPeopleKeysetMock.mockResolvedValue({
+      items: [
+        {
+          user_id: 88n,
+          display_name: 'Salma',
+          first_name: 'Salma',
+          second_name: null,
+          about: 'Student',
+          location: 'Maadi, Cairo',
+          is_public: true,
+          profile_picture_url: null,
+          open_to_housemates: true,
+          ok_with_smoking: false,
+          ok_with_pets: true,
+          ok_with_guests: true,
+          ok_with_late_hours: false,
+          workplace: 'Cairo University',
+          rating_value: new Prisma.Decimal('4.50'),
+          preferences: {},
+          created_at: ts,
+          updated_at: ts,
+          profile_languages: [{ language: 'arabic' }],
+        },
+      ],
+      hasMore: false,
+    });
+
+    const res = await request(app.getHttpServer())
+      .get(
+        '/api/v1/discovery/matching?open_to_housemates=true&ok_with_pets=true&q=Cairo&limit=10',
+      )
+      .set('Authorization', `Bearer ${await accessToken()}`)
+      .expect(200);
+
+    expect(findPublicPeopleKeysetMock).toHaveBeenCalledWith({
+      excludeUserId: 42n,
+      openToHousemates: true,
+      okWithPets: true,
+      query: 'Cairo',
+      limit: 10,
+    });
+    expect(res.body).toMatchObject({
+      items: [
+        {
+          user_id: '88',
+          display_name: 'Salma',
+          compatibility_score: 100,
+          matched_preferences: [
+            'ok_with_smoking',
+            'ok_with_pets',
+            'language',
+            'location',
+            'workplace',
+          ],
+        },
+      ],
+      next_cursor: null,
+      has_more: false,
     });
   });
 });
