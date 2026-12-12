@@ -310,7 +310,6 @@ export class ManagementService {
       birthDate,
       gender,
       canAssignStaff: dto.can_assign_staff,
-      canVerifyStudents: dto.can_verify_students,
       canVerifyApartments: dto.can_verify_apartments,
       canModerateReviews: dto.can_moderate_reviews,
       canModerateListings: dto.can_moderate_listings,
@@ -367,9 +366,6 @@ export class ManagementService {
       moderatorId: BigInt(moderatorId),
       ...(dto.can_assign_staff !== undefined
         ? { canAssignStaff: dto.can_assign_staff }
-        : {}),
-      ...(dto.can_verify_students !== undefined
-        ? { canVerifyStudents: dto.can_verify_students }
         : {}),
       ...(dto.can_verify_apartments !== undefined
         ? { canVerifyApartments: dto.can_verify_apartments }
@@ -551,7 +547,6 @@ function toModeratorResponse(record: ModeratorRecord): ModeratorResponseDto {
     email: record.users.email,
     account_status: record.users.account_status,
     can_assign_staff: record.can_assign_staff,
-    can_verify_students: record.can_verify_students,
     can_verify_apartments: record.can_verify_apartments,
     can_moderate_reviews: record.can_moderate_reviews,
     can_moderate_listings: record.can_moderate_listings,

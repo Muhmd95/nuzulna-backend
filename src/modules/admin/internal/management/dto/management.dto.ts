@@ -346,7 +346,6 @@ export class AdminListStaffResponseDto extends createZodDto(
 
 export const CreateModeratorSchema = BaseProvisionSchema.extend({
   can_assign_staff: z.boolean().default(true),
-  can_verify_students: z.boolean().default(true),
   can_verify_apartments: z.boolean().default(true),
   can_moderate_reviews: z.boolean().default(true),
   can_moderate_listings: z.boolean().default(true),
@@ -373,7 +372,6 @@ export class AdminListModeratorsQueryDto extends createZodDto(
 export const UpdateModeratorSchema = z
   .object({
     can_assign_staff: z.boolean().optional(),
-    can_verify_students: z.boolean().optional(),
     can_verify_apartments: z.boolean().optional(),
     can_moderate_reviews: z.boolean().optional(),
     can_moderate_listings: z.boolean().optional(),
@@ -392,7 +390,6 @@ export const ModeratorResponseSchema = z.object({
   email: z.string().email(),
   account_status: z.enum(account_status),
   can_assign_staff: z.boolean(),
-  can_verify_students: z.boolean(),
   can_verify_apartments: z.boolean(),
   can_moderate_reviews: z.boolean(),
   can_moderate_listings: z.boolean(),

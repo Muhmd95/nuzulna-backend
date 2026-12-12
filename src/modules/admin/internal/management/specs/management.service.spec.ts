@@ -174,7 +174,6 @@ describe('ManagementService', () => {
     const modRecord: ModeratorRecord = {
       moderator_id: 31n,
       can_assign_staff: true,
-      can_verify_students: false,
       can_verify_apartments: true,
       can_moderate_reviews: false,
       can_moderate_listings: true,
@@ -195,7 +194,6 @@ describe('ManagementService', () => {
       password: 'ModSecretPassword!',
       national_id: '30101010101224',
       can_assign_staff: true,
-      can_verify_students: false,
       can_verify_apartments: true,
       can_moderate_reviews: false,
       can_moderate_listings: true,

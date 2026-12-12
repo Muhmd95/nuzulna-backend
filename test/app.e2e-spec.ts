@@ -899,7 +899,6 @@ describe('Admin API & RolesGuard (e2e)', () => {
     createModeratorMock.mockResolvedValue({
       moderator_id: 11n,
       can_assign_staff: true,
-      can_verify_students: true,
       can_verify_apartments: true,
       can_moderate_reviews: true,
       can_moderate_listings: true,

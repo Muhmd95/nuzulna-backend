@@ -129,7 +129,6 @@ export interface AdminStaffOverviewRecord {
 
 export interface CreateModeratorInput extends BaseProvisionInput {
   readonly canAssignStaff: boolean;
-  readonly canVerifyStudents: boolean;
   readonly canVerifyApartments: boolean;
   readonly canModerateReviews: boolean;
   readonly canModerateListings: boolean;
@@ -144,7 +143,6 @@ export interface AdminListModeratorsInput extends KeysetCursorInput {
 export interface UpdateModeratorInput {
   readonly moderatorId: bigint;
   readonly canAssignStaff?: boolean | undefined;
-  readonly canVerifyStudents?: boolean | undefined;
   readonly canVerifyApartments?: boolean | undefined;
   readonly canModerateReviews?: boolean | undefined;
   readonly canModerateListings?: boolean | undefined;
@@ -154,7 +152,6 @@ export interface UpdateModeratorInput {
 export interface ModeratorRecord {
   readonly moderator_id: bigint;
   readonly can_assign_staff: boolean;
-  readonly can_verify_students: boolean;
   readonly can_verify_apartments: boolean;
   readonly can_moderate_reviews: boolean;
   readonly can_moderate_listings: boolean;

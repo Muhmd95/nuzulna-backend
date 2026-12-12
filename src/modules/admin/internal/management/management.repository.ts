@@ -93,7 +93,6 @@ const ADMIN_STAFF_OVERVIEW_SELECT = {
 const MODERATOR_SELECT = {
   moderator_id: true,
   can_assign_staff: true,
-  can_verify_students: true,
   can_verify_apartments: true,
   can_moderate_reviews: true,
   can_moderate_listings: true,
@@ -488,7 +487,6 @@ export class ManagementRepository {
           data: {
             moderator_id: userId,
             can_assign_staff: input.canAssignStaff,
-            can_verify_students: input.canVerifyStudents,
             can_verify_apartments: input.canVerifyApartments,
             can_moderate_reviews: input.canModerateReviews,
             can_moderate_listings: input.canModerateListings,
@@ -557,8 +555,6 @@ export class ManagementRepository {
       const data: Prisma.moderatorsUpdateInput = {};
       if (input.canAssignStaff !== undefined)
         data.can_assign_staff = input.canAssignStaff;
-      if (input.canVerifyStudents !== undefined)
-        data.can_verify_students = input.canVerifyStudents;
       if (input.canVerifyApartments !== undefined)
         data.can_verify_apartments = input.canVerifyApartments;
       if (input.canModerateReviews !== undefined)
