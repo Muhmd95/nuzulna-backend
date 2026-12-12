@@ -5,7 +5,6 @@ import type { MulterUploadedFile } from '../../../../../platform/cloudinary/clou
 import { DomainError } from '../../../../../shared/errors/index.js';
 import type { AuthenticatedUser } from '../../../public/auth.types.js';
 import type {
-  ListHousematesQueryDto,
   PatchMyHousemateDto,
   PatchMyProfileDto,
   PutMyProfileDto,
@@ -63,7 +62,6 @@ function createSut() {
     replaceProfilePicture: vi.fn(),
     clearProfilePicture: vi.fn(),
     updateHousemateStatus: vi.fn(),
-    findHousemates: vi.fn(),
     findLandlordByUserId: vi.fn(),
     findProfileForMatching: vi.fn(),
     findPublicPeopleKeyset: vi.fn(),
@@ -334,41 +332,6 @@ describe('UsersService', () => {
       first_name: 'Secret',
       location: 'Cairo',
       is_public: false,
-    });
-  });
-
-  it('lists housemates with keyset cursor and filters excluding caller', async () => {
-    const { service, repositoryMock } = createSut();
-    const record = profileRecord({
-      user_id: 88n,
-      open_to_housemates: true,
-      ok_with_pets: true,
-    });
-    repositoryMock.findHousemates.mockResolvedValue({
-      items: [record],
-      hasMore: true,
-    });
-
-    const query = {
-      limit: 1,
-      ok_with_pets: true,
-      language: 'arabic',
-    } as ListHousematesQueryDto;
-    const result = await service.listHousemates(USER, query);
-
-    expect(repositoryMock.findHousemates).toHaveBeenCalledWith({
-      excludeUserId: 42n,
-      limit: 1,
-      okWithPets: true,
-      language: 'arabic',
-    });
-    expect(result).toMatchObject({
-      has_more: true,
-      next_cursor: {
-        after_created_at: '2026-12-01T10:00:00.000Z',
-        after_user_id: '88',
-      },
-      items: [{ user_id: '88', ok_with_pets: true }],
     });
   });
 

@@ -224,10 +224,6 @@ const PositiveNumericIdSchema = z
   .trim()
   .regex(/^[1-9]\d*$/, 'ID must be a positive integer string.');
 
-const QueryBooleanSchema = z
-  .enum(['true', 'false'])
-  .transform((value) => value === 'true');
-
 export const PatchMyHousemateSchema = z.object({
   open_to_housemates: z
     .boolean()
@@ -252,81 +248,6 @@ export const ReducedProfileResponseSchema = ProfileResponseSchema.pick({
 
 export class ReducedProfileResponseDto extends createZodDto(
   ReducedProfileResponseSchema,
-) {}
-
-export const ListHousematesQuerySchema = z
-  .object({
-    ok_with_smoking: QueryBooleanSchema.optional().describe(
-      'Filter by smoking preference',
-    ),
-    ok_with_pets: QueryBooleanSchema.optional().describe(
-      'Filter by pets preference',
-    ),
-    ok_with_guests: QueryBooleanSchema.optional().describe(
-      'Filter by guests preference',
-    ),
-    ok_with_late_hours: QueryBooleanSchema.optional().describe(
-      'Filter by late hours preference',
-    ),
-    language: ProfileLanguageSchema.optional().describe(
-      'Filter by spoken language',
-    ),
-    location: profileTextSchema(150, 'Location')
-      .optional()
-      .describe('Filter by city or area substring (case-insensitive)'),
-    after_created_at: z
-      .string()
-      .datetime()
-      .optional()
-      .describe('Keyset cursor: created_at of the last item on previous page'),
-    after_user_id: PositiveNumericIdSchema.optional().describe(
-      'Keyset cursor: user_id of the last item on previous page',
-    ),
-    limit: z.coerce
-      .number()
-      .int()
-      .min(1, 'Limit must be at least 1.')
-      .max(50, 'Limit must be at most 50.')
-      .default(20)
-      .describe('Maximum number of profiles to return (1-50, default 20)'),
-  })
-  .refine(
-    (data) =>
-      (data.after_created_at === undefined) ===
-      (data.after_user_id === undefined),
-    {
-      message:
-        'after_created_at and after_user_id must be provided together for keyset pagination.',
-      path: ['after_created_at'],
-    },
-  );
-
-export class ListHousematesQueryDto extends createZodDto(
-  ListHousematesQuerySchema,
-) {}
-
-export const HousematesCursorSchema = z.object({
-  after_created_at: z
-    .string()
-    .datetime()
-    .describe('Cursor created_at for the next page'),
-  after_user_id: z.string().describe('Cursor user_id for the next page'),
-});
-
-export const ListHousematesResponseSchema = z.object({
-  items: z
-    .array(ProfileResponseSchema)
-    .describe('Public profiles open to housemate discovery'),
-  next_cursor: HousematesCursorSchema.nullable().describe(
-    'Cursor for fetching the next page, or null when exhausted',
-  ),
-  has_more: z
-    .boolean()
-    .describe('Whether more matching profiles exist beyond this page'),
-});
-
-export class ListHousematesResponseDto extends createZodDto(
-  ListHousematesResponseSchema,
 ) {}
 
 // =========================================================

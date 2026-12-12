@@ -68,24 +68,6 @@ export interface UpdateHousemateStatusInput {
   readonly openToHousemates: boolean;
 }
 
-export interface ListHousematesInput {
-  readonly excludeUserId: bigint;
-  readonly okWithSmoking?: boolean | undefined;
-  readonly okWithPets?: boolean | undefined;
-  readonly okWithGuests?: boolean | undefined;
-  readonly okWithLateHours?: boolean | undefined;
-  readonly language?: languages | undefined;
-  readonly location?: string | undefined;
-  readonly afterCreatedAt?: Date | undefined;
-  readonly afterUserId?: bigint | undefined;
-  readonly limit: number;
-}
-
-export interface HousematesPageRecord {
-  readonly items: readonly ProfileRecord[];
-  readonly hasMore: boolean;
-}
-
 export interface LandlordProfileRecord {
   readonly landlord_id: bigint;
   readonly owner_type: landlord_owner_type;

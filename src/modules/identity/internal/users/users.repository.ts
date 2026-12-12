@@ -7,9 +7,7 @@ import { DomainError } from '../../../../shared/errors/index.js';
 import type {
   ClearProfilePictureRecord,
   FindPublicPeopleRepoInput,
-  HousematesPageRecord,
   LandlordProfileRecord,
-  ListHousematesInput,
   MatchProfileRecord,
   ProfilePictureChangeRecord,
   ProfileRecord,
@@ -308,66 +306,6 @@ export class UsersRepository {
         data: { open_to_housemates: input.openToHousemates },
         select: PROFILE_SELECT,
       });
-    } catch (error: unknown) {
-      mapUsersPersistenceError(error);
-    }
-  }
-
-  /** Lists public profiles open to housemates using keyset pagination on `(created_at, user_id)`. */
-  async findHousemates(
-    input: ListHousematesInput,
-  ): Promise<HousematesPageRecord> {
-    try {
-      const where: Prisma.profilesWhereInput = {
-        is_public: true,
-        open_to_housemates: true,
-        user_id: { not: input.excludeUserId },
-        users: { account_status: 'active' },
-      };
-
-      if (input.okWithSmoking !== undefined) {
-        where.ok_with_smoking = input.okWithSmoking;
-      }
-      if (input.okWithPets !== undefined) {
-        where.ok_with_pets = input.okWithPets;
-      }
-      if (input.okWithGuests !== undefined) {
-        where.ok_with_guests = input.okWithGuests;
-      }
-      if (input.okWithLateHours !== undefined) {
-        where.ok_with_late_hours = input.okWithLateHours;
-      }
-      if (input.language !== undefined) {
-        where.profile_languages = { some: { language: input.language } };
-      }
-      if (input.location !== undefined) {
-        where.location = { contains: input.location, mode: 'insensitive' };
-      }
-      if (
-        input.afterCreatedAt !== undefined &&
-        input.afterUserId !== undefined
-      ) {
-        where.OR = [
-          { created_at: { lt: input.afterCreatedAt } },
-          {
-            created_at: input.afterCreatedAt,
-            user_id: { lt: input.afterUserId },
-          },
-        ];
-      }
-
-      const rows = await this.prisma.profiles.findMany({
-        where,
-        orderBy: [{ created_at: 'desc' }, { user_id: 'desc' }],
-        take: input.limit + 1,
-        select: PROFILE_SELECT,
-      });
-
-      const hasMore = rows.length > input.limit;
-      return {
-        items: hasMore ? rows.slice(0, input.limit) : rows,
-        hasMore,
-      };
     } catch (error: unknown) {
       mapUsersPersistenceError(error);
     }

@@ -13,8 +13,6 @@ import type {
 } from '../../public/identity.types.js';
 import {
   LandlordProfileResponseDto,
-  type ListHousematesQueryDto,
-  ListHousematesResponseDto,
   type PatchMyHousemateDto,
   type PatchMyProfileDto,
   ProfilePictureResponseDto,
@@ -26,7 +24,6 @@ import { UsersRepository } from './users.repository.js';
 import type {
   FindPublicPeopleRepoInput,
   LandlordProfileRecord,
-  ListHousematesInput,
   MatchProfileRecord,
   ProfilePictureChangeRecord,
   ProfileRecord,
@@ -198,51 +195,6 @@ export class UsersService {
     }
 
     return toReducedProfileResponse(profile);
-  }
-
-  async listHousemates(
-    user: AuthenticatedUser,
-    query: ListHousematesQueryDto,
-  ): Promise<ListHousematesResponseDto> {
-    const input: ListHousematesInput = {
-      excludeUserId: toUserId(user),
-      limit: query.limit,
-      ...(query.ok_with_smoking !== undefined
-        ? { okWithSmoking: query.ok_with_smoking }
-        : {}),
-      ...(query.ok_with_pets !== undefined
-        ? { okWithPets: query.ok_with_pets }
-        : {}),
-      ...(query.ok_with_guests !== undefined
-        ? { okWithGuests: query.ok_with_guests }
-        : {}),
-      ...(query.ok_with_late_hours !== undefined
-        ? { okWithLateHours: query.ok_with_late_hours }
-        : {}),
-      ...(query.language !== undefined ? { language: query.language } : {}),
-      ...(query.location !== undefined ? { location: query.location } : {}),
-      ...(query.after_created_at !== undefined
-        ? { afterCreatedAt: new Date(query.after_created_at) }
-        : {}),
-      ...(query.after_user_id !== undefined
-        ? { afterUserId: BigInt(query.after_user_id) }
-        : {}),
-    };
-
-    const page = await this.repository.findHousemates(input);
-    const lastItem = page.items[page.items.length - 1];
-
-    return ListHousematesResponseDto.create({
-      items: page.items.map(toProfileResponse),
-      next_cursor:
-        page.hasMore && lastItem
-          ? {
-              after_created_at: lastItem.created_at.toISOString(),
-              after_user_id: lastItem.user_id.toString(),
-            }
-          : null,
-      has_more: page.hasMore,
-    } satisfies ListHousematesResponseDto);
   }
 
   async getMyLandlordProfile(
