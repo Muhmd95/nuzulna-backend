@@ -7,7 +7,10 @@ import { vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { Prisma } from '../src/generated/prisma/client.js';
 import { PostsRepository } from '../src/modules/discovery/internal/posts/posts.repository.js';
+import { ProposalsRepository } from '../src/modules/discovery/internal/proposals/proposals.repository.js';
 import { UsersRepository } from '../src/modules/identity/internal/users/users.repository.js';
+import { InventoryRepository } from '../src/modules/properties/internal/inventory/inventory.repository.js';
+import { ListingsRepository } from '../src/modules/properties/internal/listings/listings.repository.js';
 import { configureHttp } from '../src/platform/http/configure-http.js';
 
 describe('Discovery Posts (e2e)', () => {
@@ -237,5 +240,243 @@ describe('Discovery Posts (e2e)', () => {
       .delete('/api/v1/discovery/posts/15')
       .set('Authorization', `Bearer ${standardToken}`)
       .expect(204);
+  });
+});
+
+describe('Discovery Proposals (e2e)', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+
+  const createProposalMock = vi.fn();
+  const findProposalByIdMock = vi.fn();
+  const findProposalsByPostKeysetMock = vi.fn();
+  const findProposalsByLandlordKeysetMock = vi.fn();
+  const withdrawProposalMock = vi.fn();
+
+  const findPostAccessInfoMock = vi.fn();
+  const findFacadeListingSummaryByIdMock = vi.fn();
+  const findFacadeListingsByIdsMock = vi.fn();
+  const findApartmentAccessInfoMock = vi.fn();
+
+  const ts = new Date('2026-12-12T10:00:00.000Z');
+  const sampleProposal = {
+    id: 33n,
+    post_id: 15n,
+    landlord_id: 10n,
+    listing_id: 77n,
+    proposed_rent: new Prisma.Decimal('4500.00'),
+    message: 'Close to metro',
+    status: 'submitted' as const,
+    created_at: ts,
+    updated_at: ts,
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(ProposalsRepository)
+      .useValue({
+        createProposal: createProposalMock,
+        findProposalById: findProposalByIdMock,
+        findProposalsByPostKeyset: findProposalsByPostKeysetMock,
+        findProposalsByLandlordKeyset: findProposalsByLandlordKeysetMock,
+        withdrawProposal: withdrawProposalMock,
+      })
+      .overrideProvider(PostsRepository)
+      .useValue({
+        findPostAccessInfo: findPostAccessInfoMock,
+      })
+      .overrideProvider(ListingsRepository)
+      .useValue({
+        findFacadeListingSummaryById: findFacadeListingSummaryByIdMock,
+        findFacadeListingsByIds: findFacadeListingsByIdsMock,
+      })
+      .overrideProvider(InventoryRepository)
+      .useValue({
+        findApartmentAccessInfo: findApartmentAccessInfoMock,
+      })
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    configureHttp(app);
+    await app.init();
+    jwtService = app.get(JwtService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  async function signToken(userId: string, role: string): Promise<string> {
+    return jwtService.signAsync({
+      sub: userId,
+      user_id: userId,
+      session_id: '11111111-1111-4111-8111-111111111111',
+      roles: [role],
+    });
+  }
+
+  it('enforces auth, landlord role, and apartment ownership on /api/v1/discovery/proposals', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/discovery/posts/15/proposals')
+      .expect(401);
+
+    const standardToken = await signToken('42', 'standard');
+    await request(app.getHttpServer())
+      .post('/api/v1/discovery/proposals')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({
+        post_id: '15',
+        listing_id: '77',
+        proposed_rent: 4500,
+      })
+      .expect(403);
+
+    const landlordToken = await signToken('10', 'landlord');
+    findPostAccessInfoMock.mockResolvedValueOnce({
+      id: 15n,
+      author_user_id: 42n,
+      status: 'open',
+      budget_min: null,
+      budget_max: new Prisma.Decimal('5000.00'),
+      desired_start: ts,
+      desired_end: null,
+    });
+    findFacadeListingSummaryByIdMock.mockResolvedValueOnce({
+      id: 77n,
+      apartment_id: 50n,
+      room_number: 2,
+      rental_mode: 'rooms',
+      rent: new Prisma.Decimal('4800.00'),
+      deposit: new Prisma.Decimal('4800.00'),
+      payment_frequency: 'monthly',
+      listing_status: 'published',
+    });
+    findApartmentAccessInfoMock.mockResolvedValueOnce({
+      id: 50n,
+      landlord_id: 99n,
+    });
+
+    await request(app.getHttpServer())
+      .post('/api/v1/discovery/proposals')
+      .set('Authorization', `Bearer ${landlordToken}`)
+      .send({
+        post_id: '15',
+        listing_id: '77',
+        proposed_rent: 4500,
+      })
+      .expect(403);
+  });
+
+  it('allows landlords to submit/withdraw proposals and allows post owners and browsing users to view post proposals linked to listings', async () => {
+    const landlordToken = await signToken('10', 'landlord');
+    const postOwnerToken = await signToken('42', 'standard');
+    const browsingUserToken = await signToken('55', 'student');
+
+    const openPostAccess = {
+      id: 15n,
+      author_user_id: 42n,
+      status: 'open' as const,
+      budget_min: null,
+      budget_max: new Prisma.Decimal('5000.00'),
+      desired_start: ts,
+      desired_end: null,
+    };
+    const facadeListing = {
+      id: 77n,
+      apartment_id: 50n,
+      room_number: 2,
+      title: 'Private Room in Dokki',
+      rental_mode: 'rooms' as const,
+      rent: new Prisma.Decimal('4800.00'),
+      deposit: new Prisma.Decimal('4800.00'),
+      payment_frequency: 'monthly' as const,
+      listing_status: 'published' as const,
+      apartments: { city: 'Giza', neighborhood: 'Dokki' },
+    };
+
+    findPostAccessInfoMock.mockResolvedValue(openPostAccess);
+    findFacadeListingSummaryByIdMock.mockResolvedValueOnce({
+      id: 77n,
+      apartment_id: 50n,
+      room_number: 2,
+      rental_mode: 'rooms',
+      rent: new Prisma.Decimal('4800.00'),
+      deposit: new Prisma.Decimal('4800.00'),
+      payment_frequency: 'monthly',
+      listing_status: 'published',
+    });
+    findApartmentAccessInfoMock.mockResolvedValueOnce({
+      id: 50n,
+      landlord_id: 10n,
+    });
+    createProposalMock.mockResolvedValueOnce(sampleProposal);
+    findFacadeListingsByIdsMock.mockResolvedValue([facadeListing]);
+
+    const createdRes = await request(app.getHttpServer())
+      .post('/api/v1/discovery/proposals')
+      .set('Authorization', `Bearer ${landlordToken}`)
+      .send({
+        post_id: '15',
+        listing_id: '77',
+        proposed_rent: 4500,
+        message: 'Close to metro',
+      })
+      .expect(201);
+    expect(createdRes.body).toMatchObject({
+      proposal_id: '33',
+      listing_id: '77',
+      listing: {
+        listing_id: '77',
+        title: 'Private Room in Dokki',
+        city: 'Giza',
+      },
+    });
+
+    findProposalsByPostKeysetMock.mockResolvedValue({
+      items: [sampleProposal],
+      nextCursor: null,
+    });
+
+    const ownerView = await request(app.getHttpServer())
+      .get('/api/v1/discovery/posts/15/proposals')
+      .set('Authorization', `Bearer ${postOwnerToken}`)
+      .expect(200);
+    expect(ownerView.body.items[0].listing.listing_id).toBe('77');
+
+    const browserView = await request(app.getHttpServer())
+      .get('/api/v1/discovery/posts/15/proposals?status=withdrawn')
+      .set('Authorization', `Bearer ${browsingUserToken}`)
+      .expect(200);
+    expect(findProposalsByPostKeysetMock).toHaveBeenLastCalledWith({
+      postId: 15n,
+      status: 'submitted',
+      limit: 20,
+    });
+    expect(browserView.body.items[0].listing.listing_id).toBe('77');
+
+    findProposalsByLandlordKeysetMock.mockResolvedValueOnce({
+      items: [sampleProposal],
+      nextCursor: null,
+    });
+    const myRes = await request(app.getHttpServer())
+      .get('/api/v1/discovery/proposals/me')
+      .set('Authorization', `Bearer ${landlordToken}`)
+      .expect(200);
+    expect(myRes.body.items).toHaveLength(1);
+
+    findProposalByIdMock.mockResolvedValueOnce(sampleProposal);
+    withdrawProposalMock.mockResolvedValueOnce({
+      ...sampleProposal,
+      status: 'withdrawn',
+    });
+    const withdrawRes = await request(app.getHttpServer())
+      .patch('/api/v1/discovery/proposals/33/withdraw')
+      .set('Authorization', `Bearer ${landlordToken}`)
+      .expect(200);
+    expect(withdrawRes.body.status).toBe('withdrawn');
   });
 });
