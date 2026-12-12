@@ -5,7 +5,7 @@ import type { Request } from 'express';
  * Mirrors the database `user_role_type` enum without exposing `internal/` files across modules.
  */
 export type AuthUserRole =
-  'standard' | 'student' | 'landlord' | 'staff' | 'moderator' | 'admin';
+  'standard' | 'landlord' | 'staff' | 'moderator' | 'admin';
 
 /**
  * Authenticated caller identity extracted from a verified Bearer JWT by `JwtAuthGuard`

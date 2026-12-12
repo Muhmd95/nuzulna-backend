@@ -20,7 +20,6 @@ export type AccountStatus = (typeof AccountStatus)[keyof typeof AccountStatus];
 
 export const UserRoleType = {
   STANDARD: user_role_type.standard,
-  STUDENT: user_role_type.student,
   LANDLORD: user_role_type.landlord,
   STAFF: user_role_type.staff,
   MODERATOR: user_role_type.moderator,
@@ -30,7 +29,6 @@ export type UserRoleType = (typeof UserRoleType)[keyof typeof UserRoleType];
 
 export const VerificationPurpose = {
   ACCOUNT_EMAIL: verification_purpose.account_email,
-  STUDENT_UNIVERSITY_EMAIL: verification_purpose.student_university_email,
   PASSWORD_RESET: verification_purpose.password_reset,
 } as const;
 export type VerificationPurpose =
