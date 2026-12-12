@@ -23,9 +23,11 @@ const EXPECTED_MIGRATIONS = [
   '20261211151414_listings_indexes_and_uniqueness',
   '20261211203000_verification_indexes_and_uniqueness',
   '20261211000019_move_phone_number_to_profiles',
+  '20261212171500_discovery_posts_and_proposals',
 ];
 
 const EXPECTED_TABLES = [
+  'accommodation_proposals',
   'admins',
   'amenities',
   'apartment_amenities',
@@ -37,6 +39,7 @@ const EXPECTED_TABLES = [
   'contract_events',
   'contracts',
   'extension_requests',
+  'housing_wanted_posts',
   'landlords',
   'listings',
   'moderators',
@@ -72,10 +75,12 @@ const EXPECTED_ENUMS = [
   'contract_status',
   'extension_request_status',
   'gender_type',
+  'housing_post_status',
   'landlord_owner_type',
   'languages',
   'listing_status',
   'payment_frequency',
+  'proposal_status',
   'rental_application_status',
   'rental_mode',
   'staff_status',
