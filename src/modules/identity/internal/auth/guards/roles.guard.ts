@@ -96,13 +96,6 @@ export class RolesGuard implements CanActivate {
     rawUserId: string,
     role: CriticalRole,
   ): Promise<void> {
-    if (!/^[1-9]\d*$/.test(rawUserId)) {
-      throw DomainError.unauthorized(
-        'INVALID_OR_EXPIRED_ACCESS_TOKEN',
-        'Access token is invalid or has expired.',
-      );
-    }
-
     const userId = BigInt(rawUserId);
 
     if (role === UserRoleType.ADMIN) {

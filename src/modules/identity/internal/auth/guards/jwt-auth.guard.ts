@@ -12,10 +12,12 @@ import { IS_PUBLIC_KEY } from '../../../public/auth.decorators.js';
 import type { AuthenticatedRequest } from '../../../public/auth.types.js';
 import { UserRoleType } from '../domain/identity.enums.js';
 
+const PositiveNumericIdSchema = z.string().regex(/^[1-9]\d*$/);
+
 const JwtAccessClaimsSchema = z
   .object({
-    sub: z.string().min(1),
-    user_id: z.string().min(1),
+    sub: PositiveNumericIdSchema,
+    user_id: PositiveNumericIdSchema,
     session_id: z.string().uuid(),
     roles: z.array(z.enum(UserRoleType)).min(1),
   })

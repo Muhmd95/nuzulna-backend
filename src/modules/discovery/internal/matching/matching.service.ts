@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
-import { DomainError } from '../../../../shared/errors/index.js';
 import type { AuthenticatedUser } from '../../../identity/public/auth.types.js';
 import type { PublicMatchProfile } from '../../../identity/public/identity.types.js';
 import {
@@ -35,8 +34,6 @@ export class MatchingService {
     user: AuthenticatedUser,
     query: MatchPeopleQueryDto,
   ): Promise<MatchPeopleResponseDto> {
-    assertPositiveUserId(user.userId);
-
     const input: MatchPeopleInput = {
       excludeUserId: user.userId,
       limit: query.limit,
@@ -98,15 +95,6 @@ export class MatchingService {
         : null,
       has_more: page.hasMore,
     } satisfies MatchPeopleResponseDto);
-  }
-}
-
-function assertPositiveUserId(userId: string): void {
-  if (!/^[1-9]\d*$/.test(userId)) {
-    throw DomainError.unauthorized(
-      'INVALID_OR_EXPIRED_ACCESS_TOKEN',
-      'Access token is invalid or has expired.',
-    );
   }
 }
 

@@ -374,12 +374,6 @@ export class PostsService {
 }
 
 function parsePositiveUserId(userId: string): bigint {
-  if (!/^[1-9]\d*$/.test(userId)) {
-    throw DomainError.unauthorized(
-      'INVALID_OR_EXPIRED_ACCESS_TOKEN',
-      'Access token is invalid or has expired.',
-    );
-  }
   return BigInt(userId);
 }
 

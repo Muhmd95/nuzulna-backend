@@ -176,15 +176,4 @@ describe('MatchingService', () => {
     expect(emptyPrefs.items[0]?.compatibility_score).toBeNull();
     expect(emptyPrefs.items[0]?.matched_preferences).toEqual([]);
   });
-
-  it('rejects malformed caller userId', async () => {
-    const { service } = createSut();
-
-    await expect(
-      service.matchPeople({ ...CALLER, userId: 'abc' }, { limit: 20 }),
-    ).rejects.toMatchObject({
-      code: 'INVALID_OR_EXPIRED_ACCESS_TOKEN',
-      category: 'UNAUTHORIZED',
-    });
-  });
 });

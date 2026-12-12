@@ -288,11 +288,9 @@ No HTTP endpoints. Provides:
 | `PATCH` | `/users/:userId/profile/preferences` | Bearer (owner/admin) | Merge-patch only. Never full replace | `profiles` |
 | `PATCH` | `/users/:userId/profile/housemate` | Bearer (owner) | Toggle `open_to_housemates` | `profiles` |
 
-## 3.3 Housemate Discovery
+## 3.3 Housemate Discovery *(Moved)*
 
-| Method | Path | Auth | Description | Tables |
-| --- | --- | --- | --- | --- |
-| `GET` | `/users/housemates` | Bearer | Users with `open_to_housemates=true` AND `is_public=true`. Filter by `preferences` JSONB (`idx_profiles_preference`) | `profiles`, `profile_languages` |
+> Moved to the `Discovery` module as `GET /discovery/matching` — see `docs/endpoints/Discovery_Endpoints.md`.
 
 ## 2.9 Landlord — `/users/:userId/landlord`
 
@@ -414,7 +412,7 @@ GET /users?after_created_at=2024-01-01T00:00:00Z&after_user_id=4200&limit=25
 | # | Internal Sub-module | Prefix(es) | Endpoints | Auth |
 | --- | --- | --- | ---:| --- |
 | 1 | `auth` | `/auth/*`, `/me/sessions`, `/me/oauth`, `/users/:id/sessions`, `/users/:id/oauth` (+ guards/RBAC) | 22 | Mixed |
-| 2 | `users` | `/me`, `/users/*`, `/me/profile/*`, `/users/:id/profile/*`, `/users/housemates`, `/users/:id/landlord` | 23 | Mixed (1 public) |
+| 2 | `users` | `/me`, `/users/*`, `/me/profile/*`, `/users/:id/profile/*`, `/users/:id/landlord` | 22 | Mixed (1 public) |
 | 3 | `admin` | `/admin/users/*`, `/staff/*`, `/moderators/*`, `/universities/*`, `/admin/universities/*` | 19 | Mixed (2 public) |
 | | **Total** | | **64** | |
 

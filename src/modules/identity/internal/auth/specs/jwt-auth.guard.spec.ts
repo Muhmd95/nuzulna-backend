@@ -157,6 +157,24 @@ describe('JwtAuthGuard', () => {
         session_id: validSessionId,
         roles: ['super_hacker'],
       },
+      {
+        sub: 'abc',
+        user_id: 'abc',
+        session_id: validSessionId,
+        roles: ['standard'],
+      },
+      {
+        sub: '0',
+        user_id: '0',
+        session_id: validSessionId,
+        roles: ['standard'],
+      },
+      {
+        sub: '-1',
+        user_id: '-1',
+        session_id: validSessionId,
+        roles: ['standard'],
+      },
     ];
 
     for (const payload of badPayloads) {

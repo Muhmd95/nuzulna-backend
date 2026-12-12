@@ -109,8 +109,9 @@ describe('UsersRepository profiles & housemates (PostgreSQL)', () => {
           });
           expect(activated.account_status).toBe('active');
 
-          const discovered = await repository.findHousemates({
+          const discovered = await repository.findPublicPeopleKeyset({
             excludeUserId: caller.user_id,
+            openToHousemates: true,
             okWithPets: true,
             location: 'maadi',
             limit: 20,

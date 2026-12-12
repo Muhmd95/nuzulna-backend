@@ -5,7 +5,7 @@ Other business modules may import `IdentityModule` and inject `IdentityFacade`, 
 ## Internal Features
 
 - `auth/`: Registration (standard & landlord), email OTP verification, login/logout/refresh sessions, password reset, global `JwtAuthGuard` and `RolesGuard` (`guards/`), and Argon2id / Egyptian national ID domain helpers (`domain/`).
-- `users/`: Self-service profiles (`/api/v1/me/profile*`), Cloudinary avatar upload/delete, public/reduced profile views (`/api/v1/users/:userId/profile`), housemate discovery (`/api/v1/users/housemates`), and landlord profile lookup (`/api/v1/me/landlord`).
+- `users/`: Self-service profiles (`/api/v1/me/profile*`), Cloudinary avatar upload/delete, public/reduced profile views (`/api/v1/users/:userId/profile`), and landlord profile lookup (`/api/v1/me/landlord`). *(Housemate/people discovery moved to `discovery/matching` at `/api/v1/discovery/matching`.)*
 
 *(Super-admin back-office management for users, staff, moderators, and admins lives in the top-level `src/modules/admin/` module so `Identity` remains dependency-free.)*
 
