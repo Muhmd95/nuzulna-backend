@@ -20,10 +20,11 @@ const EXPECTED_MIGRATIONS = [
   '20261205000017_profiles_living_preferences',
   '20261205152752_added_public_id_to_apartment_photos',
   '20261210000018_operations_foundation',
+  '20261211000019_move_phone_number_to_profiles',
   '20261211151414_listings_indexes_and_uniqueness',
   '20261211203000_verification_indexes_and_uniqueness',
-  '20261211000019_move_phone_number_to_profiles',
   '20261212171500_discovery_posts_and_proposals',
+  '20261212224500_remove_student_and_proposal_rent',
 ];
 
 const EXPECTED_TABLES = [
@@ -85,7 +86,6 @@ const EXPECTED_ENUMS = [
   'rental_mode',
   'staff_status',
   'staff_type',
-  'student_verification_status',
   'user_role_type',
   'verification_purpose',
   'verification_request_status',

@@ -7,7 +7,6 @@ Table accommodation_proposals {
   post_id BigInt [not null]
   landlord_id BigInt [not null]
   listing_id BigInt [not null]
-  proposed_rent Decimal [not null]
   message String
   status proposal_status [not null, default: 'submitted']
   created_at DateTime [default: `now()`, not null]
@@ -230,7 +229,6 @@ Table listings {
 
 Table moderators {
   can_assign_staff Boolean [not null, default: true]
-  can_verify_students Boolean [not null, default: true]
   can_verify_apartments Boolean [not null, default: true]
   can_moderate_reviews Boolean [not null, default: true]
   can_moderate_listings Boolean [not null, default: true]
@@ -730,16 +728,8 @@ Enum staff_type {
   office
 }
 
-Enum student_verification_status {
-  unverified
-  pending
-  verified
-  rejected
-}
-
 Enum user_role_type {
   standard
-  student
   landlord
   staff
   moderator
@@ -748,7 +738,6 @@ Enum user_role_type {
 
 Enum verification_purpose {
   account_email
-  student_university_email
   password_reset
 }
 
