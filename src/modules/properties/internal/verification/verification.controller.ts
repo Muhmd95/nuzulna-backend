@@ -243,7 +243,7 @@ export class VerificationController {
   }
 
   @Roles('moderator', 'admin')
-  @Post('verification-requests/:requestId/assign')
+  @Post('moderation/verification-requests/:requestId/assign')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
