@@ -150,16 +150,30 @@ describe('PostsService', () => {
       after_id: '15',
     });
 
+    repositoryMock.findPostById.mockResolvedValueOnce(
+      postRecord({ status: 'open' }),
+    );
+    await expect(service.getPublicPostById('15')).resolves.toMatchObject({
+      post_id: '15',
+      status: 'open',
+    });
+
     repositoryMock.findPostById.mockResolvedValue(
       postRecord({ status: 'fulfilled' }),
     );
 
-    await expect(service.getPostById(OTHER_USER, '15')).rejects.toMatchObject({
+    await expect(service.getPublicPostById('15')).rejects.toMatchObject({
       code: 'POST_NOT_FOUND',
       category: 'NOT_FOUND',
     });
+    await expect(service.getMyPostById(OTHER_USER, '15')).rejects.toMatchObject(
+      {
+        code: 'POST_ACCESS_DENIED',
+        category: 'FORBIDDEN',
+      },
+    );
     await expect(
-      service.getPostById(STANDARD_USER, '15'),
+      service.getMyPostById(STANDARD_USER, '15'),
     ).resolves.toMatchObject({ post_id: '15', status: 'fulfilled' });
   });
 

@@ -23,7 +23,8 @@ describe('PostsController', () => {
       createPost: vi.fn(),
       listOpenPosts: vi.fn(),
       listMyPosts: vi.fn(),
-      getPostById: vi.fn(),
+      getMyPostById: vi.fn(),
+      getPublicPostById: vi.fn(),
       updatePost: vi.fn(),
       updatePostStatus: vi.fn(),
       deletePost: vi.fn(),
@@ -47,7 +48,8 @@ describe('PostsController', () => {
     await controller.createPost(USER, createDto);
     await controller.listOpenPosts(openQuery);
     await controller.listMyPosts(USER, myQuery);
-    await controller.getPostById(USER, { postId: '15' });
+    await controller.getMyPostById(USER, { postId: '15' });
+    await controller.getPublicPostById({ postId: '15' });
     await controller.updatePost(USER, { postId: '15' }, updateDto);
     await controller.updatePostStatus(USER, { postId: '15' }, statusDto);
     await controller.deletePost(USER, { postId: '15' });
@@ -55,7 +57,8 @@ describe('PostsController', () => {
     expect(serviceMock.createPost).toHaveBeenCalledWith(USER, createDto);
     expect(serviceMock.listOpenPosts).toHaveBeenCalledWith(openQuery);
     expect(serviceMock.listMyPosts).toHaveBeenCalledWith(USER, myQuery);
-    expect(serviceMock.getPostById).toHaveBeenCalledWith(USER, '15');
+    expect(serviceMock.getMyPostById).toHaveBeenCalledWith(USER, '15');
+    expect(serviceMock.getPublicPostById).toHaveBeenCalledWith('15');
     expect(serviceMock.updatePost).toHaveBeenCalledWith(USER, '15', updateDto);
     expect(serviceMock.updatePostStatus).toHaveBeenCalledWith(
       USER,

@@ -106,12 +106,48 @@ export class ProposalsService {
     );
   }
 
-  async listPostProposals(
+  async listPublicPostProposals(
+    postIdRaw: string,
+    query: ListPostProposalsQueryDto,
+  ): Promise<ListProposalsResponseDto> {
+    const post =
+      await this.postsService.getPostAccessInfoForProposals(postIdRaw);
+
+    if (!post || post.status !== 'open') {
+      throw DomainError.notFound(
+        'POST_NOT_FOUND',
+        'Housing-wanted post not found.',
+      );
+    }
+
+    const cursor = parseKeysetCursor(query);
+
+    const page = await this.repository.findProposalsByPostKeyset({
+      postId: post.id,
+      status: 'submitted',
+      cursor,
+      limit: query.limit,
+    });
+
+    const listingsMap = await this.loadListingsMap(page.items);
+
+    return ListProposalsResponseDto.create({
+      items: page.items.map((item) =>
+        toProposalResponseDto(
+          item,
+          listingsMap.get(item.listing_id.toString()) ?? null,
+        ),
+      ),
+      next_cursor: toNextCursorDto(page.nextCursor),
+    } satisfies ListProposalsResponseDto);
+  }
+
+  async listMyPostProposals(
     user: AuthenticatedUser,
     postIdRaw: string,
     query: ListPostProposalsQueryDto,
   ): Promise<ListProposalsResponseDto> {
-    const callerId = parsePositiveUserId(user.userId);
+    const callerId = assertRole(user, ['standard', 'student']);
     const post =
       await this.postsService.getPostAccessInfoForProposals(postIdRaw);
 
@@ -122,22 +158,18 @@ export class ProposalsService {
       );
     }
 
-    const isOwnerOrMod =
-      post.author_user_id === callerId ||
-      hasAnyRole(user, ['moderator', 'admin']);
-    if (post.status !== 'open' && !isOwnerOrMod) {
-      throw DomainError.notFound(
-        'POST_NOT_FOUND',
-        'Housing-wanted post not found.',
+    if (post.author_user_id !== callerId) {
+      throw DomainError.forbidden(
+        'POST_ACCESS_DENIED',
+        'You do not have permission to view all proposals for this post.',
       );
     }
 
-    const effectiveStatus = isOwnerOrMod ? query.status : 'submitted';
     const cursor = parseKeysetCursor(query);
 
     const page = await this.repository.findProposalsByPostKeyset({
       postId: post.id,
-      ...(effectiveStatus !== undefined ? { status: effectiveStatus } : {}),
+      ...(query.status !== undefined ? { status: query.status } : {}),
       cursor,
       limit: query.limit,
     });

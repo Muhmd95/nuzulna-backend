@@ -19,6 +19,7 @@ import {
 } from '@nestjs/swagger';
 import {
   CurrentUser,
+  Public,
   Roles,
 } from '../../../identity/public/auth.decorators.js';
 import type { AuthenticatedUser } from '../../../identity/public/auth.types.js';
@@ -110,12 +111,13 @@ export class ProposalsController {
     return this.service.listMyProposals(user, query);
   }
 
-  @Get('discovery/posts/:postId/proposals')
+  @Roles('standard', 'student')
+  @Get('discovery/posts/me/:postId/proposals')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary:
-      'List proposals for a housing-wanted post with linked listing summaries',
+      "List all proposals (submitted and withdrawn) on an authenticated user's own post",
   })
   @ApiParam({ name: 'postId', description: 'Housing-wanted post ID' })
   @ApiResponse({ status: HttpStatus.OK, type: ListProposalsResponseDto })
@@ -128,15 +130,43 @@ export class ProposalsController {
     description: 'Missing or invalid Bearer token',
   })
   @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Post owner access required',
+  })
+  @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Housing-wanted post not found',
   })
-  async listPostProposals(
+  async listMyPostProposals(
     @CurrentUser() user: AuthenticatedUser,
     @Param() params: ProposalPostIdParamDto,
     @Query() query: ListPostProposalsQueryDto,
   ): Promise<ListProposalsResponseDto> {
-    return this.service.listPostProposals(user, params.postId, query);
+    return this.service.listMyPostProposals(user, params.postId, query);
+  }
+
+  @Public()
+  @Get('discovery/posts/:postId/proposals')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'List submitted proposals for an open housing-wanted post with linked listing summaries (public)',
+  })
+  @ApiParam({ name: 'postId', description: 'Housing-wanted post ID' })
+  @ApiResponse({ status: HttpStatus.OK, type: ListProposalsResponseDto })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid postId or query parameters',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Open housing-wanted post not found',
+  })
+  async listPublicPostProposals(
+    @Param() params: ProposalPostIdParamDto,
+    @Query() query: ListPostProposalsQueryDto,
+  ): Promise<ListProposalsResponseDto> {
+    return this.service.listPublicPostProposals(params.postId, query);
   }
 
   @Roles('landlord')

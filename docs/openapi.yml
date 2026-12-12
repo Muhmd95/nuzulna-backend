@@ -3533,11 +3533,7 @@ paths:
                 $ref: "#/components/schemas/ListPostsResponseDto"
         "400":
           description: Invalid query parameters
-        "401":
-          description: Missing or invalid Bearer token
-      security:
-        - JWT-auth: []
-      summary: Search open housing-wanted posts (users and landlords)
+      summary: Search open housing-wanted posts (public)
       tags:
         - Discovery - Posts
   /api/v1/discovery/posts/me:
@@ -3596,9 +3592,9 @@ paths:
       summary: List the authenticated user's housing-wanted posts
       tags:
         - Discovery - Posts
-  /api/v1/discovery/posts/{postId}:
+  /api/v1/discovery/posts/me/{postId}:
     get:
-      operationId: PostsController_getPostById
+      operationId: PostsController_getMyPostById
       parameters:
         - name: postId
           required: true
@@ -3618,11 +3614,39 @@ paths:
           description: Invalid postId format
         "401":
           description: Missing or invalid Bearer token
+        "403":
+          description: Post owner access required
         "404":
           description: Housing-wanted post not found
       security:
         - JWT-auth: []
-      summary: Get details for a housing-wanted post
+      summary: Get details for one of the authenticated user's own housing-wanted
+        posts across any status
+      tags:
+        - Discovery - Posts
+  /api/v1/discovery/posts/{postId}:
+    get:
+      operationId: PostsController_getPublicPostById
+      parameters:
+        - name: postId
+          required: true
+          in: path
+          description: Housing-wanted post ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostResponseDto"
+        "400":
+          description: Invalid postId format
+        "404":
+          description: Open housing-wanted post not found
+      summary: Get public details for an open housing-wanted post
       tags:
         - Discovery - Posts
     patch:
@@ -3824,9 +3848,9 @@ paths:
       summary: List the authenticated landlord's submitted and withdrawn proposals
       tags:
         - Discovery - Proposals
-  /api/v1/discovery/posts/{postId}/proposals:
+  /api/v1/discovery/posts/me/{postId}/proposals:
     get:
-      operationId: ProposalsController_listPostProposals
+      operationId: ProposalsController_listMyPostProposals
       parameters:
         - name: postId
           required: true
@@ -3879,11 +3903,73 @@ paths:
           description: Invalid postId or query parameters
         "401":
           description: Missing or invalid Bearer token
+        "403":
+          description: Post owner access required
         "404":
           description: Housing-wanted post not found
       security:
         - JWT-auth: []
-      summary: List proposals for a housing-wanted post with linked listing summaries
+      summary: List all proposals (submitted and withdrawn) on an authenticated user's
+        own post
+      tags:
+        - Discovery - Proposals
+  /api/v1/discovery/posts/{postId}/proposals:
+    get:
+      operationId: ProposalsController_listPublicPostProposals
+      parameters:
+        - name: postId
+          required: true
+          in: path
+          description: Housing-wanted post ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by proposal status (submitted or withdrawn)
+          schema:
+            type: string
+            enum:
+              - submitted
+              - withdrawn
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor created_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor proposal ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of proposals to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListProposalsResponseDto"
+        "400":
+          description: Invalid postId or query parameters
+        "404":
+          description: Open housing-wanted post not found
+      summary: List submitted proposals for an open housing-wanted post with linked
+        listing summaries (public)
       tags:
         - Discovery - Proposals
   /api/v1/discovery/proposals/{proposalId}/withdraw:

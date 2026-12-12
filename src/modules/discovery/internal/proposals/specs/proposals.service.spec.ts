@@ -233,7 +233,7 @@ describe('ProposalsService', () => {
     );
   });
 
-  it('lists post proposals with listing links, scoping non-owners to submitted proposals on open posts', async () => {
+  it('exposes submitted proposals on open posts publicly and all proposals on own posts via listMyPostProposals', async () => {
     const { service, repositoryMock, postsServiceMock, propertiesFacadeMock } =
       createSut();
 
@@ -248,7 +248,7 @@ describe('ProposalsService', () => {
     });
     propertiesFacadeMock.getPublicListingsByIds.mockResolvedValue(new Map());
 
-    await service.listPostProposals(OTHER_USER, '15', {
+    await service.listPublicPostProposals('15', {
       status: 'withdrawn',
       limit: 20,
     });
@@ -258,10 +258,17 @@ describe('ProposalsService', () => {
       limit: 20,
     });
 
-    await service.listPostProposals(POST_OWNER, '15', { limit: 20 });
+    await service.listMyPostProposals(POST_OWNER, '15', { limit: 20 });
     expect(repositoryMock.findProposalsByPostKeyset).toHaveBeenLastCalledWith({
       postId: 15n,
       limit: 20,
+    });
+
+    await expect(
+      service.listMyPostProposals(OTHER_USER, '15', { limit: 20 }),
+    ).rejects.toMatchObject({
+      code: 'POST_ACCESS_DENIED',
+      category: 'FORBIDDEN',
     });
 
     postsServiceMock.getPostAccessInfoForProposals.mockResolvedValueOnce({
@@ -270,7 +277,7 @@ describe('ProposalsService', () => {
       status: 'fulfilled',
     });
     await expect(
-      service.listPostProposals(OTHER_USER, '15', { limit: 20 }),
+      service.listPublicPostProposals('15', { limit: 20 }),
     ).rejects.toMatchObject({
       code: 'POST_NOT_FOUND',
       category: 'NOT_FOUND',

@@ -138,11 +138,29 @@ export class PostsService {
     } satisfies ListPostsResponseDto);
   }
 
-  async getPostById(
+  async getPublicPostById(postIdRaw: string): Promise<PostResponseDto> {
+    const postId = parseBigIntId(postIdRaw, 'postId');
+    const post = await this.repository.findPostById(postId);
+
+    if (!post || post.status !== 'open') {
+      throw DomainError.notFound(
+        'POST_NOT_FOUND',
+        'Housing-wanted post not found.',
+      );
+    }
+
+    const authors = await this.loadAuthorsMap([post]);
+    return toPostResponseDto(
+      post,
+      authors.get(post.author_user_id.toString()) ?? null,
+    );
+  }
+
+  async getMyPostById(
     user: AuthenticatedUser,
     postIdRaw: string,
   ): Promise<PostResponseDto> {
-    const callerId = parsePositiveUserId(user.userId);
+    const callerId = assertRole(user, ['standard', 'student']);
     const postId = parseBigIntId(postIdRaw, 'postId');
     const post = await this.repository.findPostById(postId);
 
@@ -153,14 +171,10 @@ export class PostsService {
       );
     }
 
-    if (
-      post.status !== 'open' &&
-      post.author_user_id !== callerId &&
-      !hasAnyRole(user, ['moderator', 'admin'])
-    ) {
-      throw DomainError.notFound(
-        'POST_NOT_FOUND',
-        'Housing-wanted post not found.',
+    if (post.author_user_id !== callerId) {
+      throw DomainError.forbidden(
+        'POST_ACCESS_DENIED',
+        'You do not have permission to access this housing-wanted post.',
       );
     }
 

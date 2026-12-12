@@ -20,6 +20,7 @@ import {
 } from '@nestjs/swagger';
 import {
   CurrentUser,
+  Public,
   Roles,
 } from '../../../identity/public/auth.decorators.js';
 import type { AuthenticatedUser } from '../../../identity/public/auth.types.js';
@@ -69,20 +70,16 @@ export class PostsController {
     return this.service.createPost(user, dto);
   }
 
+  @Public()
   @Get('discovery/posts')
   @HttpCode(HttpStatus.OK)
-  @ApiBearerAuth('JWT-auth')
   @ApiOperation({
-    summary: 'Search open housing-wanted posts (users and landlords)',
+    summary: 'Search open housing-wanted posts (public)',
   })
   @ApiResponse({ status: HttpStatus.OK, type: ListPostsResponseDto })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
     description: 'Invalid query parameters',
-  })
-  @ApiResponse({
-    status: HttpStatus.UNAUTHORIZED,
-    description: 'Missing or invalid Bearer token',
   })
   async listOpenPosts(
     @Query() query: ListOpenPostsQueryDto,
@@ -117,11 +114,13 @@ export class PostsController {
     return this.service.listMyPosts(user, query);
   }
 
-  @Get('discovery/posts/:postId')
+  @Roles('standard', 'student')
+  @Get('discovery/posts/me/:postId')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
-    summary: 'Get details for a housing-wanted post',
+    summary:
+      "Get details for one of the authenticated user's own housing-wanted posts across any status",
   })
   @ApiParam({ name: 'postId', description: 'Housing-wanted post ID' })
   @ApiResponse({ status: HttpStatus.OK, type: PostResponseDto })
@@ -134,14 +133,40 @@ export class PostsController {
     description: 'Missing or invalid Bearer token',
   })
   @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Post owner access required',
+  })
+  @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Housing-wanted post not found',
   })
-  async getPostById(
+  async getMyPostById(
     @CurrentUser() user: AuthenticatedUser,
     @Param() params: PostIdParamDto,
   ): Promise<PostResponseDto> {
-    return this.service.getPostById(user, params.postId);
+    return this.service.getMyPostById(user, params.postId);
+  }
+
+  @Public()
+  @Get('discovery/posts/:postId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get public details for an open housing-wanted post',
+  })
+  @ApiParam({ name: 'postId', description: 'Housing-wanted post ID' })
+  @ApiResponse({ status: HttpStatus.OK, type: PostResponseDto })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid postId format',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Open housing-wanted post not found',
+  })
+  async getPublicPostById(
+    @Param() params: PostIdParamDto,
+  ): Promise<PostResponseDto> {
+    return this.service.getPublicPostById(params.postId);
   }
 
   @Roles('standard', 'student')

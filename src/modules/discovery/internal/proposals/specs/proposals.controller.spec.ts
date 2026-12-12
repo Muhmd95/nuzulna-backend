@@ -23,11 +23,12 @@ const USER: AuthenticatedUser = {
 };
 
 describe('ProposalsController', () => {
-  it('delegates create, listMy, listPost, and withdraw endpoints to ProposalsService', async () => {
+  it('delegates create, listMy, listMyPost, listPublicPost, and withdraw endpoints to ProposalsService', async () => {
     const serviceMock = {
       createProposal: vi.fn(),
       listMyProposals: vi.fn(),
-      listPostProposals: vi.fn(),
+      listMyPostProposals: vi.fn(),
+      listPublicPostProposals: vi.fn(),
       withdrawProposal: vi.fn(),
     };
     const controller = new ProposalsController(
@@ -47,7 +48,8 @@ describe('ProposalsController', () => {
 
     await controller.createProposal(LANDLORD, createDto);
     await controller.listMyProposals(LANDLORD, myQuery);
-    await controller.listPostProposals(USER, { postId: '15' }, postQuery);
+    await controller.listMyPostProposals(USER, { postId: '15' }, postQuery);
+    await controller.listPublicPostProposals({ postId: '15' }, postQuery);
     await controller.withdrawProposal(LANDLORD, { proposalId: '33' });
 
     expect(serviceMock.createProposal).toHaveBeenCalledWith(
@@ -55,8 +57,12 @@ describe('ProposalsController', () => {
       createDto,
     );
     expect(serviceMock.listMyProposals).toHaveBeenCalledWith(LANDLORD, myQuery);
-    expect(serviceMock.listPostProposals).toHaveBeenCalledWith(
+    expect(serviceMock.listMyPostProposals).toHaveBeenCalledWith(
       USER,
+      '15',
+      postQuery,
+    );
+    expect(serviceMock.listPublicPostProposals).toHaveBeenCalledWith(
       '15',
       postQuery,
     );

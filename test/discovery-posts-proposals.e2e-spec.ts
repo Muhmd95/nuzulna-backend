@@ -88,9 +88,32 @@ describe('Discovery Posts (e2e)', () => {
     });
   }
 
-  it('enforces auth, roles, and Zod validation on /api/v1/discovery/posts', async () => {
-    await request(app.getHttpServer())
+  it('allows public reads on open posts while enforcing auth, roles, and Zod validation on mutations and /me routes', async () => {
+    findOpenPostsKeysetMock.mockResolvedValueOnce({
+      items: [samplePost],
+      nextCursor: null,
+    });
+    findPublicUserSummariesMock.mockResolvedValueOnce([]);
+    const publicListRes = await request(app.getHttpServer())
       .get('/api/v1/discovery/posts')
+      .expect(200);
+    expect(publicListRes.body.items).toHaveLength(1);
+
+    findPostByIdMock.mockResolvedValueOnce(samplePost);
+    findPublicUserSummariesMock.mockResolvedValueOnce([]);
+    await request(app.getHttpServer())
+      .get('/api/v1/discovery/posts/15')
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/discovery/posts/me')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/api/v1/discovery/posts/me/15')
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/discovery/posts')
+      .send({})
       .expect(401);
 
     const landlordToken = await signToken('10', 'landlord');
@@ -184,7 +207,23 @@ describe('Discovery Posts (e2e)', () => {
     findPostByIdMock.mockResolvedValueOnce(samplePost);
     await request(app.getHttpServer())
       .get('/api/v1/discovery/posts/15')
-      .set('Authorization', `Bearer ${landlordToken}`)
+      .expect(200);
+
+    findPostByIdMock.mockResolvedValueOnce({
+      ...samplePost,
+      status: 'fulfilled',
+    });
+    await request(app.getHttpServer())
+      .get('/api/v1/discovery/posts/15')
+      .expect(404);
+
+    findPostByIdMock.mockResolvedValueOnce({
+      ...samplePost,
+      status: 'fulfilled',
+    });
+    await request(app.getHttpServer())
+      .get('/api/v1/discovery/posts/me/15')
+      .set('Authorization', `Bearer ${standardToken}`)
       .expect(200);
 
     findPostAccessInfoMock.mockResolvedValueOnce({
@@ -319,9 +358,16 @@ describe('Discovery Proposals (e2e)', () => {
     });
   }
 
-  it('enforces auth, landlord role, and apartment ownership on /api/v1/discovery/proposals', async () => {
+  it('enforces auth on /me and landlord mutations, and apartment ownership on /api/v1/discovery/proposals', async () => {
     await request(app.getHttpServer())
-      .get('/api/v1/discovery/posts/15/proposals')
+      .get('/api/v1/discovery/proposals/me')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/api/v1/discovery/posts/me/15/proposals')
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/discovery/proposals')
+      .send({})
       .expect(401);
 
     const standardToken = await signToken('42', 'standard');
@@ -371,10 +417,9 @@ describe('Discovery Proposals (e2e)', () => {
       .expect(403);
   });
 
-  it('allows landlords to submit/withdraw proposals and allows post owners and browsing users to view post proposals linked to listings', async () => {
+  it('allows landlords to submit/withdraw proposals and allows unauthenticated visitors and post owners to view post proposals linked to listings', async () => {
     const landlordToken = await signToken('10', 'landlord');
     const postOwnerToken = await signToken('42', 'standard');
-    const browsingUserToken = await signToken('55', 'student');
 
     const openPostAccess = {
       id: 15n,
@@ -442,21 +487,24 @@ describe('Discovery Proposals (e2e)', () => {
     });
 
     const ownerView = await request(app.getHttpServer())
-      .get('/api/v1/discovery/posts/15/proposals')
+      .get('/api/v1/discovery/posts/me/15/proposals')
       .set('Authorization', `Bearer ${postOwnerToken}`)
       .expect(200);
+    expect(findProposalsByPostKeysetMock).toHaveBeenLastCalledWith({
+      postId: 15n,
+      limit: 20,
+    });
     expect(ownerView.body.items[0].listing.listing_id).toBe('77');
 
-    const browserView = await request(app.getHttpServer())
+    const publicView = await request(app.getHttpServer())
       .get('/api/v1/discovery/posts/15/proposals?status=withdrawn')
-      .set('Authorization', `Bearer ${browsingUserToken}`)
       .expect(200);
     expect(findProposalsByPostKeysetMock).toHaveBeenLastCalledWith({
       postId: 15n,
       status: 'submitted',
       limit: 20,
     });
-    expect(browserView.body.items[0].listing.listing_id).toBe('77');
+    expect(publicView.body.items[0].listing.listing_id).toBe('77');
 
     findProposalsByLandlordKeysetMock.mockResolvedValueOnce({
       items: [sampleProposal],
