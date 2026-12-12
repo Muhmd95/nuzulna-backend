@@ -122,16 +122,31 @@ describe('Properties Listings (e2e)', () => {
       nextCursor: null,
     });
 
+    await request(app.getHttpServer()).get('/api/v1/listings').expect(404);
+
     const catalogRes = await request(app.getHttpServer())
-      .get('/api/v1/listings?city=Cairo&min_rent=5000&max_rent=15000')
+      .get(
+        '/api/v1/discovery/search?city=Cairo&min_rent=5000&max_rent=15000&amenity_ids=1,2&min_bedrooms=2&q=Maadi',
+      )
       .expect(200);
 
     expect(catalogRes.headers['x-request-id']).toBeDefined();
     expect(catalogRes.body.items).toHaveLength(1);
     expect(catalogRes.body.items[0].listing_id).toBe('77');
+    expect(findPublicListingsKeysetMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        city: 'Cairo',
+        minRent: 5000,
+        maxRent: 15000,
+        amenityIds: [1n, 2n],
+        minBedrooms: 2,
+        query: 'Maadi',
+        limit: 20,
+      }),
+    );
 
     await request(app.getHttpServer())
-      .get('/api/v1/listings?min_rent=9000&max_rent=3000')
+      .get('/api/v1/discovery/search?min_rent=9000&max_rent=3000')
       .expect(400);
 
     findApartmentAccessInfoMock.mockResolvedValueOnce({

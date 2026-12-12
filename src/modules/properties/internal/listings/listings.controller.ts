@@ -34,8 +34,6 @@ import {
   ListListingsResponseDto,
   ListModerationListingsQueryDto,
   ListMyListingsQueryDto,
-  ListPublicListingsQueryDto,
-  ListPublicListingsResponseDto,
   UpdateListingDto,
   UpdateListingStatusDto,
 } from './dto/listings.dto.js';
@@ -236,28 +234,8 @@ export class ListingsController {
   }
 
   // =========================================================
-  // Public Listing Catalog, Detail & Moderation Reads
+  // Public Listing Detail & Moderation Reads
   // =========================================================
-
-  @Public()
-  @Get('listings')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'List published listings in the public catalog',
-  })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    type: ListPublicListingsResponseDto,
-  })
-  @ApiResponse({
-    status: HttpStatus.BAD_REQUEST,
-    description: 'Invalid query parameters',
-  })
-  async listPublicListings(
-    @Query() query: ListPublicListingsQueryDto,
-  ): Promise<ListPublicListingsResponseDto> {
-    return this.service.listPublicListings(query);
-  }
 
   @Public()
   @Get('apartments/:apartmentId/listings')
