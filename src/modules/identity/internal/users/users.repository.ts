@@ -6,16 +6,57 @@ import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type {
   ClearProfilePictureRecord,
+  FindPublicPeopleRepoInput,
   HousematesPageRecord,
   LandlordProfileRecord,
   ListHousematesInput,
+  MatchProfileRecord,
   ProfilePictureChangeRecord,
   ProfileRecord,
+  PublicPeoplePageRecord,
+  PublicUserSummaryRecord,
   ReplaceProfilePictureInput,
   UpdateHousemateStatusInput,
   UpdateProfileInput,
   UpsertProfileInput,
 } from './users.types.js';
+
+const MATCH_PROFILE_SELECT = {
+  user_id: true,
+  display_name: true,
+  first_name: true,
+  second_name: true,
+  about: true,
+  location: true,
+  is_public: true,
+  profile_picture_url: true,
+  open_to_housemates: true,
+  ok_with_smoking: true,
+  ok_with_pets: true,
+  ok_with_guests: true,
+  ok_with_late_hours: true,
+  workplace: true,
+  rating_value: true,
+  preferences: true,
+  created_at: true,
+  updated_at: true,
+  profile_languages: {
+    select: { language: true },
+    orderBy: { language: 'asc' },
+  },
+} as const satisfies Prisma.profilesSelect;
+
+const PUBLIC_USER_SUMMARY_SELECT = {
+  user_id: true,
+  user_name: true,
+  profiles: {
+    select: {
+      display_name: true,
+      profile_picture_url: true,
+      rating_value: true,
+    },
+  },
+} as const satisfies Prisma.usersSelect;
 
 const PROFILE_SELECT = {
   user_id: true,
@@ -348,6 +389,121 @@ export class UsersRepository {
           created_at: true,
           updated_at: true,
         },
+      });
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+
+  async findProfileForMatching(
+    userId: bigint,
+  ): Promise<MatchProfileRecord | null> {
+    try {
+      return await this.prisma.profiles.findUnique({
+        where: { user_id: userId },
+        select: MATCH_PROFILE_SELECT,
+      });
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+
+  async findPublicPeopleKeyset(
+    input: FindPublicPeopleRepoInput,
+  ): Promise<PublicPeoplePageRecord> {
+    try {
+      const filters: Prisma.profilesWhereInput[] = [
+        { is_public: true },
+        { user_id: { not: input.excludeUserId } },
+        { users: { account_status: 'active' } },
+      ];
+
+      if (input.openToHousemates !== undefined) {
+        filters.push({ open_to_housemates: input.openToHousemates });
+      }
+      if (input.okWithSmoking !== undefined) {
+        filters.push({ ok_with_smoking: input.okWithSmoking });
+      }
+      if (input.okWithPets !== undefined) {
+        filters.push({ ok_with_pets: input.okWithPets });
+      }
+      if (input.okWithGuests !== undefined) {
+        filters.push({ ok_with_guests: input.okWithGuests });
+      }
+      if (input.okWithLateHours !== undefined) {
+        filters.push({ ok_with_late_hours: input.okWithLateHours });
+      }
+      if (input.language !== undefined) {
+        filters.push({
+          profile_languages: { some: { language: input.language } },
+        });
+      }
+      if (input.location !== undefined) {
+        filters.push({
+          location: { contains: input.location, mode: 'insensitive' },
+        });
+      }
+      if (input.workplace !== undefined) {
+        filters.push({
+          workplace: { contains: input.workplace, mode: 'insensitive' },
+        });
+      }
+      if (input.query !== undefined) {
+        filters.push({
+          OR: [
+            { display_name: { contains: input.query, mode: 'insensitive' } },
+            { location: { contains: input.query, mode: 'insensitive' } },
+            { workplace: { contains: input.query, mode: 'insensitive' } },
+            { about: { contains: input.query, mode: 'insensitive' } },
+          ],
+        });
+      }
+      if (
+        input.afterCreatedAt !== undefined &&
+        input.afterUserId !== undefined
+      ) {
+        filters.push({
+          OR: [
+            { created_at: { lt: input.afterCreatedAt } },
+            {
+              created_at: input.afterCreatedAt,
+              user_id: { lt: input.afterUserId },
+            },
+          ],
+        });
+      }
+
+      const rows = await this.prisma.profiles.findMany({
+        where: { AND: filters },
+        orderBy: [{ created_at: 'desc' }, { user_id: 'desc' }],
+        take: input.limit + 1,
+        select: MATCH_PROFILE_SELECT,
+      });
+
+      const hasMore = rows.length > input.limit;
+      return {
+        items: hasMore ? rows.slice(0, input.limit) : rows,
+        hasMore,
+      };
+    } catch (error: unknown) {
+      mapUsersPersistenceError(error);
+    }
+  }
+
+  async findPublicUserSummaries(
+    userIds: readonly bigint[],
+  ): Promise<readonly PublicUserSummaryRecord[]> {
+    if (userIds.length === 0) {
+      return [];
+    }
+
+    try {
+      return await this.prisma.users.findMany({
+        where: {
+          user_id: { in: [...userIds] },
+          account_status: 'active',
+        },
+        select: PUBLIC_USER_SUMMARY_SELECT,
       });
     } catch (error: unknown) {
       mapUsersPersistenceError(error);

@@ -78,6 +78,11 @@ export interface ListPublicListingsInput {
   readonly minRent?: number | undefined;
   readonly maxRent?: number | undefined;
   readonly furnished?: boolean | undefined;
+  readonly amenityIds?: readonly bigint[] | undefined;
+  readonly hasPrivateBathroom?: boolean | undefined;
+  readonly minBedrooms?: number | undefined;
+  readonly minBathrooms?: number | undefined;
+  readonly query?: string | undefined;
   readonly cursor?: PublishedKeysetCursorInput | undefined;
   readonly limit: number;
 }
@@ -220,5 +225,21 @@ export interface FacadeListingViewingDetailsRecord {
     readonly neighborhood: string;
     readonly street_address: string;
     readonly floor_number: number;
+  };
+}
+
+export interface FacadeProposalListingRecord {
+  readonly id: bigint;
+  readonly apartment_id: bigint;
+  readonly room_number: number | null;
+  readonly title: string;
+  readonly rental_mode: rental_mode;
+  readonly rent: Prisma.Decimal;
+  readonly deposit: Prisma.Decimal;
+  readonly payment_frequency: payment_frequency;
+  readonly listing_status: listing_status;
+  readonly apartments: {
+    readonly city: string;
+    readonly neighborhood: string;
   };
 }

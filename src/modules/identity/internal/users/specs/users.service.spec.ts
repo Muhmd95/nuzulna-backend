@@ -65,6 +65,9 @@ function createSut() {
     updateHousemateStatus: vi.fn(),
     findHousemates: vi.fn(),
     findLandlordByUserId: vi.fn(),
+    findProfileForMatching: vi.fn(),
+    findPublicPeopleKeyset: vi.fn(),
+    findPublicUserSummaries: vi.fn(),
   };
   const cloudinaryMock = {
     uploadImage: vi.fn(),
@@ -415,5 +418,99 @@ describe('UsersService', () => {
         updated_at: '2026-12-02T10:00:00.000Z',
       },
     );
+  });
+
+  it('maps matching profiles, public people pages, and public user summaries for IdentityFacade', async () => {
+    const { service, repositoryMock } = createSut();
+
+    repositoryMock.findProfileForMatching.mockResolvedValue({
+      user_id: 42n,
+      display_name: 'Nour',
+      first_name: 'Nour',
+      second_name: null,
+      about: 'Quiet student',
+      location: 'Cairo',
+      is_public: true,
+      profile_picture_url: null,
+      open_to_housemates: true,
+      ok_with_smoking: false,
+      ok_with_pets: true,
+      ok_with_guests: true,
+      ok_with_late_hours: false,
+      workplace: 'Cairo University',
+      rating_value: null,
+      preferences: { study_hours: 'evening' },
+      created_at: new Date('2026-12-01T10:00:00.000Z'),
+      updated_at: new Date('2026-12-02T10:00:00.000Z'),
+      profile_languages: [{ language: 'arabic' }],
+    });
+
+    await expect(
+      service.getProfileForMatchingForFacade('42'),
+    ).resolves.toMatchObject({
+      userId: '42',
+      displayName: 'Nour',
+      preferences: { study_hours: 'evening' },
+      profileLanguages: ['arabic'],
+    });
+
+    repositoryMock.findPublicPeopleKeyset.mockResolvedValue({
+      items: [
+        {
+          user_id: 99n,
+          display_name: 'Salma',
+          first_name: null,
+          second_name: null,
+          about: null,
+          location: 'Maadi',
+          is_public: true,
+          profile_picture_url: null,
+          open_to_housemates: false,
+          ok_with_smoking: false,
+          ok_with_pets: null,
+          ok_with_guests: null,
+          ok_with_late_hours: null,
+          workplace: null,
+          rating_value: null,
+          preferences: ['invalid-non-object'],
+          created_at: new Date('2026-12-03T10:00:00.000Z'),
+          updated_at: new Date('2026-12-03T10:00:00.000Z'),
+          profile_languages: [],
+        },
+      ],
+      hasMore: true,
+    });
+
+    await expect(
+      service.findPublicPeopleForFacade({
+        excludeUserId: '42',
+        query: 'Salma',
+        limit: 1,
+      }),
+    ).resolves.toMatchObject({
+      hasMore: true,
+      nextCursor: {
+        afterCreatedAt: '2026-12-03T10:00:00.000Z',
+        afterUserId: '99',
+      },
+      items: [{ userId: '99', preferences: {} }],
+    });
+
+    repositoryMock.findPublicUserSummaries.mockResolvedValue([
+      {
+        user_id: 7n,
+        user_name: 'omar7',
+        profiles: null,
+      },
+    ]);
+
+    const summaries = await service.getPublicUserSummariesForFacade(['7', '7']);
+    expect(repositoryMock.findPublicUserSummaries).toHaveBeenCalledWith([7n]);
+    expect(summaries.get('7')).toEqual({
+      userId: '7',
+      displayName: 'omar7',
+      profilePictureUrl: null,
+      ratingValue: null,
+    });
   });
 });

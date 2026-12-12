@@ -38,12 +38,21 @@ function createSut() {
   const landlords = {
     findUnique: vi.fn(),
   };
+  const users = {
+    findMany: vi.fn(),
+  };
   const prisma = {
     profiles,
     landlords,
+    users,
   } as unknown as PrismaService;
 
-  return { repository: new UsersRepository(prisma), profiles, landlords };
+  return {
+    repository: new UsersRepository(prisma),
+    profiles,
+    landlords,
+    users,
+  };
 }
 
 describe('UsersRepository', () => {
@@ -272,6 +281,76 @@ describe('UsersRepository', () => {
         about: true,
         created_at: true,
         updated_at: true,
+      },
+    });
+  });
+
+  it('queries public people with combined text search and keyset cursor without overwriting OR clauses', async () => {
+    const { repository, profiles } = createSut();
+    const cursorDate = new Date('2026-12-05T00:00:00.000Z');
+    profiles.findMany.mockResolvedValue([]);
+
+    await expect(
+      repository.findPublicPeopleKeyset({
+        excludeUserId: 42n,
+        query: 'Cairo',
+        afterCreatedAt: cursorDate,
+        afterUserId: 20n,
+        limit: 10,
+      }),
+    ).resolves.toEqual({ items: [], hasMore: false });
+
+    expect(profiles.findMany).toHaveBeenCalledWith({
+      where: {
+        AND: [
+          { is_public: true },
+          { user_id: { not: 42n } },
+          { users: { account_status: 'active' } },
+          {
+            OR: [
+              { display_name: { contains: 'Cairo', mode: 'insensitive' } },
+              { location: { contains: 'Cairo', mode: 'insensitive' } },
+              { workplace: { contains: 'Cairo', mode: 'insensitive' } },
+              { about: { contains: 'Cairo', mode: 'insensitive' } },
+            ],
+          },
+          {
+            OR: [
+              { created_at: { lt: cursorDate } },
+              { created_at: cursorDate, user_id: { lt: 20n } },
+            ],
+          },
+        ],
+      },
+      orderBy: [{ created_at: 'desc' }, { user_id: 'desc' }],
+      take: 11,
+      select: expect.objectContaining({ preferences: true }),
+    });
+  });
+
+  it('batches active public user summaries', async () => {
+    const { repository, users } = createSut();
+    users.findMany.mockResolvedValue([]);
+
+    await expect(repository.findPublicUserSummaries([])).resolves.toEqual([]);
+    expect(users.findMany).not.toHaveBeenCalled();
+
+    await repository.findPublicUserSummaries([10n, 20n]);
+    expect(users.findMany).toHaveBeenCalledWith({
+      where: {
+        user_id: { in: [10n, 20n] },
+        account_status: 'active',
+      },
+      select: {
+        user_id: true,
+        user_name: true,
+        profiles: {
+          select: {
+            display_name: true,
+            profile_picture_url: true,
+            rating_value: true,
+          },
+        },
       },
     });
   });

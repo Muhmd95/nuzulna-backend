@@ -115,3 +115,56 @@ export interface ClearProfilePictureRecord {
   readonly previous_public_id: string | null;
   readonly previous_url: string | null;
 }
+
+export interface MatchProfileRecord {
+  readonly user_id: bigint;
+  readonly display_name: string;
+  readonly first_name: string | null;
+  readonly second_name: string | null;
+  readonly about: string | null;
+  readonly location: string | null;
+  readonly is_public: boolean;
+  readonly profile_picture_url: string | null;
+  readonly open_to_housemates: boolean;
+  readonly ok_with_smoking: boolean | null;
+  readonly ok_with_pets: boolean | null;
+  readonly ok_with_guests: boolean | null;
+  readonly ok_with_late_hours: boolean | null;
+  readonly workplace: string | null;
+  readonly rating_value: Prisma.Decimal | null;
+  readonly preferences: Prisma.JsonValue;
+  readonly created_at: Date;
+  readonly updated_at: Date;
+  readonly profile_languages: readonly { readonly language: languages }[];
+}
+
+export interface FindPublicPeopleRepoInput {
+  readonly excludeUserId: bigint;
+  readonly openToHousemates?: boolean | undefined;
+  readonly okWithSmoking?: boolean | undefined;
+  readonly okWithPets?: boolean | undefined;
+  readonly okWithGuests?: boolean | undefined;
+  readonly okWithLateHours?: boolean | undefined;
+  readonly language?: languages | undefined;
+  readonly location?: string | undefined;
+  readonly workplace?: string | undefined;
+  readonly query?: string | undefined;
+  readonly afterCreatedAt?: Date | undefined;
+  readonly afterUserId?: bigint | undefined;
+  readonly limit: number;
+}
+
+export interface PublicPeoplePageRecord {
+  readonly items: readonly MatchProfileRecord[];
+  readonly hasMore: boolean;
+}
+
+export interface PublicUserSummaryRecord {
+  readonly user_id: bigint;
+  readonly user_name: string;
+  readonly profiles: {
+    readonly display_name: string;
+    readonly profile_picture_url: string | null;
+    readonly rating_value: Prisma.Decimal | null;
+  } | null;
+}

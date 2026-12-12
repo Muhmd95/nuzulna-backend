@@ -173,4 +173,60 @@ describe('ListingsRepository', () => {
       afterId: 30n,
     });
   });
+
+  it('filters public search by amenities, room features, and query text, and batch-loads facade listings', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const repo = new ListingsRepository({
+      listings: { findMany },
+    } as unknown as PrismaService);
+
+    await repo.findPublicListingsKeyset({
+      amenityIds: [1n, 2n],
+      hasPrivateBathroom: true,
+      minBedrooms: 2,
+      minBathrooms: 1,
+      query: 'Maadi',
+      limit: 10,
+    });
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            { listing_status: 'published' },
+            { published_at: { not: null } },
+            { apartments: { is: { bedroom_count: { gte: 2 } } } },
+            { apartments: { is: { bathroom_count: { gte: 1 } } } },
+            {
+              apartments: {
+                is: { apartment_amenities: { some: { amenity_id: 1n } } },
+              },
+            },
+            {
+              apartments: {
+                is: { apartment_amenities: { some: { amenity_id: 2n } } },
+              },
+            },
+            {
+              rental_mode: 'rooms',
+              rooms: { is: { has_private_bathroom: true } },
+            },
+          ]),
+        },
+      }),
+    );
+
+    findMany.mockClear();
+    await expect(repo.findFacadeListingsByIds([])).resolves.toEqual([]);
+    expect(findMany).not.toHaveBeenCalled();
+
+    await repo.findFacadeListingsByIds([77n]);
+    expect(findMany).toHaveBeenCalledWith({
+      where: { id: { in: [77n] } },
+      select: expect.objectContaining({
+        title: true,
+        apartments: { select: { city: true, neighborhood: true } },
+      }),
+    });
+  });
 });

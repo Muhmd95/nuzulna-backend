@@ -7,8 +7,12 @@ import type {
   AuthUserRole,
 } from '../../../identity/public/auth.types.js';
 import type {
+  PublicListingCatalogItem,
+  PublicListingCatalogPage,
   PublicListingSummary,
   PublicListingViewingDetails,
+  PublicProposalListingSummary,
+  SearchPublicListingsInput,
 } from '../../public/properties.types.js';
 import {
   CreateListingDto,
@@ -403,6 +407,76 @@ export class ListingsService {
     };
   }
 
+  async searchPublicListingsForFacade(
+    input: SearchPublicListingsInput,
+  ): Promise<PublicListingCatalogPage> {
+    const cursor = parsePublishedKeysetCursor({
+      after_published_at: input.afterPublishedAt,
+      after_id: input.afterId,
+    });
+    const amenityIds = input.amenityIds?.map((id) =>
+      parseBigIntId(id, 'amenity_ids'),
+    );
+
+    const page = await this.repository.findPublicListingsKeyset({
+      city: input.city,
+      neighborhood: input.neighborhood,
+      rentalMode: input.rentalMode,
+      paymentFrequency: input.paymentFrequency,
+      minRent: input.minRent,
+      maxRent: input.maxRent,
+      furnished: input.furnished,
+      amenityIds,
+      hasPrivateBathroom: input.hasPrivateBathroom,
+      minBedrooms: input.minBedrooms,
+      minBathrooms: input.minBathrooms,
+      query: input.query,
+      cursor,
+      limit: input.limit,
+    });
+
+    return {
+      items: page.items.map(toPublicListingCatalogItem),
+      nextCursor: page.nextCursor
+        ? {
+            afterPublishedAt: page.nextCursor.afterPublishedAt.toISOString(),
+            afterId: page.nextCursor.afterId.toString(),
+          }
+        : null,
+    };
+  }
+
+  async getPublicListingsByIdsForFacade(
+    listingIds: readonly string[],
+  ): Promise<ReadonlyMap<string, PublicProposalListingSummary>> {
+    const uniqueIds = Array.from(
+      new Set(listingIds.map((id) => parseBigIntId(id, 'listingId'))),
+    );
+    if (uniqueIds.length === 0) {
+      return new Map();
+    }
+
+    const rows = await this.repository.findFacadeListingsByIds(uniqueIds);
+    const map = new Map<string, PublicProposalListingSummary>();
+    for (const row of rows) {
+      const listingId = row.id.toString();
+      map.set(listingId, {
+        listingId,
+        apartmentId: row.apartment_id.toString(),
+        roomNumber: row.room_number,
+        title: row.title,
+        rentalMode: row.rental_mode,
+        rent: Number(row.rent),
+        deposit: Number(row.deposit),
+        paymentFrequency: row.payment_frequency,
+        listingStatus: row.listing_status,
+        city: row.apartments.city,
+        neighborhood: row.apartments.neighborhood,
+      });
+    }
+    return map;
+  }
+
   protected async assertApartmentOwner(
     apartmentId: bigint,
     user: AuthenticatedUser,
@@ -676,4 +750,59 @@ export function toListingDetailDto(
     },
     room: record.rooms ? toListingRoomSummary(record.rooms) : null,
   } satisfies ListingDetailResponseDto);
+}
+
+function toPublicListingCatalogItem(
+  record: ListingPublicCatalogRecord,
+): PublicListingCatalogItem {
+  return {
+    listingId: record.id.toString(),
+    apartmentId: record.apartment_id.toString(),
+    roomNumber: record.room_number,
+    title: record.title,
+    rentalMode: record.rental_mode,
+    description: record.description,
+    rent: Number(record.rent),
+    deposit: Number(record.deposit),
+    paymentFrequency: record.payment_frequency,
+    rules: record.rules,
+    listingStatus: record.listing_status,
+    publishedAt: record.published_at ? record.published_at.toISOString() : null,
+    pausedAt: record.paused_at ? record.paused_at.toISOString() : null,
+    createdAt: record.created_at.toISOString(),
+    updatedAt: record.updated_at.toISOString(),
+    apartment: {
+      apartmentId: record.apartments.id.toString(),
+      neighborhood: record.apartments.neighborhood,
+      city: record.apartments.city,
+      floorNumber: record.apartments.floor_number,
+      totalAreaM2: Number(record.apartments.total_area_m2),
+      bedroomCount: record.apartments.bedroom_count,
+      bathroomCount: record.apartments.bathroom_count,
+      furnished: record.apartments.furnished,
+      rating: toNullableNumber(record.apartments.rating),
+      photos: record.apartments.apartment_photos.map((photo) => ({
+        photoId: photo.id.toString(),
+        apartmentId: photo.apartment_id.toString(),
+        photoUrl: photo.photo_url,
+        caption: photo.caption,
+        displayOrder: photo.display_order,
+        createdAt: photo.created_at.toISOString(),
+        updatedAt: photo.updated_at.toISOString(),
+      })),
+    },
+    room: record.rooms
+      ? {
+          apartmentId: record.rooms.apartment_id.toString(),
+          roomNumber: record.rooms.room_number,
+          capacity: record.rooms.capacity,
+          areaM2: toNullableNumber(record.rooms.area_m2),
+          hasPrivateBathroom: record.rooms.has_private_bathroom,
+          furnished: record.rooms.furnished,
+          description: record.rooms.description,
+          createdAt: record.rooms.created_at.toISOString(),
+          updatedAt: record.rooms.updated_at.toISOString(),
+        }
+      : null,
+  };
 }

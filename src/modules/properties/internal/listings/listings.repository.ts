@@ -8,6 +8,7 @@ import type {
   CreateListingInput,
   FacadeListingSummaryRecord,
   FacadeListingViewingDetailsRecord,
+  FacadeProposalListingRecord,
   KeysetCursorInput,
   KeysetPageResult,
   ListApartmentListingsInput,
@@ -144,6 +145,17 @@ const FACADE_LISTING_SUMMARY_SELECT = {
   deposit: true,
   payment_frequency: true,
   listing_status: true,
+} as const satisfies Prisma.listingsSelect;
+
+const FACADE_PROPOSAL_LISTING_SELECT = {
+  ...FACADE_LISTING_SUMMARY_SELECT,
+  title: true,
+  apartments: {
+    select: {
+      city: true,
+      neighborhood: true,
+    },
+  },
 } as const satisfies Prisma.listingsSelect;
 
 const FACADE_LISTING_VIEWING_DETAILS_SELECT = {
@@ -395,6 +407,58 @@ export class ListingsRepository {
       }
     }
 
+    if (input.minBedrooms !== undefined) {
+      filters.push({
+        apartments: { is: { bedroom_count: { gte: input.minBedrooms } } },
+      });
+    }
+
+    if (input.minBathrooms !== undefined) {
+      filters.push({
+        apartments: { is: { bathroom_count: { gte: input.minBathrooms } } },
+      });
+    }
+
+    if (input.amenityIds !== undefined && input.amenityIds.length > 0) {
+      for (const amenityId of input.amenityIds) {
+        filters.push({
+          apartments: {
+            is: {
+              apartment_amenities: { some: { amenity_id: amenityId } },
+            },
+          },
+        });
+      }
+    }
+
+    if (input.hasPrivateBathroom !== undefined) {
+      filters.push({
+        rental_mode: 'rooms',
+        rooms: { is: { has_private_bathroom: input.hasPrivateBathroom } },
+      });
+    }
+
+    if (input.query !== undefined) {
+      filters.push({
+        OR: [
+          { title: { contains: input.query, mode: 'insensitive' } },
+          { description: { contains: input.query, mode: 'insensitive' } },
+          {
+            apartments: {
+              is: { city: { contains: input.query, mode: 'insensitive' } },
+            },
+          },
+          {
+            apartments: {
+              is: {
+                neighborhood: { contains: input.query, mode: 'insensitive' },
+              },
+            },
+          },
+        ],
+      });
+    }
+
     if (input.cursor) {
       filters.push(buildPublishedAtKeysetWhere(input.cursor));
     }
@@ -436,6 +500,19 @@ export class ListingsRepository {
     return this.prisma.listings.findUnique({
       where: { id: listingId },
       select: FACADE_LISTING_VIEWING_DETAILS_SELECT,
+    });
+  }
+
+  async findFacadeListingsByIds(
+    listingIds: readonly bigint[],
+  ): Promise<readonly FacadeProposalListingRecord[]> {
+    if (listingIds.length === 0) {
+      return [];
+    }
+
+    return this.prisma.listings.findMany({
+      where: { id: { in: [...listingIds] } },
+      select: FACADE_PROPOSAL_LISTING_SELECT,
     });
   }
 
