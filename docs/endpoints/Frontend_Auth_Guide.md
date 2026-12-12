@@ -108,7 +108,7 @@ Returned by `verify-email`, `login`, and `refresh`:
 }
 ```
 
-- `role_type`: `"standard" | "student" | "landlord" | "staff" | "moderator" | "admin"`
+- `role_type`: `"standard" | "landlord" | "staff" | "moderator" | "admin"`
 - `account_status`: `"pending_verification" | "incomplete_profile" | "active" | "suspended" | "deactivated"`
 
 ---

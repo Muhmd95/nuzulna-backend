@@ -10,7 +10,7 @@ Two global `APP_GUARD`s are registered in order in `src/modules/identity/identit
    - Fails with `401` (`MISSING_ACCESS_TOKEN`, `INVALID_ACCESS_TOKEN`, or `INVALID_OR_EXPIRED_ACCESS_TOKEN`).
 2. **`RolesGuard`** (`src/modules/identity/internal/auth/guards/roles.guard.ts`)
    - Enforces `@Roles(...)` metadata (method-level overrides class-level). Routes without `@Roles(...)` allow any authenticated caller.
-   - **Stage 1 (Fast JWT check):** Rejects mismatched roles immediately with `403 INSUFFICIENT_ROLE` without querying PostgreSQL. Non-critical roles (`standard`, `student`, `landlord`) pass statelessly.
+   - **Stage 1 (Fast JWT check):** Rejects mismatched roles immediately with `403 INSUFFICIENT_ROLE` without querying PostgreSQL. Non-critical roles (`standard`, `landlord`) pass statelessly.
    - **Stage 2 (Live DB check for critical roles):** For `admin`, `moderator`, and `staff`, queries `users` selecting **only** the single matching subtype table (`admins`, `moderators`, or `staff`) and verifies:
      - `users.account_status === 'active'` (otherwise `403 ACCOUNT_UNAVAILABLE`)
      - Live `users.role_type` matches the expected role

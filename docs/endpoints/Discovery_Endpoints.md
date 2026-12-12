@@ -40,7 +40,7 @@ flowchart TD
   AuthGate -->|Yes| RoleCheck{"Role Check"}
 
   RoleCheck -->|"Any authenticated user"| MatchingEP["GET /discovery/matching"]
-  RoleCheck -->|"standard or student"| PostOwnerFlows["Create, update, status, delete, and /me post reads"]
+  RoleCheck -->|"standard"| PostOwnerFlows["Create, update, status, delete, and /me post reads"]
   RoleCheck -->|"landlord"| ProposalFlows["Submit, list /me, and withdraw proposals"]
 ```
 
@@ -155,7 +155,7 @@ flowchart TD
 ```mermaid
 flowchart TD
   PublicReq["GET /discovery/posts and GET /discovery/posts/:postId (@Public)"] --> SvcRead["PostsService (status forced to open)"]
-  OwnerReq["POST, PATCH, DELETE, GET /me and /me/:postId (@Roles standard, student)"] --> SvcWrite["PostsService (ownership + editability + state rules)"]
+  OwnerReq["POST, PATCH, DELETE, GET /me and /me/:postId (@Roles standard)"] --> SvcWrite["PostsService (ownership + editability + state rules)"]
 
   SvcWrite --> Repo["PostsRepository (Prisma: housing_wanted_posts)"]
   SvcRead --> Repo
@@ -167,7 +167,7 @@ flowchart TD
 ```
 
 - **Owned Table:** `housing_wanted_posts` (`status` enum `housing_post_status`: `'open' | 'fulfilled' | 'expired'`).
-- **Role Rules:** Public discovery reads (`GET /discovery/posts`, `GET /discovery/posts/:postId`) require no JWT and only expose `open` posts. Creating, updating, transitioning status, deleting, and `/me` reads require `@Roles('standard', 'student')` plus post ownership (`post.author_id === caller`).
+- **Role Rules:** Public discovery reads (`GET /discovery/posts`, `GET /discovery/posts/:postId`) require no JWT and only expose `open` posts. Creating, updating, transitioning status, deleting, and `/me` reads require `@Roles('standard')` plus post ownership (`post.author_id === caller`).
 - **Author Enrichment:** Batch-loads `author` summary (`user_id`, `display_name`, `profile_picture_url`, `rating_value`) via `IdentityFacade.getPublicUserSummaries`.
 - **Internal Export:** `PostsModule` exports `PostsService` so `ProposalsService` can validate post existence, `open` status, and author ownership without bypassing module boundaries.
 
@@ -175,14 +175,14 @@ flowchart TD
 
 | Method | Path | Auth / Roles | Description | Tables |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/discovery/posts` | `standard`, `student` | Create a new housing wanted post (starts `open`) | `housing_wanted_posts`, `IdentityFacade` |
+| `POST` | `/discovery/posts` | `standard` | Create a new housing wanted post (starts `open`) | `housing_wanted_posts`, `IdentityFacade` |
 | `GET` | `/discovery/posts` | Public | Search & keyset-paginate `open` posts | `housing_wanted_posts`, `IdentityFacade` |
-| `GET` | `/discovery/posts/me` | `standard`, `student` | List caller's own posts across all statuses | `housing_wanted_posts`, `IdentityFacade` |
-| `GET` | `/discovery/posts/me/:postId` | `standard`, `student` | Get one of caller's own posts (any status) | `housing_wanted_posts`, `IdentityFacade` |
+| `GET` | `/discovery/posts/me` | `standard` | List caller's own posts across all statuses | `housing_wanted_posts`, `IdentityFacade` |
+| `GET` | `/discovery/posts/me/:postId` | `standard` | Get one of caller's own posts (any status) | `housing_wanted_posts`, `IdentityFacade` |
 | `GET` | `/discovery/posts/:postId` | Public | Get public details of an `open` post | `housing_wanted_posts`, `IdentityFacade` |
-| `PATCH` | `/discovery/posts/:postId` | `standard`, `student` | Update own `open` post fields | `housing_wanted_posts`, `IdentityFacade` |
-| `PATCH` | `/discovery/posts/:postId/status` | `standard`, `student` | Transition own post status (`open <-> expired`, `open -> fulfilled`) | `housing_wanted_posts`, `IdentityFacade` |
-| `DELETE` | `/discovery/posts/:postId` | `standard`, `student` | Delete own post (cascades `accommodation_proposals`) | `housing_wanted_posts` |
+| `PATCH` | `/discovery/posts/:postId` | `standard` | Update own `open` post fields | `housing_wanted_posts`, `IdentityFacade` |
+| `PATCH` | `/discovery/posts/:postId/status` | `standard` | Transition own post status (`open <-> expired`, `open -> fulfilled`) | `housing_wanted_posts`, `IdentityFacade` |
+| `DELETE` | `/discovery/posts/:postId` | `standard` | Delete own post (cascades `accommodation_proposals`) | `housing_wanted_posts` |
 
 ### Key Request Details (`Posts`)
 
@@ -215,7 +215,7 @@ flowchart TD
   PublicList["GET /discovery/posts/:postId/proposals (@Public)"] --> CheckPublicPost["PostsService (exists + status open)"]
   CheckPublicPost --> RepoPublic["ProposalsRepository (status = submitted)"]
 
-  OwnerList["GET /discovery/posts/me/:postId/proposals (@Roles standard, student)"] --> CheckAuthor["PostsService (exists + post.authorId === caller)"]
+  OwnerList["GET /discovery/posts/me/:postId/proposals (@Roles standard)"] --> CheckAuthor["PostsService (exists + post.authorId === caller)"]
   CheckAuthor --> RepoOwner["ProposalsRepository (all statuses unless filtered)"]
 
   RepoWrite --> Enrich["PropertiesFacade.getPublicListingsByIds"]
@@ -227,7 +227,7 @@ flowchart TD
 - **Owned Table:** `accommodation_proposals` (`status` enum `proposal_status`: `'submitted' | 'withdrawn'`).
 - **Role & Visibility Split:**
   - **Public (`@Public()`):** `GET /discovery/posts/:postId/proposals` lets guests and signed-in users inspect `submitted` proposals on an `open` post and jump directly to each linked `listing` summary.
-  - **Post Owner (`@Roles('standard', 'student')`):** `GET /discovery/posts/me/:postId/proposals` lets the post author inspect all proposals (`submitted` and `withdrawn`, across any post status).
+  - **Post Owner (`@Roles('standard')`):** `GET /discovery/posts/me/:postId/proposals` lets the post author inspect all proposals (`submitted` and `withdrawn`, across any post status).
   - **Landlord (`@Roles('landlord')`):** Creates proposals for published listings they own, lists their own proposals via `/me`, and withdraws `submitted` proposals.
 - **Re-proposal After Withdrawal:** Partial unique index `uq_accommodation_proposals_active_post_listing` enforces uniqueness on `(post_id, listing_id) WHERE status <> 'withdrawn'`, so withdrawing a proposal allows the landlord to submit a new proposal for the same `(post_id, listing_id)` later.
 
@@ -237,14 +237,14 @@ flowchart TD
 | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/discovery/proposals` | `landlord` | Submit a proposal linking a landlord's published listing to an `open` post | `accommodation_proposals`, `PostsService`, `PropertiesFacade` |
 | `GET` | `/discovery/proposals/me` | `landlord` | List caller landlord's own proposals (optional `status`, `post_id` filters) | `accommodation_proposals`, `PropertiesFacade` |
-| `GET` | `/discovery/posts/me/:postId/proposals` | `standard`, `student` | List all proposals on caller's own post (any post status) | `accommodation_proposals`, `PostsService`, `PropertiesFacade` |
+| `GET` | `/discovery/posts/me/:postId/proposals` | `standard` | List all proposals on caller's own post (any post status) | `accommodation_proposals`, `PostsService`, `PropertiesFacade` |
 | `GET` | `/discovery/posts/:postId/proposals` | Public | List `submitted` proposals with linked listing summaries for an `open` post | `accommodation_proposals`, `PostsService`, `PropertiesFacade` |
 | `PATCH` | `/discovery/proposals/:proposalId/withdraw` | `landlord` | Withdraw caller landlord's own `submitted` proposal | `accommodation_proposals`, `PropertiesFacade` |
 
 ### Key Request & Response Details (`Proposals`)
 
 - **`POST /discovery/proposals` (`CreateProposalDto`):**
-  - Body: `post_id` (`^[1-9]\d*$`), `listing_id` (`^[1-9]\d*$`), `proposed_rent` (number `0..99999999.99`), `message?` (string `1..2000` or null).
+  - Body: `post_id` (`^[1-9]\d*$`), `listing_id` (`^[1-9]\d*$`), `message?` (string `1..2000` or null). `proposed_rent` in responses is sourced live from `listing.rent`.
   - Business Checks:
     - Post missing -> `404 POST_NOT_FOUND`; post not `open` -> `422 POST_NOT_OPEN`.
     - Listing missing -> `404 LISTING_NOT_FOUND`; listing not `published` -> `422 LISTING_NOT_PUBLISHED`.

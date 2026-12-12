@@ -3433,7 +3433,7 @@ paths:
         "401":
           description: Missing or invalid Bearer token
         "403":
-          description: Standard or student role required
+          description: Standard role required
       security:
         - JWT-auth: []
       summary: Create a housing-wanted post
@@ -3586,7 +3586,7 @@ paths:
         "401":
           description: Missing or invalid Bearer token
         "403":
-          description: Standard or student role required
+          description: Standard role required
       security:
         - JWT-auth: []
       summary: List the authenticated user's housing-wanted posts
@@ -4025,7 +4025,6 @@ paths:
             type: string
             enum:
               - standard
-              - student
               - landlord
               - staff
               - moderator
@@ -4776,7 +4775,6 @@ components:
           type: string
           enum:
             - standard
-            - student
             - landlord
             - staff
             - moderator
@@ -4877,7 +4875,6 @@ components:
           type: string
           enum:
             - standard
-            - student
             - landlord
             - staff
             - moderator
@@ -4955,7 +4952,6 @@ components:
               type: string
               enum:
                 - standard
-                - student
                 - landlord
                 - staff
                 - moderator
@@ -5027,7 +5023,6 @@ components:
               type: string
               enum:
                 - standard
-                - student
                 - landlord
                 - staff
                 - moderator
@@ -5135,7 +5130,6 @@ components:
               type: string
               enum:
                 - standard
-                - student
                 - landlord
                 - staff
                 - moderator
@@ -9790,11 +9784,6 @@ components:
           type: string
           pattern: ^[1-9]\d*$
           description: Published listing ID owned by the proposing landlord
-        proposed_rent:
-          type: number
-          minimum: 0
-          maximum: 99999999.99
-          description: Proposed rent amount (>= 0)
         message:
           description: Optional landlord note introducing the offered listing
           type: string
@@ -9803,7 +9792,6 @@ components:
       required:
         - post_id
         - listing_id
-        - proposed_rent
     ProposalResponseDto:
       type: object
       properties:
@@ -9822,7 +9810,8 @@ components:
         proposed_rent:
           type: number
           minimum: 0
-          description: Proposed rent amount
+          description: Live rent amount from the linked listing, or null if unavailable
+          nullable: true
         message:
           description: Optional landlord message, or null
           type: string
@@ -9943,7 +9932,8 @@ components:
               proposed_rent:
                 type: number
                 minimum: 0
-                description: Proposed rent amount
+                description: Live rent amount from the linked listing, or null if unavailable
+                nullable: true
               message:
                 description: Optional landlord message, or null
                 type: string
@@ -10098,7 +10088,6 @@ components:
                 type: string
                 enum:
                   - standard
-                  - student
                   - landlord
                   - staff
                   - moderator
@@ -10199,7 +10188,6 @@ components:
           type: string
           enum:
             - standard
-            - student
             - landlord
             - staff
             - moderator
@@ -10581,9 +10569,6 @@ components:
         can_assign_staff:
           default: true
           type: boolean
-        can_verify_students:
-          default: true
-          type: boolean
         can_verify_apartments:
           default: true
           type: boolean
@@ -10622,8 +10607,6 @@ components:
             - deactivated
         can_assign_staff:
           type: boolean
-        can_verify_students:
-          type: boolean
         can_verify_apartments:
           type: boolean
         can_moderate_reviews:
@@ -10646,7 +10629,6 @@ components:
         - email
         - account_status
         - can_assign_staff
-        - can_verify_students
         - can_verify_apartments
         - can_moderate_reviews
         - can_moderate_listings
@@ -10679,8 +10661,6 @@ components:
                   - deactivated
               can_assign_staff:
                 type: boolean
-              can_verify_students:
-                type: boolean
               can_verify_apartments:
                 type: boolean
               can_moderate_reviews:
@@ -10703,7 +10683,6 @@ components:
               - email
               - account_status
               - can_assign_staff
-              - can_verify_students
               - can_verify_apartments
               - can_moderate_reviews
               - can_moderate_listings
@@ -10733,8 +10712,6 @@ components:
       type: object
       properties:
         can_assign_staff:
-          type: boolean
-        can_verify_students:
           type: boolean
         can_verify_apartments:
           type: boolean
