@@ -38,7 +38,6 @@ describe('ProposalsController', () => {
     const createDto = {
       post_id: '15',
       listing_id: '77',
-      proposed_rent: 4500,
     } as CreateProposalDto;
     const myQuery = {
       status: 'submitted',

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Logger } from 'nestjs-pino';
-import { Prisma } from '../../../../../generated/prisma/client.js';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
 import type { PropertiesFacade } from '../../../../properties/properties.facade.js';
 import type { PostsService } from '../../posts/posts.service.js';
@@ -32,8 +31,8 @@ const POST_OWNER: AuthenticatedUser = {
 const OTHER_USER: AuthenticatedUser = {
   userId: '55',
   sessionId: '44444444-4444-4444-8444-444444444444',
-  roleType: 'student',
-  roles: ['student'],
+  roleType: 'standard',
+  roles: ['standard'],
 };
 
 function proposalRecord(
@@ -45,7 +44,6 @@ function proposalRecord(
     post_id: 15n,
     landlord_id: 10n,
     listing_id: 77n,
-    proposed_rent: new Prisma.Decimal('4500.00'),
     message: 'Close to metro',
     status: 'submitted',
     created_at: ts,
@@ -108,7 +106,6 @@ describe('ProposalsService', () => {
       service.createProposal(LANDLORD, {
         post_id: '15',
         listing_id: '77',
-        proposed_rent: 4500,
       }),
     ).rejects.toMatchObject({
       code: 'POST_NOT_OPEN',
@@ -134,7 +131,6 @@ describe('ProposalsService', () => {
       service.createProposal(LANDLORD, {
         post_id: '15',
         listing_id: '77',
-        proposed_rent: 4500,
       }),
     ).rejects.toMatchObject({
       code: 'LISTING_NOT_PUBLISHED',
@@ -163,7 +159,6 @@ describe('ProposalsService', () => {
       service.createProposal(LANDLORD, {
         post_id: '15',
         listing_id: '77',
-        proposed_rent: 4500,
       }),
     ).rejects.toMatchObject({
       code: 'LISTING_ACCESS_DENIED',
@@ -213,13 +208,13 @@ describe('ProposalsService', () => {
     const created = await service.createProposal(LANDLORD, {
       post_id: '15',
       listing_id: '77',
-      proposed_rent: 4500,
       message: 'Close to metro',
     });
     expect(created).toMatchObject({
       proposal_id: '33',
       post_id: '15',
       listing_id: '77',
+      proposed_rent: 4800,
       status: 'submitted',
       listing: {
         listing_id: '77',

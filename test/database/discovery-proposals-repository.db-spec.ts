@@ -124,7 +124,6 @@ describe('ProposalsRepository (PostgreSQL)', () => {
             postId: post.id,
             landlordId: landlordUser.user_id,
             listingId: listing.id,
-            proposedRent: 8000,
             message: 'Available for immediate move-in.',
           });
           expect(proposal.status).toBe('submitted');
@@ -136,28 +135,12 @@ describe('ProposalsRepository (PostgreSQL)', () => {
               postId: post.id,
               landlordId: landlordUser.user_id,
               listingId: listing.id,
-              proposedRent: 7800,
             }),
           ).rejects.toMatchObject({
             code: 'PROPOSAL_ALREADY_EXISTS',
             category: 'CONFLICT',
           });
           await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT sp_dup_proposal');
-
-          // Negative proposed_rent fails check constraint
-          await tx.$executeRawUnsafe('SAVEPOINT sp_neg_rent');
-          await expect(
-            proposalsRepo.createProposal({
-              postId: post.id,
-              landlordId: landlordUser.user_id,
-              listingId: listing.id,
-              proposedRent: -50,
-            }),
-          ).rejects.toMatchObject({
-            code: 'INVALID_PROPOSED_RENT',
-            category: 'VALIDATION',
-          });
-          await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT sp_neg_rent');
 
           // Withdraw then re-propose succeeds under partial unique index
           const withdrawn = await proposalsRepo.withdrawProposal(proposal.id);
@@ -167,8 +150,7 @@ describe('ProposalsRepository (PostgreSQL)', () => {
             postId: post.id,
             landlordId: landlordUser.user_id,
             listingId: listing.id,
-            proposedRent: 7600,
-            message: 'Updated lower offer',
+            message: 'Updated offer',
           });
           expect(reProposed.status).toBe('submitted');
 

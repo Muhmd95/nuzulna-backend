@@ -35,7 +35,6 @@ describe('Proposals DTO schemas', () => {
       CreateProposalSchema.safeParse({
         post_id: ' 15 ',
         listing_id: ' 77 ',
-        proposed_rent: 4500,
         message: ' Available starting January ',
       }),
     ).toMatchObject({
@@ -43,7 +42,6 @@ describe('Proposals DTO schemas', () => {
       data: {
         post_id: '15',
         listing_id: '77',
-        proposed_rent: 4500,
         message: 'Available starting January',
       },
     });
@@ -52,15 +50,6 @@ describe('Proposals DTO schemas', () => {
       CreateProposalSchema.safeParse({
         post_id: '15',
         listing_id: '77',
-        proposed_rent: -10,
-      }).success,
-    ).toBe(false);
-
-    expect(
-      CreateProposalSchema.safeParse({
-        post_id: '15',
-        listing_id: '77',
-        proposed_rent: 4500,
         message: '   ',
       }).success,
     ).toBe(false);
@@ -69,7 +58,6 @@ describe('Proposals DTO schemas', () => {
       CreateProposalSchema.safeParse({
         post_id: '0',
         listing_id: '77',
-        proposed_rent: 4500,
       }).success,
     ).toBe(false);
   });

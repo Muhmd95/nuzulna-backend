@@ -39,7 +39,7 @@ export class PostsService {
     user: AuthenticatedUser,
     dto: CreatePostDto,
   ): Promise<PostResponseDto> {
-    const authorUserId = assertRole(user, ['standard', 'student']);
+    const authorUserId = assertRole(user, ['standard']);
 
     const created = await this.repository.createPost({
       authorUserId,
@@ -115,7 +115,7 @@ export class PostsService {
     user: AuthenticatedUser,
     query: ListMyPostsQueryDto,
   ): Promise<ListPostsResponseDto> {
-    const authorUserId = assertRole(user, ['standard', 'student']);
+    const authorUserId = assertRole(user, ['standard']);
     const cursor = parseKeysetCursor(query);
 
     const page = await this.repository.findMyPostsKeyset({
@@ -160,7 +160,7 @@ export class PostsService {
     user: AuthenticatedUser,
     postIdRaw: string,
   ): Promise<PostResponseDto> {
-    const callerId = assertRole(user, ['standard', 'student']);
+    const callerId = assertRole(user, ['standard']);
     const postId = parseBigIntId(postIdRaw, 'postId');
     const post = await this.repository.findPostById(postId);
 
@@ -352,7 +352,7 @@ export class PostsService {
     postId: bigint,
     user: AuthenticatedUser,
   ): Promise<{ readonly callerId: bigint; readonly post: PostAccessRecord }> {
-    const callerId = assertRole(user, ['standard', 'student']);
+    const callerId = assertRole(user, ['standard']);
     const post = await this.repository.findPostAccessInfo(postId);
 
     if (!post) {

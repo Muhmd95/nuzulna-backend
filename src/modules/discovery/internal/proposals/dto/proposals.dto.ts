@@ -68,11 +68,6 @@ export const CreateProposalSchema = z.object({
   listing_id: PositiveNumericIdSchema.describe(
     'Published listing ID owned by the proposing landlord',
   ),
-  proposed_rent: z
-    .number()
-    .min(0, 'proposed_rent cannot be negative.')
-    .max(99999999.99, 'proposed_rent must be at most 99999999.99.')
-    .describe('Proposed rent amount (>= 0)'),
   message: z
     .string()
     .trim()
@@ -159,7 +154,13 @@ export const ProposalResponseSchema = z.object({
   post_id: z.string().describe('Target housing-wanted post ID'),
   landlord_id: z.string().describe('Proposing landlord user ID'),
   listing_id: z.string().describe('Offered listing ID'),
-  proposed_rent: z.number().nonnegative().describe('Proposed rent amount'),
+  proposed_rent: z
+    .number()
+    .nonnegative()
+    .nullable()
+    .describe(
+      'Live rent amount from the linked listing, or null if unavailable',
+    ),
   message: z.string().nullable().describe('Optional landlord message, or null'),
   status: z
     .enum(proposal_status)

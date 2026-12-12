@@ -85,7 +85,6 @@ export class ProposalsService {
       postId: post.id,
       landlordId,
       listingId,
-      proposedRent: dto.proposed_rent,
       ...(dto.message !== undefined ? { message: dto.message } : {}),
     });
 
@@ -147,7 +146,7 @@ export class ProposalsService {
     postIdRaw: string,
     query: ListPostProposalsQueryDto,
   ): Promise<ListProposalsResponseDto> {
-    const callerId = assertRole(user, ['standard', 'student']);
+    const callerId = assertRole(user, ['standard']);
     const post =
       await this.postsService.getPostAccessInfoForProposals(postIdRaw);
 
@@ -346,7 +345,7 @@ function toProposalResponseDto(
     post_id: record.post_id.toString(),
     landlord_id: record.landlord_id.toString(),
     listing_id: record.listing_id.toString(),
-    proposed_rent: Number(record.proposed_rent),
+    proposed_rent: listing ? listing.rent : null,
     message: record.message,
     status: record.status,
     created_at: record.created_at.toISOString(),

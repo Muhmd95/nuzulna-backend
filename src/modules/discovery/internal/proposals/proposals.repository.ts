@@ -17,7 +17,6 @@ const PROPOSAL_SELECT = {
   post_id: true,
   landlord_id: true,
   listing_id: true,
-  proposed_rent: true,
   message: true,
   status: true,
   created_at: true,
@@ -39,7 +38,6 @@ export class ProposalsRepository {
           post_id: input.postId,
           landlord_id: input.landlordId,
           listing_id: input.listingId,
-          proposed_rent: input.proposedRent,
           ...(input.message !== undefined ? { message: input.message } : {}),
         },
         select: PROPOSAL_SELECT,
@@ -221,13 +219,6 @@ function mapProposalsPersistenceError(error: unknown): never {
   }
 
   if (dbError.kind === 'CHECK') {
-    if (dbError.target.includes('chk_accommodation_proposals_rent')) {
-      throw DomainError.validation(
-        'INVALID_PROPOSED_RENT',
-        'proposed_rent cannot be negative.',
-        { field: 'proposed_rent' },
-      );
-    }
     throw DomainError.validation(
       'CONSTRAINT_VIOLATION',
       'Input violates database constraints.',

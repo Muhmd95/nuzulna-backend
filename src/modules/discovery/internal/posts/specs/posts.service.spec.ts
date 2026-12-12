@@ -17,8 +17,8 @@ const STANDARD_USER: AuthenticatedUser = {
 const OTHER_USER: AuthenticatedUser = {
   userId: '99',
   sessionId: '22222222-2222-4222-8222-222222222222',
-  roleType: 'student',
-  roles: ['student'],
+  roleType: 'standard',
+  roles: ['standard'],
 };
 
 const LANDLORD: AuthenticatedUser = {
@@ -77,7 +77,7 @@ function createSut() {
 }
 
 describe('PostsService', () => {
-  it('creates a post for standard/student users and enriches public author summary', async () => {
+  it('creates a post for standard users and enriches public author summary', async () => {
     const { service, repositoryMock, identityFacadeMock, log } = createSut();
 
     repositoryMock.createPost.mockResolvedValue(postRecord());

@@ -45,7 +45,7 @@ export class PostsController {
     private readonly service: PostsService,
   ) {}
 
-  @Roles('standard', 'student')
+  @Roles('standard')
   @Post('discovery/posts')
   @HttpCode(HttpStatus.CREATED)
   @ApiBearerAuth('JWT-auth')
@@ -61,7 +61,7 @@ export class PostsController {
   })
   @ApiResponse({
     status: HttpStatus.FORBIDDEN,
-    description: 'Standard or student role required',
+    description: 'Standard role required',
   })
   async createPost(
     @CurrentUser() user: AuthenticatedUser,
@@ -87,7 +87,7 @@ export class PostsController {
     return this.service.listOpenPosts(query);
   }
 
-  @Roles('standard', 'student')
+  @Roles('standard')
   @Get('discovery/posts/me')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
@@ -105,7 +105,7 @@ export class PostsController {
   })
   @ApiResponse({
     status: HttpStatus.FORBIDDEN,
-    description: 'Standard or student role required',
+    description: 'Standard role required',
   })
   async listMyPosts(
     @CurrentUser() user: AuthenticatedUser,
@@ -114,7 +114,7 @@ export class PostsController {
     return this.service.listMyPosts(user, query);
   }
 
-  @Roles('standard', 'student')
+  @Roles('standard')
   @Get('discovery/posts/me/:postId')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
@@ -169,7 +169,7 @@ export class PostsController {
     return this.service.getPublicPostById(params.postId);
   }
 
-  @Roles('standard', 'student')
+  @Roles('standard')
   @Patch('discovery/posts/:postId')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
@@ -204,7 +204,7 @@ export class PostsController {
     return this.service.updatePost(user, params.postId, dto);
   }
 
-  @Roles('standard', 'student')
+  @Roles('standard')
   @Patch('discovery/posts/:postId/status')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
@@ -242,7 +242,7 @@ export class PostsController {
     return this.service.updatePostStatus(user, params.postId, dto);
   }
 
-  @Roles('standard', 'student')
+  @Roles('standard')
   @Delete('discovery/posts/:postId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth('JWT-auth')

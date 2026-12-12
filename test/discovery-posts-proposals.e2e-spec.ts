@@ -303,7 +303,6 @@ describe('Discovery Proposals (e2e)', () => {
     post_id: 15n,
     landlord_id: 10n,
     listing_id: 77n,
-    proposed_rent: new Prisma.Decimal('4500.00'),
     message: 'Close to metro',
     status: 'submitted' as const,
     created_at: ts,
@@ -377,7 +376,6 @@ describe('Discovery Proposals (e2e)', () => {
       .send({
         post_id: '15',
         listing_id: '77',
-        proposed_rent: 4500,
       })
       .expect(403);
 
@@ -412,7 +410,6 @@ describe('Discovery Proposals (e2e)', () => {
       .send({
         post_id: '15',
         listing_id: '77',
-        proposed_rent: 4500,
       })
       .expect(403);
   });
@@ -467,13 +464,13 @@ describe('Discovery Proposals (e2e)', () => {
       .send({
         post_id: '15',
         listing_id: '77',
-        proposed_rent: 4500,
         message: 'Close to metro',
       })
       .expect(201);
     expect(createdRes.body).toMatchObject({
       proposal_id: '33',
       listing_id: '77',
+      proposed_rent: 4800,
       listing: {
         listing_id: '77',
         title: 'Private Room in Dokki',

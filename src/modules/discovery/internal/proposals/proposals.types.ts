@@ -1,7 +1,4 @@
-import type {
-  Prisma,
-  proposal_status,
-} from '../../../../generated/prisma/client.js';
+import type { proposal_status } from '../../../../generated/prisma/client.js';
 
 export interface ProposalKeysetCursorInput {
   readonly afterCreatedAt: Date;
@@ -21,7 +18,6 @@ export interface CreateProposalInput {
   readonly postId: bigint;
   readonly landlordId: bigint;
   readonly listingId: bigint;
-  readonly proposedRent: number;
   readonly message?: string | undefined;
 }
 
@@ -49,7 +45,6 @@ export interface ProposalRecord {
   readonly post_id: bigint;
   readonly landlord_id: bigint;
   readonly listing_id: bigint;
-  readonly proposed_rent: Prisma.Decimal;
   readonly message: string | null;
   readonly status: proposal_status;
   readonly created_at: Date;

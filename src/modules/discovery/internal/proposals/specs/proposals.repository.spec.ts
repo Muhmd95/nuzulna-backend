@@ -21,7 +21,6 @@ describe('ProposalsRepository', () => {
       postId: 15n,
       landlordId: 10n,
       listingId: 77n,
-      proposedRent: 4500,
       message: 'Near metro',
     });
     expect(create).toHaveBeenCalledWith({
@@ -29,7 +28,6 @@ describe('ProposalsRepository', () => {
         post_id: 15n,
         landlord_id: 10n,
         listing_id: 77n,
-        proposed_rent: 4500,
         message: 'Near metro',
       },
       select: expect.objectContaining({ id: true, status: true }),
@@ -92,7 +90,7 @@ describe('ProposalsRepository', () => {
     });
   });
 
-  it('maps partial unique, foreign key, check, and not-found errors to DomainErrors', async () => {
+  it('maps partial unique, foreign key, and not-found errors to DomainErrors', async () => {
     const create = vi
       .fn()
       .mockRejectedValueOnce({
@@ -116,17 +114,6 @@ describe('ProposalsRepository', () => {
             },
           },
         },
-      })
-      .mockRejectedValueOnce({
-        code: 'P2000',
-        meta: {
-          driverAdapterError: {
-            cause: {
-              originalCode: '23514',
-              constraint: 'chk_accommodation_proposals_rent',
-            },
-          },
-        },
       });
     const update = vi.fn().mockRejectedValueOnce({ code: 'P2025' });
 
@@ -139,7 +126,6 @@ describe('ProposalsRepository', () => {
         postId: 15n,
         landlordId: 10n,
         listingId: 77n,
-        proposedRent: 4500,
       }),
     ).rejects.toMatchObject({
       code: 'PROPOSAL_ALREADY_EXISTS',
@@ -151,23 +137,10 @@ describe('ProposalsRepository', () => {
         postId: 15n,
         landlordId: 10n,
         listingId: 999n,
-        proposedRent: 4500,
       }),
     ).rejects.toMatchObject({
       code: 'LISTING_NOT_FOUND',
       category: 'NOT_FOUND',
-    });
-
-    await expect(
-      repo.createProposal({
-        postId: 15n,
-        landlordId: 10n,
-        listingId: 77n,
-        proposedRent: -1,
-      }),
-    ).rejects.toMatchObject({
-      code: 'INVALID_PROPOSED_RENT',
-      category: 'VALIDATION',
     });
 
     await expect(repo.withdrawProposal(999n)).rejects.toMatchObject({

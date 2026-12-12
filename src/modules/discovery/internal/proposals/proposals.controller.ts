@@ -111,7 +111,7 @@ export class ProposalsController {
     return this.service.listMyProposals(user, query);
   }
 
-  @Roles('standard', 'student')
+  @Roles('standard')
   @Get('discovery/posts/me/:postId/proposals')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')
