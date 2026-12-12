@@ -249,7 +249,7 @@ describe('Properties Verification (e2e)', () => {
     expect(modQueueRes.body.items).toHaveLength(1);
 
     await request(app.getHttpServer())
-      .post('/api/v1/verification-requests/101/assign')
+      .post('/api/v1/moderation/verification-requests/101/assign')
       .set('Authorization', `Bearer ${moderatorToken}`)
       .send({
         staff_id: '18',
@@ -272,7 +272,7 @@ describe('Properties Verification (e2e)', () => {
       assignment_id: 45n,
     });
     const assignRes = await request(app.getHttpServer())
-      .post('/api/v1/verification-requests/101/assign')
+      .post('/api/v1/moderation/verification-requests/101/assign')
       .set('Authorization', `Bearer ${moderatorToken}`)
       .send({ staff_id: '18', priority: 'high' })
       .expect(200);

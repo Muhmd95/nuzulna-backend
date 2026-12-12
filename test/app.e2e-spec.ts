@@ -448,6 +448,7 @@ describe('Me Profile (e2e)', () => {
     rating_value: null,
     created_at: new Date('2026-12-01T10:00:00.000Z'),
     updated_at: new Date('2026-12-02T10:00:00.000Z'),
+    phone_number: null,
     profile_languages: [],
   };
 
