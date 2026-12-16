@@ -6,8 +6,6 @@ import {
 } from '../../../../../generated/prisma/enums.js';
 import {
   canCancelFromStatus,
-  canCompleteFromFacadeStatus,
-  canReassignFromStatus,
   canStaffTransition,
   requiredStaffTypeForConcern,
 } from '../domain/assignment-rules.js';
@@ -61,31 +59,10 @@ describe('assignment-rules', () => {
     );
   });
 
-  it('allows reassign and cancel only for non-completed, non-cancelled states', () => {
-    expect(canReassignFromStatus(assignment_work_status.declined)).toBe(true);
-    expect(canReassignFromStatus(assignment_work_status.no_show)).toBe(true);
-    expect(canReassignFromStatus(assignment_work_status.completed)).toBe(false);
-    expect(canReassignFromStatus(assignment_work_status.cancelled)).toBe(false);
-
+  it('allows cancel only for valid non-terminal states', () => {
     expect(canCancelFromStatus(assignment_work_status.assigned)).toBe(true);
     expect(canCancelFromStatus(assignment_work_status.in_progress)).toBe(true);
     expect(canCancelFromStatus(assignment_work_status.completed)).toBe(false);
     expect(canCancelFromStatus(assignment_work_status.cancelled)).toBe(false);
-
-    expect(canCompleteFromFacadeStatus(assignment_work_status.assigned)).toBe(
-      true,
-    );
-    expect(canCompleteFromFacadeStatus(assignment_work_status.accepted)).toBe(
-      true,
-    );
-    expect(
-      canCompleteFromFacadeStatus(assignment_work_status.in_progress),
-    ).toBe(true);
-    expect(canCompleteFromFacadeStatus(assignment_work_status.declined)).toBe(
-      false,
-    );
-    expect(canCompleteFromFacadeStatus(assignment_work_status.cancelled)).toBe(
-      false,
-    );
   });
 });

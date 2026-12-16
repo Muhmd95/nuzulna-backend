@@ -209,34 +209,22 @@ export class AuthenticationRepository {
     input: CreateUserSessionInput,
   ): Promise<CreatedUserSessionRecord> {
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const session = await tx.user_sessions.create({
-          data: {
-            session_id: input.sessionId,
-            user_id: input.userId,
-            refresh_token_hash: input.refreshTokenHash,
-            expires_at: input.expiresAt,
-            user_agent: input.userAgent ?? null,
-            ip_address: input.ipAddress ?? null,
-          },
-          select: {
-            session_id: true,
-            user_id: true,
-            expires_at: true,
-            created_at: true,
-          },
-        });
-
-        await tx.user_credentials.updateMany({
-          where: { user_id: input.userId },
-          data: {
-            last_login_at: new Date(),
-            failed_attempts: 0,
-            locked_until: null,
-          },
-        });
-
-        return session;
+      // trg_user_sessions_sync_login_credentials updates user_credentials atomically on INSERT
+      return await this.prisma.user_sessions.create({
+        data: {
+          session_id: input.sessionId,
+          user_id: input.userId,
+          refresh_token_hash: input.refreshTokenHash,
+          expires_at: input.expiresAt,
+          user_agent: input.userAgent ?? null,
+          ip_address: input.ipAddress ?? null,
+        },
+        select: {
+          session_id: true,
+          user_id: true,
+          expires_at: true,
+          created_at: true,
+        },
       });
     } catch (error: unknown) {
       mapAuthPersistenceError(error);
@@ -564,16 +552,7 @@ export class AuthenticationRepository {
           );
         }
 
-        await tx.user_sessions.updateMany({
-          where: {
-            user_id,
-            revoked_at: null,
-          },
-          data: {
-            revoked_at: now,
-          },
-        });
-
+        // trg_user_credentials_revoke_sessions_on_password_change revokes active sessions atomically
         return { user_id };
       });
     } catch (error: unknown) {

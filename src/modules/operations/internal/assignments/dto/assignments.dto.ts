@@ -129,31 +129,6 @@ export class ModeratorDashboardResponseDto extends createZodDto(
 // Moderator Assignment Operations
 // =========================================================
 
-export const CreateAssignmentSchema = z
-  .object({
-    staff_id: PositiveIdSchema.describe('Assigned staff user ID'),
-    concern_code: z.enum(concern_type).describe('Operational concern category'),
-    priority: z
-      .enum(assignment_priority)
-      .default(assignment_priority.normal)
-      .describe('Assignment priority'),
-    scheduled_start: IsoDateTimeSchema.optional(),
-    scheduled_end: IsoDateTimeSchema.optional(),
-    due_at: IsoDateTimeSchema.optional(),
-    notes: z
-      .string()
-      .trim()
-      .min(1, 'Notes cannot be empty.')
-      .max(2000, 'Notes must be at most 2000 characters.')
-      .optional(),
-  })
-  .refine(hasValidScheduleWindow, {
-    message: 'scheduled_end must be after scheduled_start.',
-    path: ['scheduled_end'],
-  });
-
-export class CreateAssignmentDto extends createZodDto(CreateAssignmentSchema) {}
-
 export const ListAssignmentsQuerySchema = z
   .object({
     concern_code: z.enum(concern_type).optional(),
@@ -271,28 +246,6 @@ export const UpdateAssignmentSchema = z
   });
 
 export class UpdateAssignmentDto extends createZodDto(UpdateAssignmentSchema) {}
-
-export const ReassignAssignmentSchema = z
-  .object({
-    to_staff_id: PositiveIdSchema.describe('New target staff user ID'),
-    reason: z
-      .string()
-      .trim()
-      .min(2, 'Reassignment reason must be at least 2 characters.')
-      .max(1000, 'Reassignment reason must be at most 1000 characters.'),
-    row_version: z.number().int().min(1).describe('Optimistic lock version'),
-    scheduled_start: IsoDateTimeSchema.nullable().optional(),
-    scheduled_end: IsoDateTimeSchema.nullable().optional(),
-    due_at: IsoDateTimeSchema.nullable().optional(),
-  })
-  .refine(hasValidScheduleWindow, {
-    message: 'scheduled_end must be after scheduled_start.',
-    path: ['scheduled_end'],
-  });
-
-export class ReassignAssignmentDto extends createZodDto(
-  ReassignAssignmentSchema,
-) {}
 
 export const CancelAssignmentSchema = z.object({
   closure_reason: z

@@ -23,6 +23,30 @@ describe('ListingsRepository', () => {
     });
   });
 
+  it('loads ownership, verification status, and room existence in findCreateListingPrecheck', async () => {
+    const precheckRow = {
+      id: 50n,
+      landlord_id: 10n,
+      has_passed_verification: true,
+      room_exists: true,
+    };
+    const $queryRaw = vi
+      .fn()
+      .mockResolvedValueOnce([precheckRow])
+      .mockResolvedValueOnce([]);
+    const repo = new ListingsRepository({
+      $queryRaw,
+    } as unknown as PrismaService);
+
+    await expect(repo.findCreateListingPrecheck(50n, 2)).resolves.toEqual(
+      precheckRow,
+    );
+    expect($queryRaw).toHaveBeenCalledTimes(1);
+
+    await expect(repo.findCreateListingPrecheck(999n)).resolves.toBeNull();
+    expect($queryRaw).toHaveBeenCalledTimes(2);
+  });
+
   it('maps unique partial index conflicts and FK errors in mapListingsPersistenceError', async () => {
     const create = vi
       .fn()
@@ -225,7 +249,9 @@ describe('ListingsRepository', () => {
       where: { id: { in: [77n] } },
       select: expect.objectContaining({
         title: true,
-        apartments: { select: { city: true, neighborhood: true } },
+        apartments: {
+          select: { landlord_id: true, city: true, neighborhood: true },
+        },
       }),
     });
   });

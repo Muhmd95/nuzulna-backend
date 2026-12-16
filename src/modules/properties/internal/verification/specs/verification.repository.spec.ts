@@ -69,19 +69,7 @@ describe('VerificationRepository', () => {
         },
       });
 
-    const createVerification = vi.fn().mockRejectedValueOnce({
-      code: 'P2002',
-      meta: {
-        driverAdapterError: {
-          cause: {
-            originalCode: '23505',
-            constraint: 'pk_apartment_verifications',
-          },
-        },
-      },
-    });
-
-    const update = vi
+    const queryRaw = vi
       .fn()
       .mockRejectedValueOnce({
         code: 'P2002',
@@ -98,17 +86,107 @@ describe('VerificationRepository', () => {
         meta: {
           driverAdapterError: {
             cause: {
-              originalCode: '23514',
-              constraint: 'chk_verification_requests_cancelled',
+              originalCode: 'P0001',
+              originalMessage: 'VERIFICATION_REQUEST_NOT_FOUND',
             },
           },
         },
       })
-      .mockRejectedValueOnce({ code: 'P2025' });
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'INVALID_VERIFICATION_TRANSITION:assigned',
+            },
+          },
+        },
+      })
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'STAFF_NOT_FOUND',
+            },
+          },
+        },
+      })
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'STAFF_INACTIVE:18',
+            },
+          },
+        },
+      })
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'STAFF_TYPE_MISMATCH:verification:office:field',
+            },
+          },
+        },
+      })
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'STAFF_SCHEDULE_CONFLICT:18',
+            },
+          },
+        },
+      })
+      .mockRejectedValueOnce({
+        code: 'P2002',
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: '23505',
+              constraint: 'pk_apartment_verifications',
+            },
+          },
+        },
+      })
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'VERIFICATION_ACCESS_DENIED:owner',
+            },
+          },
+        },
+      })
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'VERIFICATION_ACCESS_DENIED:staff',
+            },
+          },
+        },
+      })
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'INVALID_VERIFICATION_TRANSITION:verify:pending',
+            },
+          },
+        },
+      });
 
     const repo = new VerificationRepository({
-      verification_requests: { create, update },
-      apartment_verifications: { create: createVerification },
+      $queryRaw: queryRaw,
+      verification_requests: { create },
     } as unknown as PrismaService);
 
     await expect(
@@ -125,16 +203,75 @@ describe('VerificationRepository', () => {
       category: 'NOT_FOUND',
     });
 
+    const assignInput = {
+      requestId: 10n,
+      staffId: 18n,
+      actorUserId: 2n,
+      assignedByModId: 2n,
+      priority: 'high' as const,
+    };
+
     await expect(
-      repo.assignVerificationRequest({ requestId: 10n, assignmentId: 45n }),
+      repo.assignVerificationRequest(assignInput),
     ).rejects.toMatchObject({
       code: 'VERIFICATION_ASSIGNMENT_CONFLICT',
       category: 'CONFLICT',
     });
 
     await expect(
+      repo.assignVerificationRequest(assignInput),
+    ).rejects.toMatchObject({
+      code: 'VERIFICATION_REQUEST_NOT_FOUND',
+      category: 'NOT_FOUND',
+    });
+
+    await expect(
+      repo.assignVerificationRequest(assignInput),
+    ).rejects.toMatchObject({
+      code: 'INVALID_VERIFICATION_TRANSITION',
+      category: 'UNPROCESSABLE',
+    });
+
+    await expect(
+      repo.assignVerificationRequest(assignInput),
+    ).rejects.toMatchObject({
+      code: 'STAFF_NOT_FOUND',
+      category: 'NOT_FOUND',
+    });
+
+    await expect(
+      repo.assignVerificationRequest(assignInput),
+    ).rejects.toMatchObject({
+      code: 'STAFF_INACTIVE',
+      category: 'VALIDATION',
+      metadata: { staff_id: '18' },
+    });
+
+    await expect(
+      repo.assignVerificationRequest(assignInput),
+    ).rejects.toMatchObject({
+      code: 'STAFF_TYPE_MISMATCH',
+      category: 'VALIDATION',
+      metadata: {
+        concern_code: 'verification',
+        staff_type: 'office',
+        required_staff_type: 'field',
+      },
+    });
+
+    await expect(
+      repo.assignVerificationRequest(assignInput),
+    ).rejects.toMatchObject({
+      code: 'STAFF_SCHEDULE_CONFLICT',
+      category: 'CONFLICT',
+      metadata: { staff_id: '18' },
+    });
+
+    await expect(
       repo.completeVerificationWithReport({
         requestId: 10n,
+        actorUserId: 18n,
+        isPrivileged: false,
         verificationDate: ts,
       }),
     ).rejects.toMatchObject({
@@ -145,22 +282,38 @@ describe('VerificationRepository', () => {
     await expect(
       repo.cancelVerificationRequest({
         requestId: 10n,
+        actorUserId: 99n,
+        accessMode: 'owner',
         cancelledAt: ts,
       }),
     ).rejects.toMatchObject({
-      code: 'INVALID_VERIFICATION_STATE',
-      category: 'UNPROCESSABLE',
+      code: 'VERIFICATION_ACCESS_DENIED',
+      category: 'FORBIDDEN',
     });
 
     await expect(
       repo.rejectVerificationRequest({
-        requestId: 999n,
+        requestId: 10n,
+        actorUserId: 22n,
+        accessMode: 'assigned_staff',
         cancelledAt: ts,
         cancelReason: 'Invalid photos',
       }),
     ).rejects.toMatchObject({
-      code: 'VERIFICATION_REQUEST_NOT_FOUND',
-      category: 'NOT_FOUND',
+      code: 'VERIFICATION_ACCESS_DENIED',
+      category: 'FORBIDDEN',
+    });
+
+    await expect(
+      repo.completeVerificationWithReport({
+        requestId: 10n,
+        actorUserId: 2n,
+        isPrivileged: true,
+        verificationDate: ts,
+      }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_VERIFICATION_TRANSITION',
+      category: 'UNPROCESSABLE',
     });
   });
 

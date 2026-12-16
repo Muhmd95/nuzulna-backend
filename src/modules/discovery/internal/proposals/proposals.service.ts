@@ -41,10 +41,12 @@ export class ProposalsService {
     dto: CreateProposalDto,
   ): Promise<ProposalResponseDto> {
     const landlordId = assertRole(user, ['landlord']);
+    const listingId = parseBigIntId(dto.listing_id, 'listing_id');
 
-    const post = await this.postsService.getPostAccessInfoForProposals(
-      dto.post_id,
-    );
+    const [post, listingsMap] = await Promise.all([
+      this.postsService.getPostAccessInfoForProposals(dto.post_id),
+      this.propertiesFacade.getPublicListingsByIds([dto.listing_id]),
+    ]);
     if (!post) {
       throw DomainError.notFound(
         'POST_NOT_FOUND',
@@ -58,7 +60,7 @@ export class ProposalsService {
       );
     }
 
-    const listing = await this.propertiesFacade.getListing(dto.listing_id);
+    const listing = listingsMap.get(dto.listing_id) ?? null;
     if (!listing) {
       throw DomainError.notFound('LISTING_NOT_FOUND', 'Listing not found.');
     }
@@ -68,28 +70,19 @@ export class ProposalsService {
         'Only published listings can be proposed.',
       );
     }
-
-    const ownsApartment =
-      await this.propertiesFacade.verifyLandlordOwnsApartment(
-        user.userId,
-        listing.apartmentId,
-      );
-    if (!ownsApartment) {
+    if (listing.landlordId !== user.userId) {
       throw DomainError.forbidden(
         'LISTING_ACCESS_DENIED',
         'You can only propose listings for apartments you own.',
       );
     }
 
-    const listingId = parseBigIntId(dto.listing_id, 'listing_id');
     const created = await this.repository.createProposal({
       postId: post.id,
       landlordId,
       listingId,
       ...(dto.message !== undefined ? { message: dto.message } : {}),
     });
-
-    const listingsMap = await this.loadListingsMap([created]);
 
     this.logger.log(
       {
@@ -100,10 +93,7 @@ export class ProposalsService {
       },
       'Accommodation proposal submitted',
     );
-    return toProposalResponseDto(
-      created,
-      listingsMap.get(created.listing_id.toString()) ?? null,
-    );
+    return toProposalResponseDto(created, listing);
   }
 
   async listPublicPostProposals(
@@ -246,8 +236,10 @@ export class ProposalsService {
       );
     }
 
-    const updated = await this.repository.withdrawProposal(proposalId);
-    const listingsMap = await this.loadListingsMap([updated]);
+    const [updated, listingsMap] = await Promise.all([
+      this.repository.withdrawProposal(proposalId),
+      this.loadListingsMap([existing]),
+    ]);
 
     this.logger.log(
       { proposalId: proposalIdRaw, landlordId: user.userId },

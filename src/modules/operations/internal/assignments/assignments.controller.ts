@@ -28,14 +28,12 @@ import {
   AssignmentIdParamDto,
   AssignmentItemDto,
   CancelAssignmentDto,
-  CreateAssignmentDto,
   ListAssignmentEventsQueryDto,
   ListAssignmentEventsResponseDto,
   ListAssignmentsQueryDto,
   ListAssignmentsResponseDto,
   ListMyAssignmentsQueryDto,
   ModeratorDashboardResponseDto,
-  ReassignAssignmentDto,
   StaffCompleteAssignmentDto,
   StaffDashboardResponseDto,
   StaffNoShowAssignmentDto,
@@ -114,27 +112,6 @@ export class AssignmentsController {
   // Assignments CRUD & Moderator Dispatch
   // =========================================================
 
-  @Post('assignments')
-  @Roles('moderator')
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Create and assign a staff task' })
-  @ApiResponse({ status: HttpStatus.CREATED, type: AssignmentItemDto })
-  @ApiResponse({
-    status: HttpStatus.BAD_REQUEST,
-    description: 'Validation failed, inactive staff, or staff type mismatch',
-  })
-  @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Staff not found' })
-  @ApiResponse({
-    status: HttpStatus.CONFLICT,
-    description: 'Staff schedule conflict',
-  })
-  async createAssignment(
-    @CurrentUser() actor: AuthenticatedUser,
-    @Body() dto: CreateAssignmentDto,
-  ): Promise<AssignmentItemDto> {
-    return this.service.createAssignment(actor, dto);
-  }
-
   @Get('assignments')
   @Roles('moderator')
   @HttpCode(HttpStatus.OK)
@@ -180,24 +157,6 @@ export class AssignmentsController {
     @Body() dto: UpdateAssignmentDto,
   ): Promise<AssignmentItemDto> {
     return this.service.updateAssignment(actor, params.assignmentId, dto);
-  }
-
-  @Post('assignments/:assignmentId/reassign')
-  @Roles('moderator')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Reassign task to another matching staff member' })
-  @ApiParam({ name: 'assignmentId', description: 'Target assignment ID' })
-  @ApiResponse({ status: HttpStatus.OK, type: AssignmentItemDto })
-  @ApiResponse({
-    status: HttpStatus.CONFLICT,
-    description: 'Version conflict, invalid status, or same staff target',
-  })
-  async reassignAssignment(
-    @CurrentUser() actor: AuthenticatedUser,
-    @Param() params: AssignmentIdParamDto,
-    @Body() dto: ReassignAssignmentDto,
-  ): Promise<AssignmentItemDto> {
-    return this.service.reassignAssignment(actor, params.assignmentId, dto);
   }
 
   @Post('assignments/:assignmentId/cancel')

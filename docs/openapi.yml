@@ -623,33 +623,6 @@ paths:
       tags:
         - Operations - Assignments
   /api/v1/operations/assignments:
-    post:
-      operationId: AssignmentsController_createAssignment
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateAssignmentDto"
-      responses:
-        "201":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AssignmentItemDto"
-        "400":
-          description: Validation failed, inactive staff, or staff type mismatch
-        "404":
-          description: Staff not found
-        "409":
-          description: Staff schedule conflict
-      security:
-        - JWT-auth: []
-      summary: Create and assign a staff task
-      tags:
-        - Operations - Assignments
     get:
       operationId: AssignmentsController_listAssignments
       parameters:
@@ -818,37 +791,6 @@ paths:
       security:
         - JWT-auth: []
       summary: Update open assignment metadata or schedule
-      tags:
-        - Operations - Assignments
-  /api/v1/operations/assignments/{assignmentId}/reassign:
-    post:
-      operationId: AssignmentsController_reassignAssignment
-      parameters:
-        - name: assignmentId
-          required: true
-          in: path
-          description: Target assignment ID
-          schema:
-            pattern: ^[1-9]\d*$
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReassignAssignmentDto"
-      responses:
-        "200":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AssignmentItemDto"
-        "409":
-          description: Version conflict, invalid status, or same staff target
-      security:
-        - JWT-auth: []
-      summary: Reassign task to another matching staff member
       tags:
         - Operations - Assignments
   /api/v1/operations/assignments/{assignmentId}/cancel:
@@ -7935,177 +7877,6 @@ components:
         - items
         - next_cursor
         - has_more
-    CreateAssignmentDto:
-      type: object
-      properties:
-        staff_id:
-          type: string
-          pattern: ^[1-9]\d*$
-          description: Assigned staff user ID
-        concern_code:
-          type: string
-          enum:
-            - verification
-            - viewing
-            - application
-            - extension
-            - maintenance
-            - conversation
-          description: Operational concern category
-        priority:
-          default: normal
-          description: Assignment priority
-          type: string
-          enum:
-            - low
-            - normal
-            - high
-            - urgent
-        scheduled_start:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        scheduled_end:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        due_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        notes:
-          type: string
-          minLength: 1
-          maxLength: 2000
-      required:
-        - staff_id
-        - concern_code
-    AssignmentItemDto:
-      type: object
-      properties:
-        assignment_id:
-          type: string
-        concern_code:
-          type: string
-          enum:
-            - verification
-            - viewing
-            - application
-            - extension
-            - maintenance
-            - conversation
-        work_status:
-          type: string
-          enum:
-            - assigned
-            - accepted
-            - in_progress
-            - completed
-            - cancelled
-            - declined
-            - no_show
-        priority:
-          type: string
-          enum:
-            - low
-            - normal
-            - high
-            - urgent
-        staff_id:
-          type: string
-        staff_name:
-          type: string
-        staff_type:
-          type: string
-          enum:
-            - field
-            - office
-        assigned_by_mod_id:
-          type: string
-          nullable: true
-        scheduled_start:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          nullable: true
-        scheduled_end:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          nullable: true
-        due_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          nullable: true
-        assigned_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        accepted_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          nullable: true
-        started_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          nullable: true
-        completed_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          nullable: true
-        closed_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-          nullable: true
-        closure_reason:
-          type: string
-          nullable: true
-        notes:
-          type: string
-          nullable: true
-        outcome_summary:
-          type: string
-          nullable: true
-        row_version:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        created_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        updated_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-      required:
-        - assignment_id
-        - concern_code
-        - work_status
-        - priority
-        - staff_id
-        - staff_name
-        - staff_type
-        - assigned_by_mod_id
-        - scheduled_start
-        - scheduled_end
-        - due_at
-        - assigned_at
-        - accepted_at
-        - started_at
-        - completed_at
-        - closed_at
-        - closure_reason
-        - notes
-        - outcome_summary
-        - row_version
-        - created_at
-        - updated_at
     AssignmentDetailResponseDto:
       type: object
       properties:
@@ -8344,22 +8115,49 @@ components:
           nullable: true
       required:
         - row_version
-    ReassignAssignmentDto:
+    AssignmentItemDto:
       type: object
       properties:
-        to_staff_id:
+        assignment_id:
           type: string
-          pattern: ^[1-9]\d*$
-          description: New target staff user ID
-        reason:
+        concern_code:
           type: string
-          minLength: 2
-          maxLength: 1000
-        row_version:
-          type: integer
-          minimum: 1
-          maximum: 9007199254740991
-          description: Optimistic lock version
+          enum:
+            - verification
+            - viewing
+            - application
+            - extension
+            - maintenance
+            - conversation
+        work_status:
+          type: string
+          enum:
+            - assigned
+            - accepted
+            - in_progress
+            - completed
+            - cancelled
+            - declined
+            - no_show
+        priority:
+          type: string
+          enum:
+            - low
+            - normal
+            - high
+            - urgent
+        staff_id:
+          type: string
+        staff_name:
+          type: string
+        staff_type:
+          type: string
+          enum:
+            - field
+            - office
+        assigned_by_mod_id:
+          type: string
+          nullable: true
         scheduled_start:
           type: string
           format: date-time
@@ -8375,10 +8173,74 @@ components:
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
           nullable: true
+        assigned_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        accepted_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          nullable: true
+        closure_reason:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        outcome_summary:
+          type: string
+          nullable: true
+        row_version:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
       required:
-        - to_staff_id
-        - reason
+        - assignment_id
+        - concern_code
+        - work_status
+        - priority
+        - staff_id
+        - staff_name
+        - staff_type
+        - assigned_by_mod_id
+        - scheduled_start
+        - scheduled_end
+        - due_at
+        - assigned_at
+        - accepted_at
+        - started_at
+        - completed_at
+        - closed_at
+        - closure_reason
+        - notes
+        - outcome_summary
         - row_version
+        - created_at
+        - updated_at
     CancelAssignmentDto:
       type: object
       properties:

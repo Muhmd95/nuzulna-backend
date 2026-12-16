@@ -1,12 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma } from '../../generated/prisma/client.js';
 import { AssignmentsService } from './internal/assignments/assignments.service.js';
 import { SchedulesService } from './internal/schedules/schedules.service.js';
 import type {
   AvailableStaffSummary,
-  CancelStaffAssignmentInput,
-  CompleteStaffAssignmentInput,
-  CreateStaffAssignmentInput,
   ListStaffAssignmentsQuery,
   StaffAssignmentSummary,
   StaffAvailabilityQuery,
@@ -21,27 +17,6 @@ export class OperationsFacade {
     @Inject(SchedulesService)
     private readonly schedules: SchedulesService,
   ) {}
-
-  async createAssignment(
-    input: CreateStaffAssignmentInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<StaffAssignmentSummary> {
-    return this.assignments.createAssignmentFromFacade(input, tx);
-  }
-
-  async cancelAssignment(
-    input: CancelStaffAssignmentInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<StaffAssignmentSummary> {
-    return this.assignments.cancelAssignmentFromFacade(input, tx);
-  }
-
-  async completeAssignment(
-    input: CompleteStaffAssignmentInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<StaffAssignmentSummary> {
-    return this.assignments.completeAssignmentFromFacade(input, tx);
-  }
 
   async getAssignmentSummary(
     assignmentId: bigint,

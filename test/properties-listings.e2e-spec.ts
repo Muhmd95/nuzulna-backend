@@ -16,7 +16,7 @@ describe('Properties Listings (e2e)', () => {
   let jwtService: JwtService;
 
   const findApartmentAccessInfoMock = vi.fn();
-  const roomExistsMock = vi.fn();
+  const findCreateListingPrecheckMock = vi.fn();
   const hasPassedVerificationMock = vi.fn();
   const createListingMock = vi.fn();
   const findListingAccessInfoMock = vi.fn();
@@ -58,7 +58,7 @@ describe('Properties Listings (e2e)', () => {
       .overrideProvider(ListingsRepository)
       .useValue({
         findApartmentAccessInfo: findApartmentAccessInfoMock,
-        roomExists: roomExistsMock,
+        findCreateListingPrecheck: findCreateListingPrecheckMock,
         hasPassedVerification: hasPassedVerificationMock,
         createListing: createListingMock,
         findListingAccessInfo: findListingAccessInfoMock,
@@ -211,11 +211,12 @@ describe('Properties Listings (e2e)', () => {
       errorCode: 'VALIDATION_ERROR',
     });
 
-    findApartmentAccessInfoMock.mockResolvedValue({
+    findCreateListingPrecheckMock.mockResolvedValueOnce({
       id: 50n,
       landlord_id: 10n,
+      has_passed_verification: false,
+      room_exists: true,
     });
-    hasPassedVerificationMock.mockResolvedValueOnce(false);
     const unverifiedRes = await request(app.getHttpServer())
       .post('/api/v1/listings')
       .set('Authorization', `Bearer ${landlordToken}`)
@@ -233,7 +234,12 @@ describe('Properties Listings (e2e)', () => {
       errorCode: 'LISTING_APARTMENT_NOT_VERIFIED',
     });
 
-    hasPassedVerificationMock.mockResolvedValueOnce(true);
+    findCreateListingPrecheckMock.mockResolvedValueOnce({
+      id: 50n,
+      landlord_id: 10n,
+      has_passed_verification: true,
+      room_exists: true,
+    });
     createListingMock.mockResolvedValueOnce(sampleListing);
     const createdRes = await request(app.getHttpServer())
       .post('/api/v1/listings')

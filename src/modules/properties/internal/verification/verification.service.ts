@@ -117,50 +117,20 @@ export class VerificationService {
   ): Promise<VerificationRequestResponseDto> {
     const requestId = parseBigIntId(requestIdRaw, 'requestId');
     const callerId = parseBigIntUserId(user.userId);
+    const accessMode = hasAnyRole(user, ['moderator', 'admin'])
+      ? 'privileged'
+      : 'owner';
 
-    const cancelled = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findVerificationRequestAccessInfo(
-        requestId,
-        tx,
-      );
-      if (!access) {
-        throw DomainError.notFound(
-          'VERIFICATION_REQUEST_NOT_FOUND',
-          'Verification request not found.',
-        );
-      }
-
-      assertOwnerOrRole(access, callerId, user, ['moderator', 'admin']);
-
-      if (access.status !== 'pending' && access.status !== 'assigned') {
-        throw DomainError.unprocessable(
-          'INVALID_VERIFICATION_TRANSITION',
-          `Cannot cancel verification request in '${access.status}' status.`,
-        );
-      }
-
-      if (access.assignment_id !== null) {
-        await this.operationsFacade.cancelAssignment(
-          {
-            assignmentId: access.assignment_id,
-            actorUserId: callerId,
-            closureReason:
-              dto.cancel_reason ?? 'Verification request cancelled',
-          },
-          tx,
-        );
-      }
-
-      return this.repository.cancelVerificationRequest(
-        {
-          requestId,
-          cancelledAt: new Date(),
-          ...(dto.cancel_reason !== undefined
-            ? { cancelReason: dto.cancel_reason }
-            : {}),
-        },
-        tx,
-      );
+    const cancelled = await this.repository.cancelVerificationRequest({
+      requestId,
+      actorUserId: callerId,
+      accessMode,
+      cancelledAt: new Date(),
+      ...(dto.cancel_reason !== undefined
+        ? { cancelReason: dto.cancel_reason }
+        : {}),
+      assignmentClosureReason:
+        dto.cancel_reason ?? 'Verification request cancelled',
     });
 
     this.logger.log(
@@ -214,51 +184,20 @@ export class VerificationService {
     const staffId = parseBigIntId(dto.staff_id, 'staff_id');
     const isModerator = hasAnyRole(user, ['moderator']);
 
-    const assigned = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findVerificationRequestAccessInfo(
-        requestId,
-        tx,
-      );
-      if (!access) {
-        throw DomainError.notFound(
-          'VERIFICATION_REQUEST_NOT_FOUND',
-          'Verification request not found.',
-        );
-      }
-
-      if (access.status !== 'pending') {
-        throw DomainError.unprocessable(
-          'INVALID_VERIFICATION_TRANSITION',
-          `Cannot assign verification request in '${access.status}' status.`,
-        );
-      }
-
-      const assignment = await this.operationsFacade.createAssignment(
-        {
-          staffId,
-          concernCode: 'verification',
-          actorUserId: callerId,
-          ...(isModerator ? { assignedByModId: callerId } : {}),
-          priority: dto.priority,
-          ...(dto.scheduled_start !== undefined
-            ? { scheduledStart: new Date(dto.scheduled_start) }
-            : {}),
-          ...(dto.scheduled_end !== undefined
-            ? { scheduledEnd: new Date(dto.scheduled_end) }
-            : {}),
-          ...(dto.due_at !== undefined ? { dueAt: new Date(dto.due_at) } : {}),
-          ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
-        },
-        tx,
-      );
-
-      return this.repository.assignVerificationRequest(
-        {
-          requestId,
-          assignmentId: assignment.assignmentId,
-        },
-        tx,
-      );
+    const assigned = await this.repository.assignVerificationRequest({
+      requestId,
+      staffId,
+      actorUserId: callerId,
+      ...(isModerator ? { assignedByModId: callerId } : {}),
+      priority: dto.priority,
+      ...(dto.scheduled_start !== undefined
+        ? { scheduledStart: new Date(dto.scheduled_start) }
+        : {}),
+      ...(dto.scheduled_end !== undefined
+        ? { scheduledEnd: new Date(dto.scheduled_end) }
+        : {}),
+      ...(dto.due_at !== undefined ? { dueAt: new Date(dto.due_at) } : {}),
+      ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
     });
 
     this.logger.log(
@@ -336,54 +275,18 @@ export class VerificationService {
   ): Promise<VerificationRequestResponseDto> {
     const callerId = assertRole(user, ['staff', 'moderator', 'admin']);
     const requestId = parseBigIntId(requestIdRaw, 'requestId');
+    const isPrivileged = hasAnyRole(user, ['moderator', 'admin']);
+    const verificationDate =
+      dto.verification_date !== undefined
+        ? new Date(dto.verification_date)
+        : new Date();
 
-    const verified = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findVerificationRequestAccessInfo(
-        requestId,
-        tx,
-      );
-      if (!access) {
-        throw DomainError.notFound(
-          'VERIFICATION_REQUEST_NOT_FOUND',
-          'Verification request not found.',
-        );
-      }
-
-      await this.assertStaffOrModAccess(access, callerId, user);
-
-      if (access.status !== 'assigned' || access.assignment_id === null) {
-        throw DomainError.unprocessable(
-          'INVALID_VERIFICATION_TRANSITION',
-          `Cannot verify verification request in '${access.status}' status.`,
-        );
-      }
-
-      const verificationDate =
-        dto.verification_date !== undefined
-          ? new Date(dto.verification_date)
-          : new Date();
-
-      const completed = await this.repository.completeVerificationWithReport(
-        {
-          requestId,
-          verificationDate,
-          ...(dto.findings !== undefined ? { findings: dto.findings } : {}),
-        },
-        tx,
-      );
-
-      await this.operationsFacade.completeAssignment(
-        {
-          assignmentId: access.assignment_id,
-          actorUserId: callerId,
-          ...(dto.findings !== undefined
-            ? { outcomeSummary: dto.findings }
-            : {}),
-        },
-        tx,
-      );
-
-      return completed;
+    const verified = await this.repository.completeVerificationWithReport({
+      requestId,
+      actorUserId: callerId,
+      isPrivileged,
+      verificationDate,
+      ...(dto.findings !== undefined ? { findings: dto.findings } : {}),
     });
 
     this.logger.log(
@@ -405,47 +308,16 @@ export class VerificationService {
   ): Promise<VerificationRequestResponseDto> {
     const callerId = assertRole(user, ['staff', 'moderator', 'admin']);
     const requestId = parseBigIntId(requestIdRaw, 'requestId');
+    const accessMode = hasAnyRole(user, ['moderator', 'admin'])
+      ? 'privileged'
+      : 'assigned_staff';
 
-    const rejected = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findVerificationRequestAccessInfo(
-        requestId,
-        tx,
-      );
-      if (!access) {
-        throw DomainError.notFound(
-          'VERIFICATION_REQUEST_NOT_FOUND',
-          'Verification request not found.',
-        );
-      }
-
-      await this.assertStaffOrModAccess(access, callerId, user);
-
-      if (access.status !== 'pending' && access.status !== 'assigned') {
-        throw DomainError.unprocessable(
-          'INVALID_VERIFICATION_TRANSITION',
-          `Cannot reject verification request in '${access.status}' status.`,
-        );
-      }
-
-      if (access.assignment_id !== null) {
-        await this.operationsFacade.cancelAssignment(
-          {
-            assignmentId: access.assignment_id,
-            actorUserId: callerId,
-            closureReason: dto.reason,
-          },
-          tx,
-        );
-      }
-
-      return this.repository.rejectVerificationRequest(
-        {
-          requestId,
-          cancelledAt: new Date(),
-          cancelReason: dto.reason,
-        },
-        tx,
-      );
+    const rejected = await this.repository.rejectVerificationRequest({
+      requestId,
+      actorUserId: callerId,
+      accessMode,
+      cancelledAt: new Date(),
+      cancelReason: dto.reason,
     });
 
     this.logger.log(
@@ -566,18 +438,6 @@ export class VerificationService {
 
     assertOwnerOrRole(access, callerId, user, allowedRoles);
     return { callerId, access };
-  }
-
-  private async assertStaffOrModAccess(
-    access: VerificationRequestAccessRecord,
-    callerId: bigint,
-    user: AuthenticatedUser,
-  ): Promise<void> {
-    if (hasAnyRole(user, ['moderator', 'admin'])) {
-      return;
-    }
-
-    await this.assertAssignedStaffAccess(access, callerId);
   }
 
   private async assertAssignedStaffAccess(

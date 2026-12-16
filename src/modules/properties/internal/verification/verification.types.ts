@@ -1,4 +1,5 @@
 import type {
+  assignment_priority,
   verification_request_status,
   verification_result,
 } from '../../../../generated/prisma/enums.js';
@@ -51,23 +52,40 @@ export interface ListStaffVerificationRequestsInput {
 
 export interface AssignVerificationRequestInput {
   readonly requestId: bigint;
-  readonly assignmentId: bigint;
+  readonly staffId: bigint;
+  readonly assignedByModId?: bigint | undefined;
+  readonly actorUserId?: bigint | undefined;
+  readonly priority: assignment_priority;
+  readonly scheduledStart?: Date | undefined;
+  readonly scheduledEnd?: Date | undefined;
+  readonly dueAt?: Date | undefined;
+  readonly notes?: string | undefined;
 }
+
+export type VerificationCancelAccessMode =
+  'privileged' | 'owner' | 'assigned_staff';
 
 export interface CancelVerificationRequestInput {
   readonly requestId: bigint;
+  readonly actorUserId: bigint;
+  readonly accessMode: VerificationCancelAccessMode;
   readonly cancelledAt: Date;
   readonly cancelReason?: string | undefined;
+  readonly assignmentClosureReason?: string | undefined;
 }
 
 export interface RejectVerificationRequestInput {
   readonly requestId: bigint;
+  readonly actorUserId: bigint;
+  readonly accessMode: 'privileged' | 'assigned_staff';
   readonly cancelledAt: Date;
   readonly cancelReason: string;
 }
 
 export interface CompleteVerificationInput {
   readonly requestId: bigint;
+  readonly actorUserId: bigint;
+  readonly isPrivileged: boolean;
   readonly verificationDate: Date;
   readonly findings?: string | undefined;
 }

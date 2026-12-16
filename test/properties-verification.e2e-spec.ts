@@ -28,9 +28,6 @@ describe('Properties Verification (e2e)', () => {
   const findApartmentVerificationsMock = vi.fn();
   const findLatestApartmentVerificationMock = vi.fn();
 
-  const createAssignmentMock = vi.fn();
-  const cancelAssignmentMock = vi.fn();
-  const completeAssignmentMock = vi.fn();
   const getAssignmentSummaryMock = vi.fn();
   const listStaffAssignmentsMock = vi.fn();
   const prismaUsersFindUniqueMock = vi.fn();
@@ -84,9 +81,6 @@ describe('Properties Verification (e2e)', () => {
       })
       .overrideProvider(OperationsFacade)
       .useValue({
-        createAssignment: createAssignmentMock,
-        cancelAssignment: cancelAssignmentMock,
-        completeAssignment: completeAssignmentMock,
         getAssignmentSummary: getAssignmentSummaryMock,
         listStaffAssignments: listStaffAssignmentsMock,
       })
@@ -205,14 +199,14 @@ describe('Properties Verification (e2e)', () => {
       .send({ cancel_reason: 'Withdrawn' })
       .expect(200);
     expect(cancelRes.body.status).toBe('cancelled');
-    expect(cancelAssignmentMock).toHaveBeenCalledWith(
-      {
-        assignmentId: 45n,
-        actorUserId: 10n,
-        closureReason: 'Withdrawn',
-      },
-      fakeTx,
-    );
+    expect(cancelVerificationRequestMock).toHaveBeenCalledWith({
+      requestId: 101n,
+      actorUserId: 10n,
+      accessMode: 'owner',
+      cancelledAt: expect.any(Date),
+      cancelReason: 'Withdrawn',
+      assignmentClosureReason: 'Withdrawn',
+    });
   });
 
   it('handles moderation dispatch, /staff verification workflow, and verified records reads', async () => {
@@ -265,7 +259,6 @@ describe('Properties Verification (e2e)', () => {
       status: 'pending',
       apartments: { id: 50n, landlord_id: 10n },
     });
-    createAssignmentMock.mockResolvedValueOnce({ assignmentId: 45n });
     assignVerificationRequestMock.mockResolvedValueOnce({
       ...sampleRequest,
       status: 'assigned',
@@ -342,14 +335,13 @@ describe('Properties Verification (e2e)', () => {
       .expect(200);
     expect(verifyRes.body.status).toBe('completed');
     expect(verifyRes.body.verification.result).toBe('passed');
-    expect(completeAssignmentMock).toHaveBeenCalledWith(
-      {
-        assignmentId: 45n,
-        actorUserId: 18n,
-        outcomeSummary: 'All rooms verified',
-      },
-      fakeTx,
-    );
+    expect(completeVerificationWithReportMock).toHaveBeenCalledWith({
+      requestId: 101n,
+      actorUserId: 18n,
+      isPrivileged: false,
+      verificationDate: expect.any(Date),
+      findings: 'All rooms verified',
+    });
 
     // Reject validates non-empty reason (400) and rejects without apartment_verifications row (200).
     await request(app.getHttpServer())

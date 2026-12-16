@@ -589,23 +589,20 @@ export class InventoryRepository {
   async createApartmentPhotos(
     input: CreateApartmentPhotosInput,
   ): Promise<readonly ApartmentPhotoRecord[]> {
+    if (input.items.length === 0) {
+      return [];
+    }
+
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const created: ApartmentPhotoRecord[] = [];
-        for (const item of input.items) {
-          const row = await tx.apartment_photos.create({
-            data: {
-              apartment_id: input.apartmentId,
-              photo_url: item.photoUrl,
-              public_id: item.publicId,
-              caption: item.caption ?? null,
-              display_order: item.displayOrder,
-            },
-            select: APARTMENT_PHOTO_SELECT,
-          });
-          created.push(row);
-        }
-        return created;
+      return await this.prisma.apartment_photos.createManyAndReturn({
+        data: input.items.map((item) => ({
+          apartment_id: input.apartmentId,
+          photo_url: item.photoUrl,
+          public_id: item.publicId,
+          caption: item.caption ?? null,
+          display_order: item.displayOrder,
+        })),
+        select: APARTMENT_PHOTO_SELECT,
       });
     } catch (error: unknown) {
       mapInventoryPersistenceError(error);
@@ -615,38 +612,53 @@ export class InventoryRepository {
   async reorderApartmentPhotos(
     input: ReorderApartmentPhotosInput,
   ): Promise<readonly ApartmentPhotoRecord[]> {
-    try {
-      const targetIds = input.items.map((item) => item.photoId);
-      const existing = await this.prisma.apartment_photos.findMany({
-        where: {
-          apartment_id: input.apartmentId,
-          id: { in: targetIds },
-        },
-        select: { id: true },
-      });
+    if (input.items.length === 0) {
+      return this.findApartmentPhotos(input.apartmentId);
+    }
 
-      if (existing.length !== targetIds.length) {
+    try {
+      const photoIds = input.items.map((item) => item.photoId.toString());
+      const displayOrders = input.items.map((item) => item.displayOrder);
+
+      const rows = await this.prisma.$queryRaw<
+        readonly {
+          readonly matched_count: number;
+          readonly updated_count: number;
+        }[]
+      >`
+        WITH input_rows AS (
+          SELECT photo_id, display_order
+          FROM unnest(${photoIds}::bigint[], ${displayOrders}::int[]) AS t(photo_id, display_order)
+        ),
+        matched AS (
+          SELECT p.id
+          FROM apartment_photos AS p
+          INNER JOIN input_rows AS i ON i.photo_id = p.id
+          WHERE p.apartment_id = ${input.apartmentId}::bigint
+          FOR UPDATE OF p
+        ),
+        updated AS (
+          UPDATE apartment_photos AS p
+          SET display_order = i.display_order
+          FROM input_rows AS i
+          WHERE p.id = i.photo_id
+            AND p.apartment_id = ${input.apartmentId}::bigint
+            AND (SELECT COUNT(*) FROM matched) = ${input.items.length}::int
+          RETURNING p.id
+        )
+        SELECT
+          (SELECT COUNT(*)::int FROM matched) AS matched_count,
+          (SELECT COUNT(*)::int FROM updated) AS updated_count
+      `;
+
+      if ((rows[0]?.matched_count ?? 0) !== input.items.length) {
         throw DomainError.notFound(
           'PHOTO_NOT_FOUND',
           'One or more photos were not found for this apartment.',
         );
       }
 
-      for (const item of input.items) {
-        await this.prisma.apartment_photos.update({
-          where: {
-            id: item.photoId,
-            apartment_id: input.apartmentId,
-          },
-          data: { display_order: item.displayOrder },
-        });
-      }
-
-      return await this.prisma.apartment_photos.findMany({
-        where: { apartment_id: input.apartmentId },
-        orderBy: [{ display_order: 'asc' }, { id: 'asc' }],
-        select: APARTMENT_PHOTO_SELECT,
-      });
+      return await this.findApartmentPhotos(input.apartmentId);
     } catch (error: unknown) {
       mapInventoryPersistenceError(error);
     }

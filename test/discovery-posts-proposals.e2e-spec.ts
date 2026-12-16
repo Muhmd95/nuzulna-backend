@@ -9,7 +9,6 @@ import { Prisma } from '../src/generated/prisma/client.js';
 import { PostsRepository } from '../src/modules/discovery/internal/posts/posts.repository.js';
 import { ProposalsRepository } from '../src/modules/discovery/internal/proposals/proposals.repository.js';
 import { UsersRepository } from '../src/modules/identity/internal/users/users.repository.js';
-import { InventoryRepository } from '../src/modules/properties/internal/inventory/inventory.repository.js';
 import { ListingsRepository } from '../src/modules/properties/internal/listings/listings.repository.js';
 import { configureHttp } from '../src/platform/http/configure-http.js';
 
@@ -293,9 +292,7 @@ describe('Discovery Proposals (e2e)', () => {
   const withdrawProposalMock = vi.fn();
 
   const findPostAccessInfoMock = vi.fn();
-  const findFacadeListingSummaryByIdMock = vi.fn();
   const findFacadeListingsByIdsMock = vi.fn();
-  const findApartmentAccessInfoMock = vi.fn();
 
   const ts = new Date('2026-12-12T10:00:00.000Z');
   const sampleProposal = {
@@ -329,12 +326,7 @@ describe('Discovery Proposals (e2e)', () => {
       })
       .overrideProvider(ListingsRepository)
       .useValue({
-        findFacadeListingSummaryById: findFacadeListingSummaryByIdMock,
         findFacadeListingsByIds: findFacadeListingsByIdsMock,
-      })
-      .overrideProvider(InventoryRepository)
-      .useValue({
-        findApartmentAccessInfo: findApartmentAccessInfoMock,
       })
       .compile();
 
@@ -389,20 +381,24 @@ describe('Discovery Proposals (e2e)', () => {
       desired_start: ts,
       desired_end: null,
     });
-    findFacadeListingSummaryByIdMock.mockResolvedValueOnce({
-      id: 77n,
-      apartment_id: 50n,
-      room_number: 2,
-      rental_mode: 'rooms',
-      rent: new Prisma.Decimal('4800.00'),
-      deposit: new Prisma.Decimal('4800.00'),
-      payment_frequency: 'monthly',
-      listing_status: 'published',
-    });
-    findApartmentAccessInfoMock.mockResolvedValueOnce({
-      id: 50n,
-      landlord_id: 99n,
-    });
+    findFacadeListingsByIdsMock.mockResolvedValueOnce([
+      {
+        id: 77n,
+        apartment_id: 50n,
+        room_number: 2,
+        title: 'Private Room in Dokki',
+        rental_mode: 'rooms',
+        rent: new Prisma.Decimal('4800.00'),
+        deposit: new Prisma.Decimal('4800.00'),
+        payment_frequency: 'monthly',
+        listing_status: 'published',
+        apartments: {
+          landlord_id: 99n,
+          city: 'Giza',
+          neighborhood: 'Dokki',
+        },
+      },
+    ]);
 
     await request(app.getHttpServer())
       .post('/api/v1/discovery/proposals')
@@ -437,24 +433,10 @@ describe('Discovery Proposals (e2e)', () => {
       deposit: new Prisma.Decimal('4800.00'),
       payment_frequency: 'monthly' as const,
       listing_status: 'published' as const,
-      apartments: { city: 'Giza', neighborhood: 'Dokki' },
+      apartments: { landlord_id: 10n, city: 'Giza', neighborhood: 'Dokki' },
     };
 
     findPostAccessInfoMock.mockResolvedValue(openPostAccess);
-    findFacadeListingSummaryByIdMock.mockResolvedValueOnce({
-      id: 77n,
-      apartment_id: 50n,
-      room_number: 2,
-      rental_mode: 'rooms',
-      rent: new Prisma.Decimal('4800.00'),
-      deposit: new Prisma.Decimal('4800.00'),
-      payment_frequency: 'monthly',
-      listing_status: 'published',
-    });
-    findApartmentAccessInfoMock.mockResolvedValueOnce({
-      id: 50n,
-      landlord_id: 10n,
-    });
     createProposalMock.mockResolvedValueOnce(sampleProposal);
     findFacadeListingsByIdsMock.mockResolvedValue([facadeListing]);
 

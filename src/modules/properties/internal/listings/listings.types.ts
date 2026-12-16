@@ -112,6 +112,13 @@ export interface ApartmentAccessRecord {
   readonly landlord_id: bigint;
 }
 
+export interface CreateListingPrecheckRecord {
+  readonly id: bigint;
+  readonly landlord_id: bigint;
+  readonly has_passed_verification: boolean;
+  readonly room_exists: boolean;
+}
+
 export interface ListingRecord {
   readonly id: bigint;
   readonly apartment_id: bigint;
@@ -239,6 +246,7 @@ export interface FacadeProposalListingRecord {
   readonly payment_frequency: payment_frequency;
   readonly listing_status: listing_status;
   readonly apartments: {
+    readonly landlord_id: bigint;
     readonly city: string;
     readonly neighborhood: string;
   };

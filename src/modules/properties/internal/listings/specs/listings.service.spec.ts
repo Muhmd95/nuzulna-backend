@@ -63,7 +63,7 @@ function listingRecord(overrides: Partial<ListingRecord> = {}): ListingRecord {
 function createSut() {
   const repositoryMock = {
     findApartmentAccessInfo: vi.fn(),
-    roomExists: vi.fn(),
+    findCreateListingPrecheck: vi.fn(),
     hasPassedVerification: vi.fn(),
     createListing: vi.fn(),
     findListingAccessInfo: vi.fn(),
@@ -95,9 +95,11 @@ describe('ListingsService', () => {
   it('enforces ownership, room existence, and passed verification before creating a listing', async () => {
     const { service, repositoryMock, log } = createSut();
 
-    repositoryMock.findApartmentAccessInfo.mockResolvedValue({
+    repositoryMock.findCreateListingPrecheck.mockResolvedValueOnce({
       id: 50n,
       landlord_id: 10n,
+      has_passed_verification: true,
+      room_exists: true,
     });
 
     await expect(
@@ -115,7 +117,12 @@ describe('ListingsService', () => {
       category: 'FORBIDDEN',
     });
 
-    repositoryMock.roomExists.mockResolvedValueOnce(false);
+    repositoryMock.findCreateListingPrecheck.mockResolvedValueOnce({
+      id: 50n,
+      landlord_id: 10n,
+      has_passed_verification: true,
+      room_exists: false,
+    });
     await expect(
       service.createListing(LANDLORD, {
         apartment_id: '50',
@@ -132,7 +139,12 @@ describe('ListingsService', () => {
       category: 'UNPROCESSABLE',
     });
 
-    repositoryMock.hasPassedVerification.mockResolvedValueOnce(false);
+    repositoryMock.findCreateListingPrecheck.mockResolvedValueOnce({
+      id: 50n,
+      landlord_id: 10n,
+      has_passed_verification: false,
+      room_exists: true,
+    });
     await expect(
       service.createListing(LANDLORD, {
         apartment_id: '50',
@@ -148,7 +160,12 @@ describe('ListingsService', () => {
       category: 'UNPROCESSABLE',
     });
 
-    repositoryMock.hasPassedVerification.mockResolvedValueOnce(true);
+    repositoryMock.findCreateListingPrecheck.mockResolvedValueOnce({
+      id: 50n,
+      landlord_id: 10n,
+      has_passed_verification: true,
+      room_exists: true,
+    });
     repositoryMock.createListing.mockResolvedValueOnce(listingRecord());
 
     const created = await service.createListing(LANDLORD, {
@@ -465,7 +482,7 @@ describe('ListingsService', () => {
         deposit: new Prisma.Decimal('12000.00'),
         payment_frequency: 'monthly',
         listing_status: 'published',
-        apartments: { city: 'Cairo', neighborhood: 'Maadi' },
+        apartments: { landlord_id: 10n, city: 'Cairo', neighborhood: 'Maadi' },
       },
     ]);
     const listingsMap = await service.getPublicListingsByIdsForFacade([
@@ -475,6 +492,7 @@ describe('ListingsService', () => {
     expect(repositoryMock.findFacadeListingsByIds).toHaveBeenCalledWith([77n]);
     expect(listingsMap.get('77')).toMatchObject({
       listingId: '77',
+      landlordId: '10',
       title: 'Sunny Apartment in Maadi',
       city: 'Cairo',
     });

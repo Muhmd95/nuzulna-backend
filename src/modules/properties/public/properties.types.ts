@@ -112,6 +112,7 @@ export interface PublicListingCatalogPage {
 export interface PublicProposalListingSummary {
   readonly listingId: string;
   readonly apartmentId: string;
+  readonly landlordId: string;
   readonly roomNumber: number | null;
   readonly title: string;
   readonly rentalMode: PublicRentalMode;

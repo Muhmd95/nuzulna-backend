@@ -37,15 +37,14 @@ describe('AuthenticationRepository (Neon PostgreSQL)', () => {
   });
 
   async function inRolledBackPrismaTx(
-    fn: (repo: AuthenticationRepository) => Promise<void>,
+    fn: (repo: AuthenticationRepository, tx: PrismaService) => Promise<void>,
   ): Promise<void> {
     try {
       await prisma.$transaction(
         async (tx) => {
-          const repo = new AuthenticationRepository(
-            tx as unknown as PrismaService,
-          );
-          await fn(repo);
+          const txPrisma = tx as unknown as PrismaService;
+          const repo = new AuthenticationRepository(txPrisma);
+          await fn(repo, txPrisma);
           throw new RollbackTransactionSignal();
         },
         { maxWait: 10_000, timeout: 15_000 },
@@ -189,5 +188,84 @@ describe('AuthenticationRepository (Neon PostgreSQL)', () => {
           throw error;
         }
       });
+  });
+
+  it('syncs user_credentials on session insert and revokes active sessions on password_hash update via triggers', async () => {
+    const suffix = `trg_${Date.now()}`;
+    const passwordHash = await hashPassword('Password123!');
+    const newPasswordHash = await hashPassword('NewPassword123!');
+    const codeHash = hashSha256Hex('123456');
+
+    await inRolledBackPrismaTx(async (repo, tx) => {
+      const user = await repo.createRegisteredUser({
+        userName: suffix,
+        nationalId: uniqueNationalId(),
+        birthDate: new Date('1999-01-01T00:00:00.000Z'),
+        gender: 'female',
+        email: `${suffix}@example.test`,
+        passwordHash,
+        verificationTokenId: randomUUID(),
+        verificationCodeHash: codeHash,
+        verificationExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      });
+
+      await tx.user_credentials.update({
+        where: { user_id: user.user_id },
+        data: {
+          failed_attempts: 4,
+          locked_until: new Date(Date.now() + 10 * 60 * 1000),
+        },
+      });
+
+      const session1 = await repo.createUserSession({
+        sessionId: randomUUID(),
+        userId: user.user_id,
+        refreshTokenHash: hashSha256Hex('refresh-token-1'),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        userAgent: 'vitest',
+        ipAddress: '127.0.0.1',
+      });
+
+      const syncedCreds = await tx.user_credentials.findUniqueOrThrow({
+        where: { user_id: user.user_id },
+        select: {
+          last_login_at: true,
+          failed_attempts: true,
+          locked_until: true,
+        },
+      });
+      expect(syncedCreds.last_login_at?.getTime()).toBe(
+        session1.created_at.getTime(),
+      );
+      expect(syncedCreds.failed_attempts).toBe(0);
+      expect(syncedCreds.locked_until).toBeNull();
+
+      const session2 = await repo.createUserSession({
+        sessionId: randomUUID(),
+        userId: user.user_id,
+        refreshTokenHash: hashSha256Hex('refresh-token-2'),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      });
+
+      const changedAt = new Date('2026-12-16T23:10:00.000Z');
+      await tx.user_credentials.update({
+        where: { user_id: user.user_id },
+        data: {
+          password_hash: newPasswordHash,
+          password_changed_at: changedAt,
+        },
+      });
+
+      const sessions = await tx.user_sessions.findMany({
+        where: {
+          session_id: { in: [session1.session_id, session2.session_id] },
+        },
+        select: { session_id: true, revoked_at: true },
+      });
+      expect(sessions).toHaveLength(2);
+      for (const s of sessions) {
+        expect(s.revoked_at?.getTime()).toBe(changedAt.getTime());
+      }
+    });
   });
 });

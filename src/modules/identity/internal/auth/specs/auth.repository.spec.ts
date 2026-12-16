@@ -331,4 +331,47 @@ describe('AuthenticationRepository', () => {
       },
     });
   });
+
+  it('creates user session in a single insert relying on DB trigger for credential sync', async () => {
+    const expiresAt = new Date('2026-12-31T10:00:00.000Z');
+    const createdAt = new Date('2026-12-16T23:00:00.000Z');
+    const createdSession = {
+      session_id: '11111111-1111-4111-8111-111111111111',
+      user_id: 42n,
+      expires_at: expiresAt,
+      created_at: createdAt,
+    };
+    const createMock = vi.fn().mockResolvedValue(createdSession);
+    const prisma = {
+      user_sessions: { create: createMock },
+    } as unknown as PrismaService;
+    const repo = new AuthenticationRepository(prisma);
+
+    const result = await repo.createUserSession({
+      sessionId: createdSession.session_id,
+      userId: 42n,
+      refreshTokenHash: 'a'.repeat(64),
+      expiresAt,
+      userAgent: 'vitest',
+      ipAddress: '127.0.0.1',
+    });
+
+    expect(result).toEqual(createdSession);
+    expect(createMock).toHaveBeenCalledWith({
+      data: {
+        session_id: createdSession.session_id,
+        user_id: 42n,
+        refresh_token_hash: 'a'.repeat(64),
+        expires_at: expiresAt,
+        user_agent: 'vitest',
+        ip_address: '127.0.0.1',
+      },
+      select: {
+        session_id: true,
+        user_id: true,
+        expires_at: true,
+        created_at: true,
+      },
+    });
+  });
 });

@@ -2,31 +2,24 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../../generated/prisma/client.js';
 import {
   account_status,
-  assignment_event_type,
   assignment_work_status,
-  concern_type,
   staff_status,
   staff_type,
 } from '../../../../generated/prisma/enums.js';
 import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import { throwIfOperationsPgRaiseError } from '../../public/operations-pg-error.js';
 import {
   ACTIVE_WORK_STATUSES,
   STAFF_TRANSITION_RULES,
-  canCancelFromStatus,
-  canCompleteFromFacadeStatus,
-  canReassignFromStatus,
   canStaffTransition,
-  requiredStaffTypeForConcern,
 } from './domain/assignment-rules.js';
 import type {
   AssignmentEventRecord,
   AssignmentRecord,
   AssignmentSummaryRecord,
   CancelAssignmentRepoInput,
-  CompleteAssignmentFromFacadeRepoInput,
-  CreateAssignmentRepoInput,
   DashboardStaffPreviewRecord,
   DashboardTaskPreviewRecord,
   KeysetPage,
@@ -34,27 +27,12 @@ import type {
   ListAssignmentsRepoInput,
   ListStaffAssignmentsSummaryRepoInput,
   ModeratorDashboardDataRecord,
-  ReassignAssignmentRepoInput,
   StaffDashboardDataRecord,
-  StaffTargetRecord,
   StaffTransitionRepoInput,
   UpdateAssignmentRepoInput,
 } from './assignments.types.js';
 
 type DbClient = PrismaService | Prisma.TransactionClient;
-
-const STAFF_TARGET_SELECT = {
-  staff_id: true,
-  status: true,
-  staff_type: true,
-  users: {
-    select: {
-      account_status: true,
-      user_name: true,
-      profiles: { select: { display_name: true } },
-    },
-  },
-} satisfies Prisma.staffSelect;
 
 const ASSIGNMENT_SUMMARY_SELECT = {
   assignment_id: true,
@@ -174,6 +152,8 @@ function toKeysetPage<T>(items: readonly T[], limit: number): KeysetPage<T> {
 }
 
 function mapAssignmentsPersistenceError(error: unknown): never {
+  throwIfOperationsPgRaiseError(error);
+
   const parsed = parsePrismaError(error);
   if (parsed?.kind === 'NOT_FOUND') {
     throw DomainError.notFound('ASSIGNMENT_NOT_FOUND', 'Assignment not found.');
@@ -198,37 +178,6 @@ function mapAssignmentsPersistenceError(error: unknown): never {
     }
   }
   throw error;
-}
-
-function assertStaffEligibleForConcern(
-  staff: StaffTargetRecord | null,
-  concernCode: concern_type,
-): asserts staff is StaffTargetRecord {
-  if (!staff) {
-    throw DomainError.notFound('STAFF_NOT_FOUND', 'Staff member not found.');
-  }
-  if (
-    staff.status !== staff_status.active ||
-    staff.users.account_status !== account_status.active
-  ) {
-    throw DomainError.validation(
-      'STAFF_INACTIVE',
-      'Staff member must be active to receive assignments.',
-      { staff_id: staff.staff_id.toString() },
-    );
-  }
-  const requiredType = requiredStaffTypeForConcern(concernCode);
-  if (staff.staff_type !== requiredType) {
-    throw DomainError.validation(
-      'STAFF_TYPE_MISMATCH',
-      `${concernCode} assignments require ${requiredType} staff.`,
-      {
-        concern_code: concernCode,
-        staff_type: staff.staff_type,
-        required_staff_type: requiredType,
-      },
-    );
-  }
 }
 
 /** Persistence layer for staff assignments, dashboard previews, and lifecycle audit events. */
@@ -405,74 +354,6 @@ export class AssignmentsRepository {
     }
   }
 
-  async createAssignment(
-    input: CreateAssignmentRepoInput,
-    externalTx?: Prisma.TransactionClient,
-  ): Promise<AssignmentRecord> {
-    const precheckDb: DbClient = externalTx ?? this.prisma;
-    const hasScheduleWindow =
-      input.scheduledStart !== undefined && input.scheduledEnd !== undefined;
-
-    try {
-      const staff = await precheckDb.staff.findUnique({
-        where: { staff_id: input.staffId },
-        select: STAFF_TARGET_SELECT,
-      });
-      assertStaffEligibleForConcern(staff, input.concernCode);
-
-      const performWrite = async (db: DbClient): Promise<AssignmentRecord> => {
-        if (
-          input.scheduledStart !== undefined &&
-          input.scheduledEnd !== undefined
-        ) {
-          await this.assertNoScheduleConflict(
-            db,
-            input.staffId,
-            input.scheduledStart,
-            input.scheduledEnd,
-          );
-        }
-
-        return await db.staff_assignments.create({
-          data: {
-            staff_id: input.staffId,
-            assigned_by_mod_id: input.assignedByModId ?? null,
-            concern_code: input.concernCode,
-            work_status: assignment_work_status.assigned,
-            priority: input.priority,
-            scheduled_start: input.scheduledStart ?? null,
-            scheduled_end: input.scheduledEnd ?? null,
-            due_at: input.dueAt ?? null,
-            notes: input.notes ?? null,
-            assignment_events: {
-              create: {
-                event_type: assignment_event_type.created,
-                from_status: null,
-                to_status: assignment_work_status.assigned,
-                from_staff_id: null,
-                to_staff_id: input.staffId,
-                actor_user_id: input.actorUserId ?? null,
-                note: input.notes ?? null,
-              },
-            },
-          },
-          select: ASSIGNMENT_SELECT,
-        });
-      };
-
-      if (externalTx) {
-        return await performWrite(externalTx);
-      }
-      if (hasScheduleWindow) {
-        return await this.prisma.$transaction(async (tx) => performWrite(tx));
-      }
-      return await performWrite(this.prisma);
-    } catch (error: unknown) {
-      if (error instanceof DomainError) throw error;
-      mapAssignmentsPersistenceError(error);
-    }
-  }
-
   async findAssignments(
     input: ListAssignmentsRepoInput,
   ): Promise<KeysetPage<AssignmentRecord>> {
@@ -642,101 +523,6 @@ export class AssignmentsRepository {
     }
   }
 
-  async reassignAssignment(
-    input: ReassignAssignmentRepoInput,
-  ): Promise<AssignmentRecord> {
-    try {
-      const [current, nextStaff] = await Promise.all([
-        this.prisma.staff_assignments.findUnique({
-          where: { assignment_id: input.assignmentId },
-          select: ASSIGNMENT_PRECHECK_SELECT,
-        }),
-        this.prisma.staff.findUnique({
-          where: { staff_id: input.toStaffId },
-          select: STAFF_TARGET_SELECT,
-        }),
-      ]);
-
-      if (!current) {
-        throw DomainError.notFound(
-          'ASSIGNMENT_NOT_FOUND',
-          'Assignment not found.',
-        );
-      }
-      if (current.row_version !== input.rowVersion) {
-        throw DomainError.conflict(
-          'ASSIGNMENT_VERSION_CONFLICT',
-          'Assignment has been modified; refresh and retry.',
-        );
-      }
-      if (!canReassignFromStatus(current.work_status)) {
-        throw DomainError.conflict(
-          'INVALID_ASSIGNMENT_TRANSITION',
-          `Cannot reassign assignment in '${current.work_status}' status.`,
-        );
-      }
-      if (input.toStaffId === current.staff_id) {
-        throw DomainError.conflict(
-          'SAME_STAFF_REASSIGNMENT',
-          'Target staff member is already assigned to this task.',
-        );
-      }
-
-      assertStaffEligibleForConcern(nextStaff, current.concern_code);
-
-      const nextStart =
-        input.scheduledStart !== undefined
-          ? input.scheduledStart
-          : current.scheduled_start;
-      const nextEnd =
-        input.scheduledEnd !== undefined
-          ? input.scheduledEnd
-          : current.scheduled_end;
-
-      const now = new Date();
-      return await this.runScheduledUpdate(
-        input.assignmentId,
-        input.rowVersion,
-        input.toStaffId,
-        nextStart,
-        nextEnd,
-        {
-          staff: { connect: { staff_id: input.toStaffId } },
-          work_status: assignment_work_status.assigned,
-          assigned_at: now,
-          accepted_at: null,
-          started_at: null,
-          completed_at: null,
-          closed_at: null,
-          closure_reason: null,
-          outcome_summary: null,
-          ...(input.scheduledStart !== undefined
-            ? { scheduled_start: input.scheduledStart }
-            : {}),
-          ...(input.scheduledEnd !== undefined
-            ? { scheduled_end: input.scheduledEnd }
-            : {}),
-          ...(input.dueAt !== undefined ? { due_at: input.dueAt } : {}),
-          row_version: { increment: 1 },
-          assignment_events: {
-            create: {
-              event_type: assignment_event_type.reassigned,
-              from_status: current.work_status,
-              to_status: assignment_work_status.assigned,
-              from_staff_id: current.staff_id,
-              to_staff_id: input.toStaffId,
-              actor_user_id: input.actorUserId,
-              note: input.reason,
-            },
-          },
-        },
-      );
-    } catch (error: unknown) {
-      if (error instanceof DomainError) throw error;
-      mapAssignmentsPersistenceError(error);
-    }
-  }
-
   async cancelAssignment(
     input: CancelAssignmentRepoInput,
     externalTx?: Prisma.TransactionClient,
@@ -744,119 +530,20 @@ export class AssignmentsRepository {
     const db: DbClient = externalTx ?? this.prisma;
 
     try {
-      const current = await db.staff_assignments.findUnique({
+      await db.$queryRaw`
+        SELECT ops_cancel_staff_assignment(
+          ${input.assignmentId}::bigint,
+          ${input.actorUserId ?? null}::bigint,
+          ${input.closureReason}::text,
+          ${input.rowVersion ?? null}::int,
+          ${input.idempotentIfCancelled ?? false}::boolean
+        )
+      `;
+
+      return await db.staff_assignments.findUniqueOrThrow({
         where: { assignment_id: input.assignmentId },
         select: ASSIGNMENT_SELECT,
       });
-      if (!current) {
-        throw DomainError.notFound(
-          'ASSIGNMENT_NOT_FOUND',
-          'Assignment not found.',
-        );
-      }
-      if (
-        input.rowVersion !== undefined &&
-        current.row_version !== input.rowVersion
-      ) {
-        throw DomainError.conflict(
-          'ASSIGNMENT_VERSION_CONFLICT',
-          'Assignment has been modified; refresh and retry.',
-        );
-      }
-      if (
-        input.idempotentIfCancelled &&
-        current.work_status === assignment_work_status.cancelled
-      ) {
-        return current;
-      }
-      if (!canCancelFromStatus(current.work_status)) {
-        throw DomainError.conflict(
-          'INVALID_ASSIGNMENT_TRANSITION',
-          `Cannot cancel assignment in '${current.work_status}' status.`,
-        );
-      }
-
-      const now = new Date();
-      return await this.updateWithOptimisticLock(
-        db,
-        input.assignmentId,
-        current.row_version,
-        {
-          work_status: assignment_work_status.cancelled,
-          closed_at: now,
-          closure_reason: input.closureReason,
-          row_version: { increment: 1 },
-          assignment_events: {
-            create: {
-              event_type: assignment_event_type.cancelled,
-              from_status: current.work_status,
-              to_status: assignment_work_status.cancelled,
-              from_staff_id: null,
-              to_staff_id: null,
-              actor_user_id: input.actorUserId ?? null,
-              note: input.closureReason,
-            },
-          },
-        },
-      );
-    } catch (error: unknown) {
-      if (error instanceof DomainError) throw error;
-      mapAssignmentsPersistenceError(error);
-    }
-  }
-
-  async completeAssignmentFromFacade(
-    input: CompleteAssignmentFromFacadeRepoInput,
-    externalTx?: Prisma.TransactionClient,
-  ): Promise<AssignmentRecord> {
-    const db: DbClient = externalTx ?? this.prisma;
-
-    try {
-      const current = await db.staff_assignments.findUnique({
-        where: { assignment_id: input.assignmentId },
-        select: ASSIGNMENT_SELECT,
-      });
-      if (!current) {
-        throw DomainError.notFound(
-          'ASSIGNMENT_NOT_FOUND',
-          'Assignment not found.',
-        );
-      }
-      if (current.work_status === assignment_work_status.completed) {
-        return current;
-      }
-      if (!canCompleteFromFacadeStatus(current.work_status)) {
-        throw DomainError.conflict(
-          'INVALID_ASSIGNMENT_TRANSITION',
-          `Cannot complete assignment in '${current.work_status}' status.`,
-        );
-      }
-
-      const now = new Date();
-      return await this.updateWithOptimisticLock(
-        db,
-        input.assignmentId,
-        current.row_version,
-        {
-          work_status: assignment_work_status.completed,
-          completed_at: now,
-          closed_at: now,
-          outcome_summary:
-            input.outcomeSummary ?? current.outcome_summary ?? null,
-          row_version: { increment: 1 },
-          assignment_events: {
-            create: {
-              event_type: assignment_event_type.completed,
-              from_status: current.work_status,
-              to_status: assignment_work_status.completed,
-              from_staff_id: null,
-              to_staff_id: null,
-              actor_user_id: input.actorUserId ?? null,
-              note: input.outcomeSummary ?? null,
-            },
-          },
-        },
-      );
     } catch (error: unknown) {
       if (error instanceof DomainError) throw error;
       mapAssignmentsPersistenceError(error);
@@ -1076,7 +763,7 @@ export class AssignmentsRepository {
     scheduledEnd: Date,
     excludeAssignmentId?: bigint,
   ): Promise<void> {
-    const conflicts = await db.staff_assignments.count({
+    const conflict = await db.staff_assignments.findFirst({
       where: {
         staff_id: staffId,
         work_status: { in: [...ACTIVE_WORK_STATUSES] },
@@ -1086,9 +773,10 @@ export class AssignmentsRepository {
           ? { assignment_id: { not: excludeAssignmentId } }
           : {}),
       },
+      select: { assignment_id: true },
     });
 
-    if (conflicts > 0) {
+    if (conflict) {
       throw DomainError.conflict(
         'STAFF_SCHEDULE_CONFLICT',
         'Staff member already has an overlapping scheduled assignment.',
