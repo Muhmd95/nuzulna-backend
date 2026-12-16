@@ -4,17 +4,23 @@ NestJS modular monolith for the Nuzulna apartment rental learning project.
 
 ## Current state
 
-The runnable foundation contains nine business modules, internal sub-modules,
-the technical platform (including `platform/notifications`), environment validation,
-and an HTTP health endpoint. Each internal module has a controller, service, and
-repository wired through Nest dependency injection.
-Business operations, authentication, and persistence are not implemented yet.
-Empty controllers expose no business endpoints.
+The NestJS modular monolith exposes **118 route handlers across 87 paths** in [docs/openapi.yml](docs/openapi.yml) across `Identity`, `Admin`, `Operations`, `Properties`, and `Discovery`.
 
-**Selected:** TypeScript, NestJS, PostgreSQL (`pg`), modular monolith; Prisma is used only as the SQL migration runner.
-**Active database schema (`0001`–`0010`):** 31 tables across six modules (`Identity`, `Operations`, `Properties`, `Rentals`, `Viewings`, `Reviews`).
-**Planned in ERD (no tables migrated yet):** `Discovery` (`HOUSE_WANTING_POST`, `PROPOSAL`), `Platform/notifications` (`NOTIFICATION`), and `Properties` campus proximity (`NEAR`).
-**Deferred / empty scaffolds (removed from current ERD):** `Communication` and `Maintenance`.
+- **Live modules:** `Identity` (`/auth/*`, `/me/sessions*`, `/me/profile*`, `/users/:userId/profile`, `/me/landlord`), `Admin` (`/admin/users*`, `/admin/staff*`, `/admin/moderators*`, `/admin/admins*`, `/admin/amenities*`), `Operations` (`/operations/*`), `Properties` (`/apartments*`, `/me/apartments`, `/amenities*`, `/listings*`, `/me/listings`, `/moderation/listings`, `/verification-requests*`, `/moderation/verification-requests*`, `/staff/verification-requests*`), and `Discovery` (`/discovery/search`, `/discovery/matching`, `/discovery/posts*`, `/discovery/proposals*`).
+- **Remaining empty scaffolds (0 handlers):** `Rentals`, `Viewings`, `Reviews`, `Communication`, `Maintenance`, and `Platform/notifications`.
+- **Database stack:** TypeScript, NestJS, PostgreSQL (`pg`), Prisma Client + SQL migrations (`0001`–`20261212224500`).
+
+### Frontend Integration Guides
+
+| Guide | Scope |
+| :--- | :--- |
+| [Frontend_Auth_Guide.md](docs/endpoints/Frontend_Auth_Guide.md) | Registration, OTP verification, login, password reset, token refresh, sessions, and `/me/profile*` |
+| [Frontend_Operations_Guide.md](docs/endpoints/Frontend_Operations_Guide.md) | Moderator Portal, Staff Directory & Schedules, Staff Work Queue |
+| [Frontend_Properties_Inventory_Guide.md](docs/endpoints/Frontend_Properties_Inventory_Guide.md) | Landlord Apartments, Rooms, Photos, Amenities & Platform Directory |
+| [Frontend_Properties_Verification_Listings_Guide.md](docs/endpoints/Frontend_Properties_Verification_Listings_Guide.md) | Apartment Verification Requests, Dispatch, Decisions & Listings Lifecycle |
+| [Frontend_Discovery_Guide.md](docs/endpoints/Frontend_Discovery_Guide.md) | Public Listing Search, Housemate Matching, Housing-Wanted Posts & Proposals |
+| [Frontend_Admin_Guide.md](docs/endpoints/Frontend_Admin_Guide.md) | Super-Admin Users, Staff HR, Moderators, Admins & Amenities Catalog |
+| [openapi.yml](docs/openapi.yml) | Authoritative OpenAPI 3.0 contract (Swagger UI at `/api/docs` in non-production) |
 
 ## Requirements and setup
 
@@ -93,17 +99,18 @@ rolled back, so they do not persist rows in a shared development database.
 
 ## Business modules
 
-| Module | Internal modules | Current PostgreSQL tables |
-| --- | --- | --- |
-| Identity | auth, users, admin | `users`, `profiles`, `profile_languages`, `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`, `universities`, `campuses`, `landlords`, `staff`, `moderators`, `admins` |
-| Operations | assignments, schedules | `staff_assignments`, `assignment_events` |
-| Properties | inventory, listings, verification | `apartments`, `apartment_photos`, `rooms`, `amenities`, `apartment_amenities`, `verification_requests`, `apartment_verifications`, `listings` *(planned in ERD: `NEAR`)* |
-| Rentals | applications, contracts, availability, stays, extensions, landlord-intake | `rental_applications`, `contracts`, `contract_events`, `extension_requests` *(availability & overlaps query `contracts` directly)* |
-| Viewings | requests, scheduling | `viewing_requests`, `viewing_appointments` |
-| Reviews | property-reviews, people-reviews | `property_reviews`, `person_reviews` |
-| Discovery | search, matching, posts, proposals | *None yet* *(planned in ERD: `HOUSE_WANTING_POST`, `PROPOSAL`)* |
-| Communication | conversations, messages | *None (empty scaffold; deferred)* |
-| Maintenance | requests | *None (empty scaffold; deferred)* |
+| Module | Internal modules | Current PostgreSQL tables / views | Status |
+| --- | --- | --- | --- |
+| Identity | auth, users | `users`, `profiles`, `profile_languages`, `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`, `universities`, `campuses`, `landlords`, `staff`, `moderators`, `admins` | Live |
+| Admin | management | Uses Identity & Properties via facades (`v_admin_staff_overview`) | Live |
+| Operations | assignments, schedules | `staff_assignments`, `assignment_events`, `v_moderator_staff_directory` | Live |
+| Properties | inventory, listings, verification | `apartments`, `apartment_photos`, `rooms`, `amenities`, `apartment_amenities`, `verification_requests`, `apartment_verifications`, `listings` *(planned in ERD: `NEAR`)* | Live |
+| Discovery | search, matching, posts, proposals | `housing_wanted_posts`, `accommodation_proposals` *(plus `PropertiesFacade` & `IdentityFacade`)* | Live |
+| Rentals | applications, contracts, availability, stays, extensions, landlord-intake | `rental_applications`, `contracts`, `contract_events`, `extension_requests` *(schema migrated; handlers pending)* | Scaffold |
+| Viewings | requests, scheduling | `viewing_requests`, `viewing_appointments` *(schema migrated; handlers pending)* | Scaffold |
+| Reviews | property-reviews, people-reviews | `property_reviews`, `person_reviews` *(schema migrated; handlers pending)* | Scaffold |
+| Communication | conversations, messages | *None (empty scaffold; deferred)* | Scaffold |
+| Maintenance | requests | *None (empty scaffold; deferred)* | Scaffold |
 
 Inside each internal module:
 

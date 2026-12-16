@@ -36,7 +36,7 @@ sequenceDiagram
     Moderator->>Ops: GET /api/v1/operations/staff?concern_code=verification
     Ops-->>Moderator: Active field staff ordered by workload
 
-    Moderator->>Prop: POST /api/v1/verification-requests/:requestId/assign
+    Moderator->>Prop: POST /api/v1/moderation/verification-requests/:requestId/assign
     Prop->>Ops: OperationsFacade.createAssignment(concern_code='verification', tx)
     Ops-->>Prop: StaffAssignmentSummary (assignment_id)
     Prop-->>Moderator: 200 OK (status = assigned, assignment_id set)
@@ -119,7 +119,7 @@ sequenceDiagram
         Ops-->>Moderator: Scheduled slots in window
     end
 
-    Moderator->>Prop: POST /api/v1/verification-requests/:requestId/assign
+    Moderator->>Prop: POST /api/v1/moderation/verification-requests/:requestId/assign
     Prop->>DB: BEGIN TRANSACTION
     Prop->>DB: Verify verification_requests.status === 'pending'
     Prop->>Ops: OperationsFacade.createAssignment(input, tx)
@@ -139,7 +139,7 @@ sequenceDiagram
    - `Operations` filters `v_moderator_staff_directory` to `staff_status = 'active'`, `account_status = 'active'`, and `staff_type = 'field'` (required for `concern_code = 'verification'`), excluding HR fields (`salary`, `hire_date`, `national_id`).
    - Moderator can optionally inspect a staff member's calendar via `GET /api/v1/operations/staff/:staffId/schedule?from=...&to=...`.
 3. **Create & Link Assignment Atomically (`Properties -> OperationsFacade`):**
-   - Moderator calls `POST /api/v1/verification-requests/:requestId/assign` with:
+   - Moderator calls `POST /api/v1/moderation/verification-requests/:requestId/assign` with:
      ```json
      {
        "staff_id": "18",
