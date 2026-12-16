@@ -362,14 +362,14 @@ describe('ListingsService', () => {
 
     repositoryMock.findApartmentAccessInfo.mockResolvedValueOnce(null);
     await expect(
-      service.listApartmentListings('50', { limit: 25 }),
+      service.listApartmentListings('50', { limit: 20 }),
     ).rejects.toMatchObject({
       code: 'APARTMENT_NOT_FOUND',
       category: 'NOT_FOUND',
     });
 
     await expect(
-      service.listModerationListings(LANDLORD, { limit: 25 }),
+      service.listModerationListings(LANDLORD, { limit: 20 }),
     ).rejects.toMatchObject({
       code: 'INSUFFICIENT_ROLE',
       category: 'FORBIDDEN',
@@ -381,9 +381,10 @@ describe('ListingsService', () => {
     });
     const modPage = await service.listModerationListings(MODERATOR, {
       listing_status: 'paused',
-      limit: 25,
+      limit: 20,
     });
     expect(modPage.items).toHaveLength(1);
+    expect(modPage.has_more).toBe(false);
     expect(modPage.items[0]?.listing_status).toBe('paused');
   });
 

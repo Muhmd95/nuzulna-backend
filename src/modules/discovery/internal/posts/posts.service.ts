@@ -108,6 +108,7 @@ export class PostsService {
         ),
       ),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListPostsResponseDto);
   }
 
@@ -135,6 +136,7 @@ export class PostsService {
         ),
       ),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListPostsResponseDto);
   }
 

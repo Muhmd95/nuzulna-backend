@@ -125,7 +125,7 @@ describe('Listings DTO schemas', () => {
 
   it('validates keyset cursor pairs and bounds on listing query DTOs', () => {
     expect(ListMyListingsQuerySchema.safeParse({}).data).toMatchObject({
-      limit: 25,
+      limit: 20,
     });
     expect(
       ListMyListingsQuerySchema.safeParse({

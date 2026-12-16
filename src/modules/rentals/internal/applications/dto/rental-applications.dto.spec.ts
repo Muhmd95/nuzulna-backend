@@ -84,7 +84,7 @@ describe('Rental Applications DTO schemas', () => {
 
   it('validates keyset cursors, boolean coercion, and date bounds on application queries', () => {
     expect(ListMyApplicationsQuerySchema.safeParse({}).data).toMatchObject({
-      limit: 25,
+      limit: 20,
     });
 
     expect(

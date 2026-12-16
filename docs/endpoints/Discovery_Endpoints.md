@@ -59,7 +59,7 @@ flowchart TD
   Repo --> Facade["PropertiesFacade.searchPublicListingsKeyset"]
   Facade --> Props["ListingsService -> ListingsRepository (listings, apartments, rooms, apartment_photos, apartment_amenities)"]
   Props --> Map["SearchService.toSearchListingResponse"]
-  Map --> Res["SearchListingsResponseDto (items + next_cursor)"]
+  Map --> Res["SearchListingsResponseDto (items + next_cursor + has_more)"]
 ```
 
 - **Auth:** `@Public()` — open to unauthenticated guests and any signed-in role. Moved from `Properties` (`ListingsController`'s former `GET /listings`).
@@ -92,9 +92,9 @@ flowchart TD
 
 ### Response (`200 OK`)
 
-Returns `{ items, next_cursor }`:
+Returns `{ items, next_cursor, has_more }`:
 - Each item exposes `listing_id`, `apartment_id`, `room_number`, `title`, `rental_mode`, `description`, `rent`, `deposit`, `payment_frequency`, `rules`, `listing_status`, `published_at`, `paused_at`, `created_at`, `updated_at`, `apartment` (`apartment_id`, `neighborhood`, `city`, `floor_number`, `total_area_m2`, `bedroom_count`, `bathroom_count`, `furnished`, `rating`, ordered `photos`), and `room` (`apartment_id`, `room_number`, `capacity`, `area_m2`, `has_private_bathroom`, `furnished`, `description`, `created_at`, `updated_at`, or `null` for `whole` listings).
-- `next_cursor`: `{ after_published_at, after_id } | null`.
+- `next_cursor`: `{ after_published_at, after_id } | null`, plus `has_more` (`boolean`).
 
 ---
 

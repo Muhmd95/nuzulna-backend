@@ -666,6 +666,7 @@ export class ViewingsService {
         ),
       ),
       next_cursor: toNextCursorDto(nextCursor),
+      has_more: nextCursor !== null,
     } satisfies ListViewingsResponseDto);
   }
 

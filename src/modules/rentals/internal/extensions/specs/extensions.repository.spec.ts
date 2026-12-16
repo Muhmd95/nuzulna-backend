@@ -75,7 +75,7 @@ describe('ExtensionsRepository', () => {
 
     const staffEmpty = await repo.findStaffExtensionsKeyset({
       assignmentIds: [],
-      limit: 25,
+      limit: 20,
     });
     expect(staffEmpty).toEqual({ items: [], nextCursor: null });
     expect(findMany).toHaveBeenCalledTimes(1);

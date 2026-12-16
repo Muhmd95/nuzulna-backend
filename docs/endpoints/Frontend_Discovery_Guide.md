@@ -293,7 +293,7 @@ function buildQuery(
 export const discoveryApi = {
   searchListings: (params: Record<string, string | number | boolean | string[] | undefined> = {}) =>
     apiFetch(`/discovery/search${buildQuery(params)}`).then((r) =>
-      parseJson<{ items: SearchListingItem[]; next_cursor: SearchPublishedCursor | null }>(r),
+      parseJson<{ items: SearchListingItem[]; next_cursor: SearchPublishedCursor | null; has_more: boolean }>(r),
     ),
 
   matchPeople: (params: Record<string, string | number | boolean | undefined> = {}) =>
@@ -303,7 +303,7 @@ export const discoveryApi = {
 
   listOpenPosts: (params: Record<string, string | number | undefined> = {}) =>
     apiFetch(`/discovery/posts${buildQuery(params)}`).then((r) =>
-      parseJson<{ items: PostItem[]; next_cursor: { after_created_at: string; after_id: string } | null }>(r),
+      parseJson<{ items: PostItem[]; next_cursor: { after_created_at: string; after_id: string } | null; has_more: boolean }>(r),
     ),
 
   createPost: (body: CreatePostBody) =>

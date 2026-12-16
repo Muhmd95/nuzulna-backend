@@ -71,7 +71,7 @@ function createSut() {
 describe('InventoryController', () => {
   it('delegates amenities catalog endpoints', async () => {
     const { controller, serviceMock } = createSut();
-    const listQuery = { limit: 25 } as ListAmenitiesQueryDto;
+    const listQuery = { limit: 20 } as ListAmenitiesQueryDto;
 
     await controller.listAmenities(listQuery);
     await controller.getAmenityById({ amenityId: '3' });

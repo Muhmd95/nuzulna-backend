@@ -58,7 +58,7 @@ describe('Extensions DTO schemas', () => {
 
   it('validates keyset cursors, boolean coercion, and filters on extension queries', () => {
     expect(ListMyExtensionsQuerySchema.safeParse({}).data).toMatchObject({
-      limit: 25,
+      limit: 20,
     });
 
     expect(

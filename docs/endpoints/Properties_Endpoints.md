@@ -338,7 +338,7 @@ All list endpoints use **keyset pagination** on `(created_at, id)` (while public
 
 ```text
 GET /discovery/search?after_published_at=2026-11-20T12:00:00Z&after_id=420&limit=20
-GET /me/apartments?after_created_at=2026-11-20T12:00:00Z&after_id=105&limit=25
+GET /me/apartments?after_created_at=2026-11-20T12:00:00Z&after_id=105&limit=20
 ```
 
 ---
