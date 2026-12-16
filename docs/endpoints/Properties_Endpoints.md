@@ -45,7 +45,7 @@ Properties Module
 └── properties.facade.ts    ← Public cross-module contract for Rentals, Viewings, Discovery, Reviews (no HTTP endpoints)
 ```
 
-> **Controller Prefix Note:** The initial NestJS scaffold sets `@Controller('properties/inventory')`, `@Controller('properties/verification')`, and `@Controller('properties/listings')` with no route handlers yet. Just like [Identity_Endpoints.md](./Identity_Endpoints.md), this specification uses clean resource-oriented paths under `/api/v1` grouped by the owning internal sub-module. When implementing handlers, align controller/method route paths to these routes and update `docs/openapi.yml`.
+> **Controller Status:** All three sub-module controllers (`InventoryController`, `VerificationController`, `ListingsController`) are implemented and live under `/api/v1` (with `/admin/amenities*` served by `Admin` via `PropertiesFacade`). Public catalog search (`GET /discovery/search`) lives in [Discovery_Endpoints.md](./Discovery_Endpoints.md); see [Frontend_Properties_Inventory_Guide.md](./Frontend_Properties_Inventory_Guide.md) and [Frontend_Properties_Verification_Listings_Guide.md](./Frontend_Properties_Verification_Listings_Guide.md) for frontend integration.
 
 ---
 
@@ -57,7 +57,7 @@ flowchart TD
     APT --> DETAILS["Add media & structure:<br/>POST /apartments/:id/photos/upload-url + POST .../photos<br/>POST /apartments/:id/rooms<br/>PUT /apartments/:id/amenities"]
     DETAILS --> VREQ["POST /apartments/:id/verification-requests<br/>status = pending"]
     VREQ --> MODQ["Moderator: GET /moderation/verification-requests"]
-    MODQ --> ASSIGN["Moderator: POST /verification-requests/:requestId/assign<br/>OperationsFacade → staff_assignments (concern = verification)<br/>status → assigned"]
+    MODQ --> ASSIGN["Moderator: POST /moderation/verification-requests/:requestId/assign<br/>OperationsFacade → staff_assignments (concern = verification)<br/>status → assigned"]
     MODQ -->|"Pre-inspection rejection"| REJECT_PRE["Moderator: POST /staff/verification-requests/:requestId/reject<br/>status → cancelled (cancel_reason set)<br/>NO row added to apartment_verifications"]
     ASSIGN --> INSPECT{Inspection outcome?}
 
@@ -96,7 +96,7 @@ flowchart TD
     L([Landlord]) --> REQ["POST /apartments/:apartmentId/verification-requests<br/>status = pending, assignment_id = NULL"]
     REQ -->|"Landlord withdraws"| CANCEL1["POST /verification-requests/:requestId/cancel<br/>status → cancelled, cancelled_at stamped<br/>NO apartment_verifications row"]
     REQ -->|"Moderator rejects"| REJECT1["POST /staff/verification-requests/:requestId/reject<br/>status → cancelled, cancel_reason stamped<br/>NO apartment_verifications row"]
-    REQ -->|"Moderator dispatches"| DISPATCH["POST /verification-requests/:requestId/assign<br/>Creates staff_assignments via OperationsFacade<br/>status → assigned, assignment_id NOT NULL"]
+    REQ -->|"Moderator dispatches"| DISPATCH["POST /moderation/verification-requests/:requestId/assign<br/>Creates staff_assignments via OperationsFacade<br/>status → assigned, assignment_id NOT NULL"]
     DISPATCH -->|"Landlord / Mod cancels"| CANCEL2["POST /verification-requests/:requestId/cancel<br/>status → cancelled + cancel linked assignment<br/>NO apartment_verifications row"]
     DISPATCH -->|"Rejected on inspection"| REJECT2["POST /staff/verification-requests/:requestId/reject<br/>status → cancelled, cancel_reason stamped + close assignment<br/>NO apartment_verifications row"]
     DISPATCH -->|"Passed inspection"| PASS["POST /staff/verification-requests/:requestId/verify<br/>Writes apartment_verifications (PK = request_id, result = passed)<br/>status → completed + completes staff_assignments"]
@@ -197,7 +197,7 @@ Binary image bytes are never stored in PostgreSQL; images are uploaded via `mult
 | --- | --- | --- | --- | --- |
 | `POST` | `/apartments/:apartmentId/verification-requests` | Bearer (owner) | Submit a physical inspection request (`status = 'pending'`, `assignment_id = NULL`). Body: `{ requested_date?, notes? }`. `409` if an open (`pending`/`assigned`) request already exists for this apartment | `verification_requests`, `apartments` (check) |
 | `GET` | `/apartments/:apartmentId/verification-requests` | Bearer (owner/mod/admin) | List verification requests for an apartment (newest first), including `cancel_reason` for cancelled/rejected requests and linked `apartment_verifications` if completed | `verification_requests`, `apartment_verifications` |
-| `GET` | `/verification-requests/:requestId` | Bearer (owner/mod/admin) | Get single verification request, `assignment_id` reference, rejection/cancel reason (if any), and attached `apartment_verifications` record when passed | `verification_requests`, `apartment_verifications` |
+| `GET` | `/verification-requests/:requestId` | Bearer (owner) | Get single verification request, `assignment_id` reference, rejection/cancel reason (if any), and attached `apartment_verifications` record when passed | `verification_requests`, `apartment_verifications` |
 | `POST` | `/verification-requests/:requestId/cancel` | Bearer (owner/mod/admin) | Withdraw/cancel an open request (`status IN ('pending', 'assigned')`). Body: `{ cancel_reason? }`. Sets `status = 'cancelled'`, `cancelled_at = now()`; cancels linked `staff_assignments` via `OperationsFacade` if assigned. **Adds no row to `apartment_verifications`.** `422` if already `completed`/`cancelled` | `verification_requests` |
 
 ## 2.2 Moderation Queue & Staff Dispatch
@@ -205,9 +205,9 @@ Binary image bytes are never stored in PostgreSQL; images are uploaded via `mult
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
 | `GET` | `/moderation/verification-requests` | Bearer (mod [`can_verify_apartments`] / admin) | Supervisory queue of verification requests across apartments. Filters: `status` (`pending`, `assigned`, `completed`, `cancelled`), `apartment_id`, `created_at` range. Keyset on `(created_at, id)` | `verification_requests`, `apartments`, `apartment_verifications` |
-| `POST` | `/verification-requests/:requestId/assign` | Bearer (mod [`can_assign_staff` & `can_verify_apartments`] / admin) | Dispatch field staff. Body: `{ staff_id, scheduled_start?, scheduled_end?, due_at?, priority?, notes? }`. Calls `OperationsFacade.createAssignment` (`concern_code = 'verification'`), attaches `assignment_id`, sets `status = 'assigned'`. `422` if request not `pending` | `verification_requests` |
+| `POST` | `/moderation/verification-requests/:requestId/assign` | Bearer (mod [`can_assign_staff` & `can_verify_apartments`] / admin) | Dispatch field staff. Body: `{ staff_id, scheduled_start?, scheduled_end?, due_at?, priority?, notes? }`. Calls `OperationsFacade.createAssignment` (`concern_code = 'verification'`), attaches `assignment_id`, sets `status = 'assigned'`. `422` if request not `pending` | `verification_requests` |
 | `GET` | `/staff/verification-requests` | Bearer (staff) | List verification requests linked to the calling staff member's assignments (resolved via `OperationsFacade`). Filters: `status` | `verification_requests`, `apartments` |
-| `GET` | `/staff/verification-requests/:requestId` | Bearer (assigned staff/mod/admin) | Get single verification request for staff inspection (`assignment_id`, notes, rejection/cancel reason, and attached `apartment_verifications` if passed; staff ownership validated via `OperationsFacade`) | `verification_requests`, `apartment_verifications` |
+| `GET` | `/staff/verification-requests/:requestId` | Bearer (assigned staff) | Get single verification request for staff inspection (`assignment_id`, notes, rejection/cancel reason, and attached `apartment_verifications` if passed; staff ownership validated via `OperationsFacade`) | `verification_requests`, `apartment_verifications` |
 
 ## 2.3 Verification Decisions & Records
 
@@ -230,17 +230,18 @@ Binary image bytes are never stored in PostgreSQL; images are uploaded via `mult
 | --- | --- | --- | --- | --- |
 | `POST` | `/listings` | Bearer (landlord) | Create and publish a listing (`listing_status = 'published'`). Body: `{ apartment_id, rental_mode, room_number?, title, description, rent, deposit, payment_frequency?, rules? }`. **Requires a passed `apartment_verifications` record (`result = 'passed'`, `422` if unverified)**; validates `whole` vs `rooms` (`chk_listings_room_mode` & `fk_listings_room`); blocks duplicate non-archived listing for the same apartment/room (`409`) | `listings`, `apartments`, `rooms` (check), `verification_requests` + `apartment_verifications` (check) |
 | `GET` | `/me/listings` | Bearer (landlord) | List the authenticated landlord's listings across all statuses (`published`, `paused`, `archived`). Filters: `listing_status`, `rental_mode`, `apartment_id`. Keyset on `(created_at, id)` | `listings`, `apartments` |
-| `GET` | `/apartments/:apartmentId/listings` | Public / Optional Bearer | List listings for a specific apartment. Public callers see `published` only; owner, moderator (`can_moderate_listings`), and admin see all statuses | `listings` |
+| `GET` | `/apartments/:apartmentId/listings` | Public | List **published** listings for a specific apartment (`listing_status = 'published'`). Landlords use `GET /me/listings` and moderators/admins use `GET /moderation/listings` for non-published statuses | `listings` |
 | `PATCH` | `/listings/:listingId` | Bearer (owner/admin) | Partial update of mutable commercial/descriptive fields (`title`, `description`, `rent`, `deposit`, `payment_frequency`, `rules`). **`apartment_id`, `room_number`, and `rental_mode` are immutable.** Existing `contracts` keep their agreed snapshot (Rule B02) | `listings` |
 | `PATCH` | `/listings/:listingId/status` | Bearer (owner/mod [`can_moderate_listings`]/admin) | Transition `listing_status` (`published` ↔ `paused` → `archived`). Body: `{ listing_status }`. Resuming `paused → published` re-checks that a passed `apartment_verifications` record exists (`result = 'passed'`) and clears `paused_at`; `paused` stamps `paused_at = now()`; `archived` is terminal (`422` to reopen) | `listings`, `verification_requests` + `apartment_verifications` (check on resume) |
 | `DELETE` | `/listings/:listingId` | Bearer (owner/admin) | Hard delete listing if no `contracts` exist via `rental_applications`. **Blocked (`409 Conflict`)** when contracts exist (`ON DELETE RESTRICT`) — use `listing_status = 'archived'` instead | `listings` |
 
-## 3.2 Public Listing Catalog & Detail
+## 3.2 Public Listing Detail *(Catalog search moved to `Discovery`)*
+
+> Public multi-filter listing catalog search moved to `GET /discovery/search` ([Discovery_Endpoints.md](./Discovery_Endpoints.md)).
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
-| `GET` | `/listings` | Public | Keyset-paginated catalog of `published` listings (`listing_status = 'published'`). Basic filters: `city`, `neighborhood`, `rental_mode`, `payment_frequency`, `min_rent`, `max_rent`, `furnished`. Keyset on `(published_at, id)` *(date-availability search lives in `Discovery`)* | `listings`, `apartments`, `rooms`, `apartment_photos` |
-| `GET` | `/listings/:listingId` | Public / Optional Bearer | Detailed listing view with apartment specs, ordered `apartment_photos`, `amenities`, and `rooms` details (if `rental_mode = 'rooms'`). Non-published listings (`paused`/`archived`) are visible only to owner, moderator (`can_moderate_listings`), or admin (`404` otherwise). Never exposes private landlord contact info (Rule B03) | `listings`, `apartments`, `rooms`, `apartment_photos`, `apartment_amenities`, `amenities` |
+| `GET` | `/listings/:listingId` | Public | Detailed listing view for a **published** listing (`listing_status = 'published'`, `404` otherwise) with apartment specs, ordered `apartment_photos`, `amenities`, and `rooms` details (if `rental_mode = 'rooms'`). Never exposes private landlord contact info (Rule B03) | `listings`, `apartments`, `rooms`, `apartment_photos`, `apartment_amenities`, `amenities` |
 
 ## 3.3 Moderation Queue
 
@@ -273,7 +274,7 @@ pending (default, assignment_id IS NULL)
    ├── POST /verification-requests/:requestId/cancel ──► cancelled (withdrawn; NO apartment_verifications row)
    ├── POST /staff/verification-requests/:requestId/reject ──► cancelled (rejected pre-inspection; cancel_reason set; NO apartment_verifications row)
    │
-   ▼  POST /verification-requests/:requestId/assign (via OperationsFacade)
+   ▼  POST /moderation/verification-requests/:requestId/assign (OperationsFacade)
 assigned (assignment_id NOT NULL)
    │
    ├── POST /verification-requests/:requestId/cancel ──► cancelled (cancels assignment; NO apartment_verifications row)
@@ -333,10 +334,10 @@ published (default, published_at set, paused_at = NULL) ◄────┐
 
 # Pagination
 
-All list endpoints use **keyset pagination** on `(created_at, id)` (or `(published_at, id)` on the public listing catalog) — never `LIMIT/OFFSET`:
+All list endpoints use **keyset pagination** on `(created_at, id)` (while public catalog search lives at `GET /discovery/search` on `(published_at, id)`) — never `LIMIT/OFFSET`:
 
 ```text
-GET /listings?after_published_at=2026-11-20T12:00:00Z&after_id=420&limit=25
+GET /discovery/search?after_published_at=2026-11-20T12:00:00Z&after_id=420&limit=20
 GET /me/apartments?after_created_at=2026-11-20T12:00:00Z&after_id=105&limit=25
 ```
 
@@ -347,10 +348,10 @@ GET /me/apartments?after_created_at=2026-11-20T12:00:00Z&after_id=105&limit=25
 | # | Internal Sub-module | Prefix(es) | Endpoints | Auth |
 | --- | --- | --- | ---:| --- |
 | 1 | `inventory` | `/apartments/*`, `/me/apartments`, `/amenities/*`, `/admin/amenities/*` | 26 | Mixed (2 public) |
-| 2 | `verification` | `/apartments/:id/verification*`, `/verification-requests/*`, `/moderation/verification-requests`, `/staff/verification-requests/*` | 12 | All authed |
-| 3 | `listings` | `/listings/*`, `/me/listings`, `/apartments/:id/listings`, `/moderation/listings` | 9 | Mixed (1 public, 2 public/optional-auth) |
+| 2 | `verification` | `/apartments/:id/verification*`, `/verification-requests/*`, `/moderation/verification-requests*`, `/staff/verification-requests/*` | 12 | All authed |
+| 3 | `listings` | `/listings/*`, `/me/listings`, `/apartments/:id/listings`, `/moderation/listings` | 8 | Mixed (2 public) |
 | 4 | `properties.facade.ts` & `public/` | *(none — cross-module boundary)* | 0 | — |
-| | **Total** | | **47** | |
+| | **Total** | | **46** | |
 
 ---
 

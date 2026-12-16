@@ -279,20 +279,20 @@ export async function uploadApartmentPhotos(
 
 ---
 
-## 7. Frontend Implementation Task Checklist (Current Sprint)
+## 7. Frontend Integration Notes & Checklist
 
-Auth and Profile are complete on the frontend. Use this checklist to align in-progress Operations work and implement the latest backend changes:
+All endpoints in this guide (**Properties Inventory**, **Admin Amenities**, **Operations**, and **Properties Verification & Listings (F5)**) are implemented and live on `trunk`. Use this checklist alongside [Frontend_Auth_Guide.md](Frontend_Auth_Guide.md), [Frontend_Operations_Guide.md](Frontend_Operations_Guide.md), and [Properties_Verification_Flow.md](Properties_Verification_Flow.md):
 
-### Track A — Operations Portal *(In Progress)*
-- [ ] Switch Operations API calls from mocks to live `/api/v1/operations/*` endpoints (now live on `trunk`).
+### Track A — Operations Portal
+- [ ] Connect Operations API calls to live `/api/v1/operations/*` endpoints.
 - [ ] Verify Moderator UI does not send or expect `scope` on moderator accounts.
 - [ ] Wire `staff_type` (`field` | `office`) filter and badge in `/moderator/staff` and assignment creation.
-- [ ] Keep **Pending Requests** dashboard card mocked until F5 (`Properties` verification/listings) and F7 (`Viewings`/`Rentals`) ship.
+- [ ] Wire **Pending Requests** verification items to `GET /moderation/verification-requests?status=pending` + `POST /moderation/verification-requests/:requestId/assign` (keep Viewings/Rentals pending queues mocked until F7 ships).
 
-### Track B — Admin Portal Updates *(New)*
+### Track B — Admin Portal (Amenities)
 - [ ] Add **Amenities Catalog** management screen under `/admin/amenities` using `GET /amenities`, `POST /admin/amenities`, `PATCH /admin/amenities/:amenityId`, and `DELETE /admin/amenities/:amenityId` (handle `409` when amenity is in use).
 
-### Track C — Properties Inventory *(New)*
+### Track C — Properties Inventory
 - [ ] Build **My Apartments** list (`/landlord/apartments`) with `GET /me/apartments`, filters, and keyset **"Load More"** pagination.
 - [ ] Build **Create / Edit Apartment** form (`POST /apartments`, `PATCH /apartments/:apartmentId`) and handle `422 BEDROOM_COUNT_BELOW_EXISTING_ROOMS`.
 - [ ] Build **Private Rooms** tab (`GET/POST/PATCH/DELETE .../rooms`) and handle `422 ROOM_HAS_ACTIVE_LISTING` on delete.

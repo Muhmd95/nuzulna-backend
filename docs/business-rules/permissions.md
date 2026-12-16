@@ -19,7 +19,7 @@ Two global `APP_GUARD`s are registered in order in `src/modules/identity/identit
 ## Database-Enforced Invariants
 
 - Disjoint role subtypes (`landlords`, `staff`, `moderators`, `admins`) against `users.role_type` via `BEFORE INSERT` triggers (`enforce_subtype_disjointness()`). `students` was dropped in migration `0010`.
-- `admins.permissions` was dropped in migration `0010` (`admins` acts as the unconditional super-role); `moderators` retains `scope` and granular `can_*` boolean flags.
+- `admins.permissions` was dropped in migration `0010` (`admins` acts as the unconditional super-role); `moderators` retains granular `can_*` boolean flags (`can_assign_staff`, `can_verify_apartments`, `can_moderate_reviews`, `can_moderate_listings`, `can_manage_users` — `scope` and `can_verify_students` were removed).
 - `users.national_id` is `NOT NULL` and unique (`^[23][0-9]{13}$`, migration `0013`).
 - `users.account_status` defaults to `'pending_verification'`; completing a profile inserts into `profiles` and automatically activates `incomplete_profile -> active` via `trg_profiles_activate_user` (migration `0016`).
 - Admin-provisioned `staff`, `moderators`, and `admins` are created directly as `active` with `email_verified_at` set.

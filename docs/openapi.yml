@@ -2739,12 +2739,12 @@ paths:
         "401":
           description: Missing or invalid Bearer token
         "403":
-          description: Owner, moderator, or admin access required
+          description: Apartment owner landlord access required
         "404":
           description: Verification request not found
       security:
         - JWT-auth: []
-      summary: Get a single verification request (owner, moderator, or admin)
+      summary: Get a single verification request (apartment owner landlord)
       tags:
         - Properties - Verification
   /api/v1/verification-requests/{requestId}/cancel:
@@ -2988,13 +2988,12 @@ paths:
         "401":
           description: Missing or invalid Bearer token
         "403":
-          description: Assigned staff, moderator, or admin access required
+          description: Assigned staff access required
         "404":
           description: Verification request not found
       security:
         - JWT-auth: []
-      summary: Get a single verification request for inspection (assigned staff,
-        moderator, or admin)
+      summary: Get a single verification request for inspection (assigned staff only)
       tags:
         - Properties - Verification
   /api/v1/staff/verification-requests/{requestId}/verify:
@@ -3924,15 +3923,6 @@ paths:
           schema:
             pattern: ^[1-9]\d*$
             type: string
-        - name: status
-          required: false
-          in: query
-          description: Optional filter by proposal status (submitted or withdrawn)
-          schema:
-            type: string
-            enum:
-              - submitted
-              - withdrawn
         - name: after_created_at
           required: false
           in: query

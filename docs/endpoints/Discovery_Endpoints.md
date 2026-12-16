@@ -1,6 +1,6 @@
 # Nuzulna — Discovery API Reference
 
-> **Base URL:** `/api/v1` (global URI versioning enabled in `main.ts`; Swagger UI at `/docs`).  
+> **Base URL:** `/api/v1` (global URI versioning enabled in `main.ts`; Swagger UI at `/api/docs`).  
 > **Auth Header:** `Authorization: Bearer <access_token>` (required unless marked **Public**).  
 > **Standard Status Codes:** `200` OK · `201` Created · `204` No Content · `400` Bad Request (Zod validation) · `401` Unauthorized · `403` Forbidden · `404` Not Found · `409` Conflict · `422` Unprocessable Entity (business rule violation) · `429` Too Many Requests
 
@@ -167,7 +167,7 @@ flowchart TD
 ```
 
 - **Owned Table:** `housing_wanted_posts` (`status` enum `housing_post_status`: `'open' | 'fulfilled' | 'expired'`).
-- **Role Rules:** Public discovery reads (`GET /discovery/posts`, `GET /discovery/posts/:postId`) require no JWT and only expose `open` posts. Creating, updating, transitioning status, deleting, and `/me` reads require `@Roles('standard')` plus post ownership (`post.author_id === caller`).
+- **Role Rules:** Public discovery reads (`GET /discovery/posts`, `GET /discovery/posts/:postId`) require no JWT and only expose `open` posts. Creating, updating, transitioning status, deleting, and `/me` reads require `@Roles('standard')` plus post ownership (`post.author_user_id === caller`).
 - **Author Enrichment:** Batch-loads `author` summary (`user_id`, `display_name`, `profile_picture_url`, `rating_value`) via `IdentityFacade.getPublicUserSummaries`.
 - **Internal Export:** `PostsModule` exports `PostsService` so `ProposalsService` can validate post existence, `open` status, and author ownership without bypassing module boundaries.
 
@@ -187,14 +187,14 @@ flowchart TD
 ### Key Request Details (`Posts`)
 
 - **`POST /discovery/posts` (`CreatePostDto`):**
-  - Required: `title` (`1..200`), `city` (`1..100`), `desired_rental_mode` (`whole` | `rooms`), `budget_max` (`0..99999999.99`), `desired_start` (`YYYY-MM-DD`).
-  - Optional: `neighborhood` (`1..100` or null), `budget_min` (`0..99999999.99` or null; must satisfy `budget_min <= budget_max`), `desired_end` (`YYYY-MM-DD` or null; must satisfy `desired_start < desired_end`), `body` (`1..5000` or null), `expires_at` (ISO-8601 datetime or null).
+  - Required: `title` (`1..200`), `city` (`1..100`), `desired_rental_mode` (`whole` | `rooms`), `budget_max` (`0..99999999.99`), `desired_start` (`ISO-8601 UTC datetime`).
+  - Optional (omit if unset): `neighborhood` (`1..100`), `budget_min` (`0..99999999.99`; must satisfy `budget_min <= budget_max`), `desired_end` (`ISO-8601 UTC datetime`; must satisfy `desired_start < desired_end`), `body` (`1..5000`), `expires_at` (`ISO-8601 UTC datetime`).
 - **`GET /discovery/posts` (`ListOpenPostsQueryDto`):**
-  - Filters: `city`, `neighborhood`, `desired_rental_mode`, `min_budget` (`budget_max >= min_budget`), `max_budget` (`budget_max <= max_budget`), `desired_start_from` (`desired_start >= date`), `q` (`title`, `body`, `city`, `neighborhood`), paired cursor `(after_created_at, after_id)`, `limit` (`1..50`, default `20`).
+  - Filters: `city`, `neighborhood`, `desired_rental_mode`, `min_budget` (`budget_max >= min_budget`), `max_budget` (`budget_max <= max_budget`), `desired_start_from` (`ISO-8601 UTC datetime`, `desired_start >= timestamp`), `q` (`title`, `body`, `city`, `neighborhood`), paired cursor `(after_created_at, after_id)`, `limit` (`1..50`, default `20`).
 - **`GET /discovery/posts/me` (`ListMyPostsQueryDto`):**
   - Filters: optional `status` (`open` | `fulfilled` | `expired`), paired cursor `(after_created_at, after_id)`, `limit` (`1..50`, default `20`).
 - **`PATCH /discovery/posts/:postId` (`UpdatePostDto`):**
-  - Requires at least one field. Only allowed when current `status === 'open'` (`422 POST_NOT_EDITABLE` otherwise). Re-validates merged `budget_min <= budget_max` and `desired_start < desired_end` against existing DB row values (`400` / `422`).
+  - Requires at least one field (`.strict()`). Nullable fields (`neighborhood`, `budget_min`, `desired_end`, `body`, `expires_at`) accept `null` to clear. Only allowed when current `status === 'open'` (`422 POST_NOT_EDITABLE` otherwise). Re-validates merged `budget_min <= budget_max` and `desired_start < desired_end` against existing DB row values (`400` / `422`).
 - **`PATCH /discovery/posts/:postId/status` (`UpdatePostStatusDto`):**
   - Body: `{ status: 'open' | 'fulfilled' | 'expired' }`. Rejects same-status (`422 INVALID_POST_STATUS_TRANSITION`) and transitions out of `fulfilled` (`422 POST_FULFILLED_TERMINAL`).
 - **`DELETE /discovery/posts/:postId`:** Returns `204 No Content`.
@@ -244,7 +244,7 @@ flowchart TD
 ### Key Request & Response Details (`Proposals`)
 
 - **`POST /discovery/proposals` (`CreateProposalDto`):**
-  - Body: `post_id` (`^[1-9]\d*$`), `listing_id` (`^[1-9]\d*$`), `message?` (string `1..2000` or null). `proposed_rent` in responses is sourced live from `listing.rent`.
+  - Body: `post_id` (`^[1-9]\d*$`), `listing_id` (`^[1-9]\d*$`), `message?` (string `1..3000`, optional). `proposed_rent` in responses is sourced live from `listing.rent`.
   - Business Checks:
     - Post missing -> `404 POST_NOT_FOUND`; post not `open` -> `422 POST_NOT_OPEN`.
     - Listing missing -> `404 LISTING_NOT_FOUND`; listing not `published` -> `422 LISTING_NOT_PUBLISHED`.
@@ -301,7 +301,7 @@ flowchart TD
 | Post desired date range | `desired_end IS NULL OR desired_start < desired_end` | Zod DTO + `PostsService` + DB `chk_housing_wanted_posts_dates` |
 | Post editability | `PATCH /discovery/posts/:postId` allowed only while `status = 'open'` | `PostsService` (`422 POST_NOT_EDITABLE`) |
 | Post terminal state | `fulfilled` posts cannot transition to `open` or `expired` | `PostsService` (`422 POST_FULFILLED_TERMINAL`) |
-| Proposal rent | `proposed_rent >= 0` | Zod DTO + DB `chk_accommodation_proposals_rent` |
+| Proposal rent | `proposed_rent` sourced live from `listing.rent` (`>= 0`, `chk_listings_rent`) | `ProposalsService` + `PropertiesFacade` |
 | Proposal prerequisites | Post must be `open`; listing must be `published` and owned by caller landlord | `ProposalsService` (`PostsService`, `PropertiesFacade`) |
 | Active proposal uniqueness | At most one non-withdrawn proposal per `(post_id, listing_id)` | DB partial index `uq_accommodation_proposals_active_post_listing` (`409 PROPOSAL_ALREADY_EXISTS`) |
 | Keyset cursor pairing | `after_published_at`+`after_id` or `after_created_at`+`after_id`/`after_user_id` must be paired | Zod `.refine(...)` (`400`) |

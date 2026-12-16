@@ -4,6 +4,7 @@ import type {
   CreateProposalDto,
   ListMyProposalsQueryDto,
   ListPostProposalsQueryDto,
+  ListPublicPostProposalsQueryDto,
 } from '../dto/proposals.dto.js';
 import { ProposalsController } from '../proposals.controller.js';
 import type { ProposalsService } from '../proposals.service.js';
@@ -44,11 +45,12 @@ describe('ProposalsController', () => {
       limit: 20,
     } as ListMyProposalsQueryDto;
     const postQuery = { limit: 20 } as ListPostProposalsQueryDto;
+    const publicPostQuery = { limit: 20 } as ListPublicPostProposalsQueryDto;
 
     await controller.createProposal(LANDLORD, createDto);
     await controller.listMyProposals(LANDLORD, myQuery);
     await controller.listMyPostProposals(USER, { postId: '15' }, postQuery);
-    await controller.listPublicPostProposals({ postId: '15' }, postQuery);
+    await controller.listPublicPostProposals({ postId: '15' }, publicPostQuery);
     await controller.withdrawProposal(LANDLORD, { proposalId: '33' });
 
     expect(serviceMock.createProposal).toHaveBeenCalledWith(
@@ -63,7 +65,7 @@ describe('ProposalsController', () => {
     );
     expect(serviceMock.listPublicPostProposals).toHaveBeenCalledWith(
       '15',
-      postQuery,
+      publicPostQuery,
     );
     expect(serviceMock.withdrawProposal).toHaveBeenCalledWith(LANDLORD, '33');
   });

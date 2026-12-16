@@ -244,7 +244,6 @@ describe('ProposalsService', () => {
     propertiesFacadeMock.getPublicListingsByIds.mockResolvedValue(new Map());
 
     await service.listPublicPostProposals('15', {
-      status: 'withdrawn',
       limit: 20,
     });
     expect(repositoryMock.findProposalsByPostKeyset).toHaveBeenCalledWith({

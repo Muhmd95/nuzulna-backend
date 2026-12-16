@@ -15,11 +15,6 @@ export const BigIntIdStringSchema = z
   .trim()
   .regex(/^[1-9]\d*$/, 'ID must be a positive integer string.');
 
-const QueryBooleanSchema = z.stringbool({
-  truthy: ['true'],
-  falsy: ['false'],
-});
-
 const LimitField = z.coerce
   .number()
   .int('Limit must be an integer.')
@@ -55,46 +50,11 @@ const KEYSET_CURSOR_PAIR_ERROR = {
   path: ['after_id'],
 };
 
-const PublishedKeysetPaginationFields = {
-  after_published_at: z
-    .string()
-    .trim()
-    .datetime('after_published_at must be a valid ISO-8601 UTC timestamp.')
-    .optional()
-    .describe('Cursor published_at timestamp from the previous page last item'),
-  after_id: BigIntIdStringSchema.optional().describe(
-    'Cursor listing ID tie-breaker from the previous page last item',
-  ),
-  limit: LimitField,
-};
-
-function hasCompletePublishedKeysetCursor(query: {
-  readonly after_published_at?: string | undefined;
-  readonly after_id?: string | undefined;
-}): boolean {
-  return (
-    (query.after_published_at === undefined) === (query.after_id === undefined)
-  );
-}
-
-const PUBLISHED_KEYSET_CURSOR_PAIR_ERROR = {
-  message: 'after_published_at and after_id must be provided together.',
-  path: ['after_id'],
-};
-
 export const KeysetCursorSchema = z.object({
   after_created_at: z
     .string()
     .datetime()
     .describe('Cursor timestamp for fetching the next page'),
-  after_id: z.string().describe('Cursor ID tie-breaker for the next page'),
-});
-
-export const PublishedKeysetCursorSchema = z.object({
-  after_published_at: z
-    .string()
-    .datetime()
-    .describe('Cursor published_at timestamp for fetching the next page'),
   after_id: z.string().describe('Cursor ID tie-breaker for the next page'),
 });
 
@@ -297,63 +257,6 @@ export class ListModerationListingsQueryDto extends createZodDto(
   ListModerationListingsQuerySchema,
 ) {}
 
-export const ListPublicListingsQuerySchema = z
-  .object({
-    city: z
-      .string()
-      .trim()
-      .min(1, 'City filter cannot be empty.')
-      .max(100, 'City filter must be at most 100 characters.')
-      .optional()
-      .describe('Optional case-insensitive city filter'),
-    neighborhood: z
-      .string()
-      .trim()
-      .min(1, 'Neighborhood filter cannot be empty.')
-      .max(100, 'Neighborhood filter must be at most 100 characters.')
-      .optional()
-      .describe('Optional case-insensitive neighborhood filter'),
-    rental_mode: z
-      .enum(rental_mode)
-      .optional()
-      .describe('Optional filter by rental mode'),
-    payment_frequency: z
-      .enum(payment_frequency)
-      .optional()
-      .describe('Optional filter by payment frequency'),
-    min_rent: z.coerce
-      .number()
-      .min(0, 'min_rent cannot be negative.')
-      .max(99999999.99, 'min_rent must be at most 99999999.99.')
-      .optional()
-      .describe('Optional minimum rent (inclusive)'),
-    max_rent: z.coerce
-      .number()
-      .min(0, 'max_rent cannot be negative.')
-      .max(99999999.99, 'max_rent must be at most 99999999.99.')
-      .optional()
-      .describe('Optional maximum rent (inclusive)'),
-    furnished: QueryBooleanSchema.optional().describe(
-      'Optional furnished filter (true or false)',
-    ),
-    ...PublishedKeysetPaginationFields,
-  })
-  .refine(hasCompletePublishedKeysetCursor, PUBLISHED_KEYSET_CURSOR_PAIR_ERROR)
-  .refine(
-    (query) =>
-      query.min_rent === undefined ||
-      query.max_rent === undefined ||
-      query.min_rent <= query.max_rent,
-    {
-      message: 'min_rent must be less than or equal to max_rent.',
-      path: ['max_rent'],
-    },
-  );
-
-export class ListPublicListingsQueryDto extends createZodDto(
-  ListPublicListingsQuerySchema,
-) {}
-
 // =========================================================
 // Listing Response Schemas & DTOs
 // =========================================================
@@ -455,32 +358,6 @@ export const PublicListingApartmentSummarySchema = z.object({
     .array(ListingPhotoSummarySchema)
     .describe('Ordered apartment photos'),
 });
-
-export const PublicListingSummarySchema = ListingSummarySchema.extend({
-  apartment: PublicListingApartmentSummarySchema.describe(
-    'Public apartment summary (excludes private landlord contact details)',
-  ),
-  room: ListingRoomSummarySchema.nullable().describe(
-    'Private room details when rental_mode is rooms, otherwise null',
-  ),
-});
-
-export class PublicListingSummaryDto extends createZodDto(
-  PublicListingSummarySchema,
-) {}
-
-export const ListPublicListingsResponseSchema = z.object({
-  items: z
-    .array(PublicListingSummarySchema)
-    .describe('Published listings catalog page'),
-  next_cursor: PublishedKeysetCursorSchema.nullable().describe(
-    'Cursor for the next page, or null when no more items exist',
-  ),
-});
-
-export class ListPublicListingsResponseDto extends createZodDto(
-  ListPublicListingsResponseSchema,
-) {}
 
 export const ListingDetailApartmentSchema =
   PublicListingApartmentSummarySchema.extend({

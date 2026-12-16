@@ -494,7 +494,7 @@ describe('Discovery Proposals (e2e)', () => {
     expect(ownerView.body.items[0].listing.listing_id).toBe('77');
 
     const publicView = await request(app.getHttpServer())
-      .get('/api/v1/discovery/posts/15/proposals?status=withdrawn')
+      .get('/api/v1/discovery/posts/15/proposals')
       .expect(200);
     expect(findProposalsByPostKeysetMock).toHaveBeenLastCalledWith({
       postId: 15n,

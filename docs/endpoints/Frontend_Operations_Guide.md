@@ -62,7 +62,7 @@ Keep the landing dashboard focused on **3 simple overview sections**. Every sect
 
 | Section | Data Source | Preview Rule | "View All" Target |
 | :--- | :--- | :--- | :--- |
-| **1. Pending Requests** | Domain modules (F5/F7: `properties`, `viewings`, `rentals`) | Latest **max 3** unassigned requests + quick **Assign** button | Full pending requests inbox *(placeholder/mock until F5–F7 ship)* |
+| **1. Pending Requests** | Domain modules (`properties` live; `viewings`, `rentals` pending) | Latest **max 3** unassigned requests + quick **Assign** button | `GET /moderation/verification-requests?status=pending` (live); mock/placeholder for Viewings & Rentals until F7 ships |
 | **2. Active Tasks** | `GET /operations/dashboard` (`active_tasks_*`) | Latest **max 3** open assignments created by this moderator (`assigned`, `accepted`, `in_progress`) that staff have not completed yet | `/moderator/assignments?mine=true&active=true` (`GET /operations/assignments?mine=true&active=true`) |
 | **3. Active Staff** | `GET /operations/dashboard` (`active_staff_*`) | **Max 3** active staff ordered by lowest active workload (`active_assignments_count ASC`), plus `total` / `field` / `office` counts | `/moderator/staff?status=active` (`GET /operations/staff?status=active`) |
 
@@ -229,6 +229,26 @@ export interface StaffScheduleResponse {
   from: string;
   to: string;
   slots: StaffScheduleSlot[];
+}
+
+export interface StaffDashboardResponse {
+  staff: {
+    staff_id: string;
+    user_name: string;
+    display_name: string | null;
+    job_title: string;
+    staff_type: StaffType;
+    working_hours: number;
+    staff_status: StaffStatus;
+  };
+  counts: {
+    assigned: number;
+    accepted: number;
+    in_progress: number;
+    completed_today: number;
+  };
+  pending_acceptance_preview: AssignmentItem[];
+  upcoming_schedule_preview: AssignmentItem[];
 }
 
 export interface AssignmentItem {
@@ -441,7 +461,7 @@ Lists staff for dispatch and directory views (backed by `v_moderator_staff_direc
 ### 4.3 `GET /api/v1/operations/staff/:staffId/schedule`
 Returns a staff member's scheduled assignment slots inside a `[from, to]` window.
 
-- **Allowed roles:** `moderator`, `staff` (own `:staffId` only)
+- **Allowed roles:** `moderator` (staff must use `GET /api/v1/operations/me/schedule`)
 - **Query Params (required):** `from` (ISO UTC), `to` (ISO UTC, `to > from`)
 - **Response (`200 OK`):**
   ```json
@@ -605,7 +625,7 @@ Returns the append-only lifecycle audit timeline for an assignment.
 Lists assignments assigned to the authenticated staff user.
 
 - **Allowed roles:** `staff`
-- **Query Params:** `work_status`, `priority`, `concern_code`, `active` (`boolean`), `after_created_at`, `after_assignment_id`, `limit`
+- **Query Params:** `work_status`, `priority`, `concern_code`, `active` (`boolean`), `scheduled_from`, `scheduled_to`, `after_created_at`, `after_assignment_id`, `limit` (`1–100`, default `20`)
 - **Response (`200 OK`):** `KeysetPage<AssignmentItem, AssignmentKeysetCursor>`
 
 ---
@@ -620,6 +640,33 @@ All staff transition endpoints require `@Roles('staff')`, verify the caller is t
 | `POST /operations/assignments/:assignmentId/start` | `{ "row_version": 2 }` | `accepted` → `in_progress` |
 | `POST /operations/assignments/:assignmentId/complete` | `{ "row_version": 3, "outcome_summary": "..." }` | `in_progress` → `completed` |
 | `POST /operations/assignments/:assignmentId/no-show` | `{ "row_version": 2, "closure_reason": "...", "outcome_summary": "..." }` | `accepted` \| `in_progress` → `no_show` |
+
+---
+
+### 4.13 `GET /api/v1/operations/staff/:staffId`
+Returns a single staff member's operational summary (excluding HR fields) for moderator dispatch.
+
+- **Allowed roles:** `moderator`
+- **Query Params (optional paired):** `available_start`, `available_end` (ISO UTC datetimes)
+- **Response (`200 OK`):** `StaffDirectoryItem`
+- **Errors:** `400 VALIDATION_ERROR`, `404 STAFF_NOT_FOUND`
+
+---
+
+### 4.14 `GET /api/v1/operations/me/dashboard`
+Returns the Staff Portal boot overview: staff summary, status counts (`assigned`, `accepted`, `in_progress`, `completed_today`), `pending_acceptance_preview`, and `upcoming_schedule_preview`.
+
+- **Allowed roles:** `staff`
+- **Response (`200 OK`):** `StaffDashboardResponse`
+
+---
+
+### 4.15 `GET /api/v1/operations/me/schedule`
+Returns the authenticated staff member's own scheduled assignment slots inside a `[from, to]` window.
+
+- **Allowed roles:** `staff`
+- **Query Params (required):** `from` (ISO UTC), `to` (ISO UTC, `to > from`)
+- **Response (`200 OK`):** `StaffScheduleResponse`
 
 ---
 
@@ -690,6 +737,7 @@ import type {
   ModeratorDashboardResponse,
   ReassignAssignmentBody,
   StaffCompleteBody,
+  StaffDashboardResponse,
   StaffDirectoryItem,
   StaffKeysetCursor,
   StaffNoShowBody,
@@ -738,8 +786,26 @@ export const operationsApi = {
       parseJson<KeysetPage<StaffDirectoryItem, StaffKeysetCursor>>(r),
     ),
 
+  getStaffById: (
+    staffId: string,
+    params: { available_start?: string; available_end?: string } = {},
+  ) =>
+    apiFetch(`/operations/staff/${staffId}${buildQuery(params)}`).then((r) =>
+      parseJson<StaffDirectoryItem>(r),
+    ),
+
   getStaffSchedule: (staffId: string, from: string, to: string) =>
     apiFetch(`/operations/staff/${staffId}/schedule${buildQuery({ from, to })}`).then((r) =>
+      parseJson<StaffScheduleResponse>(r),
+    ),
+
+  getMyDashboard: () =>
+    apiFetch('/operations/me/dashboard').then((r) =>
+      parseJson<StaffDashboardResponse>(r),
+    ),
+
+  getMySchedule: (from: string, to: string) =>
+    apiFetch(`/operations/me/schedule${buildQuery({ from, to })}`).then((r) =>
       parseJson<StaffScheduleResponse>(r),
     ),
 
@@ -803,6 +869,8 @@ export const operationsApi = {
     priority?: string;
     concern_code?: ConcernCode;
     active?: boolean;
+    scheduled_from?: string;
+    scheduled_to?: string;
     after_created_at?: string;
     after_assignment_id?: string;
     limit?: number;
@@ -850,5 +918,5 @@ export const operationsApi = {
 > [!NOTE]
 > **Backend Live on `trunk`:** All `/api/v1/operations/*` endpoints in this guide are implemented and live on `trunk`. No mocks are needed for Operations routes.
 
-- **Pending Requests Dashboard Card:** The **Pending Requests** section (max 3 items + **View All**) will connect to domain endpoints delivered in **F5 (`Properties`)**, **F7 (`Viewings` & `Rentals`)**, and **F9 (`Rentals` extensions)**. Until those slices ship, mock the Pending Requests list on the client and wire **Assign** either to a standalone **Create Assignment** modal (`POST /operations/assignments`) or to a local mock queue.
+- **Pending Requests Dashboard Card:** **F5 (`Properties` verification & listings) is now live on `trunk`** — connect verification pending requests to `GET /moderation/verification-requests?status=pending` and dispatch via `POST /moderation/verification-requests/:requestId/assign`. Viewing and rental application queues will connect once **F7 (`Viewings` & `Rentals`)** and **F9 (`Rentals` extensions)** ship; until then, keep those non-verification pending request categories mocked.
 - **No Notes Endpoint:** `assignment_events` tracks lifecycle transitions only (`created`, `reassigned`, `accepted`, `started`, `completed`, `cancelled`, `declined`, `no_show`). Use the `notes` field on `POST` / `PATCH /operations/assignments` for operational instructions.

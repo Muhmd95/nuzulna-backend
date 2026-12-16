@@ -135,11 +135,11 @@ export class VerificationController {
     );
   }
 
-  @Roles('landlord', 'moderator', 'admin')
+  @Roles('landlord')
   @Get('verification-requests/:requestId')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Get a single verification request (owner, moderator, or admin)',
+    summary: 'Get a single verification request (apartment owner landlord)',
   })
   @ApiParam({ name: 'requestId', description: 'Verification request ID' })
   @ApiResponse({
@@ -156,7 +156,7 @@ export class VerificationController {
   })
   @ApiResponse({
     status: HttpStatus.FORBIDDEN,
-    description: 'Owner, moderator, or admin access required',
+    description: 'Apartment owner landlord access required',
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
@@ -320,12 +320,12 @@ export class VerificationController {
     return this.service.listStaffVerificationRequests(user, query);
   }
 
-  @Roles('staff', 'moderator', 'admin')
+  @Roles('staff')
   @Get('staff/verification-requests/:requestId')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Get a single verification request for inspection (assigned staff, moderator, or admin)',
+      'Get a single verification request for inspection (assigned staff only)',
   })
   @ApiParam({ name: 'requestId', description: 'Verification request ID' })
   @ApiResponse({
@@ -342,7 +342,7 @@ export class VerificationController {
   })
   @ApiResponse({
     status: HttpStatus.FORBIDDEN,
-    description: 'Assigned staff, moderator, or admin access required',
+    description: 'Assigned staff access required',
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,

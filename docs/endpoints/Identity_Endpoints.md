@@ -1,4 +1,16 @@
-# Nuzulna — Identity API Reference
+# Nuzulna — Identity API Reference *(Historical Design Spec)*
+
+> [!WARNING]
+> **For Frontend Integration, use the live guides and OpenAPI contract instead of this design document:**
+> - **Auth, Sessions & Profiles:** [Frontend_Auth_Guide.md](Frontend_Auth_Guide.md)
+> - **Admin Portal (`/admin/*`):** [Frontend_Admin_Guide.md](Frontend_Admin_Guide.md)
+> - **Authoritative Contract:** [openapi.yml](../openapi.yml)
+>
+> **Differences from this original design spec on `trunk`:**
+> - **Registration & Verification:** `POST /auth/register` and `POST /auth/register/landlord` require `national_id` at registration; verification uses `POST /auth/verify-email` (`{ email, otp }`), `POST /auth/resend-otp`, and `POST /auth/reset-password` (`{ token, new_password }`).
+> - **Profiles:** Live routes are `/me/profile`, `/me/profile/picture`, `/me/profile/housemate`, `/users/:userId/profile`, and `/me/landlord`.
+> - **Admin:** `moderators.scope` and `can_verify_students` were removed; `staff` includes `staff_type` (`field` | `office`); `GET /admin/staff` is `admin`-only; `PATCH /admin/users/:userId` edits `user_name`, `email`, and `national_id` (not `phone_number`).
+> - **Not Implemented Yet:** `GET /users/check`, `PATCH /auth/password`, `PATCH /auth/email`, Google OAuth (`/auth/oauth/google`, `/me/oauth/*`), `GET/DELETE /me`, `/users` CRUD, `PATCH /users/:userId/national-id`, and `POST/GET/PATCH /users/:userId/landlord`.
 
 ## Base URL
 

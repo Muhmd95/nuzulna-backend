@@ -271,7 +271,7 @@ describe('ListingsService', () => {
     expect(resumed.listing_status).toBe('published');
   });
 
-  it('lists public catalog and detail views without private landlord contact fields', async () => {
+  it('reads public listing detail without private landlord contact fields', async () => {
     const { service, repositoryMock } = createSut();
     const ts = new Date('2026-12-01T10:00:00.000Z');
 
@@ -301,20 +301,6 @@ describe('ListingsService', () => {
       },
       rooms: null,
     };
-
-    repositoryMock.findPublicListingsKeyset.mockResolvedValueOnce({
-      items: [catalogRow],
-      nextCursor: { afterPublishedAt: ts, afterId: 77n },
-    });
-
-    const publicPage = await service.listPublicListings({ limit: 1 });
-    expect(publicPage.items).toHaveLength(1);
-    expect(publicPage.next_cursor).toEqual({
-      after_published_at: ts.toISOString(),
-      after_id: '77',
-    });
-    expect(publicPage.items[0]?.apartment).not.toHaveProperty('landlord_id');
-    expect(publicPage.items[0]?.apartment).not.toHaveProperty('business_phone');
 
     repositoryMock.findPublishedListingDetailById.mockResolvedValueOnce(null);
     await expect(service.getPublicListingById('77')).rejects.toMatchObject({

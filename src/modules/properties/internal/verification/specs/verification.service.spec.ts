@@ -196,7 +196,7 @@ describe('VerificationService (landlord & request lifecycle)', () => {
     });
   });
 
-  it('gets single verification request for owner or moderator and blocks other landlords', async () => {
+  it('gets single verification request for owner only and blocks other landlords or moderators', async () => {
     const { service, repositoryMock } = createSut();
     repositoryMock.findVerificationRequestAccessInfo.mockResolvedValue({
       id: 101n,
@@ -211,6 +211,13 @@ describe('VerificationService (landlord & request lifecycle)', () => {
 
     await expect(
       service.getVerificationRequestById(OTHER_LANDLORD, '101'),
+    ).rejects.toMatchObject({
+      code: 'VERIFICATION_ACCESS_DENIED',
+      category: 'FORBIDDEN',
+    });
+
+    await expect(
+      service.getVerificationRequestById(MODERATOR, '101'),
     ).rejects.toMatchObject({
       code: 'VERIFICATION_ACCESS_DENIED',
       category: 'FORBIDDEN',
@@ -461,6 +468,13 @@ describe('VerificationService (landlord & request lifecycle)', () => {
       service.getStaffVerificationRequestById(OTHER_STAFF, '101'),
     ).rejects.toMatchObject({
       code: 'VERIFICATION_ACCESS_DENIED',
+      category: 'FORBIDDEN',
+    });
+
+    await expect(
+      service.getStaffVerificationRequestById(MODERATOR, '101'),
+    ).rejects.toMatchObject({
+      code: 'INSUFFICIENT_ROLE',
       category: 'FORBIDDEN',
     });
 
