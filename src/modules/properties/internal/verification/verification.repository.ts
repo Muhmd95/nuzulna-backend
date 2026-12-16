@@ -1,6 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../../generated/prisma/client.js';
-import type { verification_request_status } from '../../../../generated/prisma/enums.js';
+import type {
+  verification_request_status,
+  verification_result,
+} from '../../../../generated/prisma/enums.js';
 import {
   parsePgRaiseMessage,
   parsePrismaError,
@@ -38,6 +41,15 @@ interface AssignedVerificationRawRow {
   readonly cancel_reason: string | null;
   readonly created_at: Date | string;
   readonly updated_at: Date | string;
+}
+
+interface VerifiedVerificationRawRow extends AssignedVerificationRawRow {
+  readonly ver_request_id: bigint | string;
+  readonly ver_verification_date: Date | string;
+  readonly ver_result: verification_result;
+  readonly ver_findings: string | null;
+  readonly ver_created_at: Date | string;
+  readonly ver_updated_at: Date | string;
 }
 
 const APARTMENT_VERIFICATION_SELECT = {
@@ -260,22 +272,7 @@ export class VerificationRepository {
         );
       }
 
-      return {
-        id: BigInt(row.id),
-        apartment_id: BigInt(row.apartment_id),
-        assignment_id:
-          row.assignment_id !== null ? BigInt(row.assignment_id) : null,
-        status: row.status,
-        requested_date:
-          row.requested_date !== null ? toDate(row.requested_date) : null,
-        notes: row.notes,
-        cancelled_at:
-          row.cancelled_at !== null ? toDate(row.cancelled_at) : null,
-        cancel_reason: row.cancel_reason,
-        created_at: toDate(row.created_at),
-        updated_at: toDate(row.updated_at),
-        apartment_verifications: null,
-      };
+      return mapRawVerificationRequest(row);
     } catch (error: unknown) {
       mapVerificationPersistenceError(error);
     }
@@ -286,9 +283,15 @@ export class VerificationRepository {
     tx?: Prisma.TransactionClient,
   ): Promise<VerificationRequestRecord> {
     return this.markRequestCancelled(
-      input.requestId,
-      input.cancelledAt,
-      input.cancelReason,
+      {
+        requestId: input.requestId,
+        actorUserId: input.actorUserId,
+        accessMode: input.accessMode,
+        action: 'cancel',
+        cancelledAt: input.cancelledAt,
+        cancelReason: input.cancelReason,
+        assignmentClosureReason: input.assignmentClosureReason,
+      },
       tx,
     );
   }
@@ -298,9 +301,14 @@ export class VerificationRepository {
     tx?: Prisma.TransactionClient,
   ): Promise<VerificationRequestRecord> {
     return this.markRequestCancelled(
-      input.requestId,
-      input.cancelledAt,
-      input.cancelReason,
+      {
+        requestId: input.requestId,
+        actorUserId: input.actorUserId,
+        accessMode: input.accessMode,
+        action: 'reject',
+        cancelledAt: input.cancelledAt,
+        cancelReason: input.cancelReason,
+      },
       tx,
     );
   }
@@ -311,22 +319,48 @@ export class VerificationRepository {
   ): Promise<VerificationRequestRecord> {
     const db: DbClient = tx ?? this.prisma;
     try {
-      await db.apartment_verifications.create({
-        data: {
-          request_id: input.requestId,
-          verification_date: input.verificationDate,
-          result: 'passed',
-          findings: input.findings ?? null,
-        },
-        select: { request_id: true },
-      });
+      const rows = await db.$queryRaw<VerifiedVerificationRawRow[]>`
+        SELECT
+          id,
+          apartment_id,
+          assignment_id,
+          status,
+          requested_date,
+          notes,
+          cancelled_at,
+          cancel_reason,
+          created_at,
+          updated_at,
+          ver_request_id,
+          ver_verification_date,
+          ver_result,
+          ver_findings,
+          ver_created_at,
+          ver_updated_at
+        FROM verify_verification_request(
+          ${input.requestId}::bigint,
+          ${input.actorUserId}::bigint,
+          ${input.isPrivileged}::boolean,
+          ${input.verificationDate}::timestamptz,
+          ${input.findings ?? null}::text
+        )
+      `;
 
-      return await db.verification_requests.update({
-        where: { id: input.requestId },
-        data: {
-          status: 'completed',
-        },
-        select: VERIFICATION_REQUEST_SELECT,
+      const row = rows[0];
+      if (!row) {
+        throw DomainError.notFound(
+          'VERIFICATION_REQUEST_NOT_FOUND',
+          'Verification request not found.',
+        );
+      }
+
+      return mapRawVerificationRequest(row, {
+        request_id: BigInt(row.ver_request_id),
+        verification_date: toDate(row.ver_verification_date),
+        result: row.ver_result,
+        findings: row.ver_findings,
+        created_at: toDate(row.ver_created_at),
+        updated_at: toDate(row.ver_updated_at),
       });
     } catch (error: unknown) {
       mapVerificationPersistenceError(error);
@@ -363,22 +397,51 @@ export class VerificationRepository {
   }
 
   private async markRequestCancelled(
-    requestId: bigint,
-    cancelledAt: Date,
-    cancelReason: string | undefined,
+    input: {
+      readonly requestId: bigint;
+      readonly actorUserId: bigint;
+      readonly accessMode: 'privileged' | 'owner' | 'assigned_staff';
+      readonly action: 'cancel' | 'reject';
+      readonly cancelledAt: Date;
+      readonly cancelReason?: string | undefined;
+      readonly assignmentClosureReason?: string | undefined;
+    },
     tx?: Prisma.TransactionClient,
   ): Promise<VerificationRequestRecord> {
     const db: DbClient = tx ?? this.prisma;
     try {
-      return await db.verification_requests.update({
-        where: { id: requestId },
-        data: {
-          status: 'cancelled',
-          cancelled_at: cancelledAt,
-          cancel_reason: cancelReason ?? null,
-        },
-        select: VERIFICATION_REQUEST_SELECT,
-      });
+      const rows = await db.$queryRaw<AssignedVerificationRawRow[]>`
+        SELECT
+          id,
+          apartment_id,
+          assignment_id,
+          status,
+          requested_date,
+          notes,
+          cancelled_at,
+          cancel_reason,
+          created_at,
+          updated_at
+        FROM cancel_verification_request(
+          ${input.requestId}::bigint,
+          ${input.actorUserId}::bigint,
+          ${input.accessMode}::text,
+          ${input.action}::text,
+          ${input.cancelledAt}::timestamptz,
+          ${input.cancelReason ?? null}::text,
+          ${input.assignmentClosureReason ?? null}::text
+        )
+      `;
+
+      const row = rows[0];
+      if (!row) {
+        throw DomainError.notFound(
+          'VERIFICATION_REQUEST_NOT_FOUND',
+          'Verification request not found.',
+        );
+      }
+
+      return mapRawVerificationRequest(row);
     } catch (error: unknown) {
       mapVerificationPersistenceError(error);
     }
@@ -422,7 +485,28 @@ function toDate(value: Date | string): Date {
   return value instanceof Date ? value : new Date(value);
 }
 
-function mapAssignFunctionError(error: unknown): void {
+function mapRawVerificationRequest(
+  row: AssignedVerificationRawRow,
+  verification: ApartmentVerificationRecord | null = null,
+): VerificationRequestRecord {
+  return {
+    id: BigInt(row.id),
+    apartment_id: BigInt(row.apartment_id),
+    assignment_id:
+      row.assignment_id !== null ? BigInt(row.assignment_id) : null,
+    status: row.status,
+    requested_date:
+      row.requested_date !== null ? toDate(row.requested_date) : null,
+    notes: row.notes,
+    cancelled_at: row.cancelled_at !== null ? toDate(row.cancelled_at) : null,
+    cancel_reason: row.cancel_reason,
+    created_at: toDate(row.created_at),
+    updated_at: toDate(row.updated_at),
+    apartment_verifications: verification,
+  };
+}
+
+function mapVerificationFunctionError(error: unknown): void {
   throwIfOperationsPgRaiseError(error);
 
   const rawMessage = parsePgRaiseMessage(error);
@@ -431,7 +515,7 @@ function mapAssignFunctionError(error: unknown): void {
   }
 
   const tokenMatch = /([A-Z_]+(?::[a-z0-9_]+)*)/.exec(rawMessage);
-  const [code, arg1] = (tokenMatch?.[1] ?? rawMessage).split(':');
+  const [code, arg1, arg2] = (tokenMatch?.[1] ?? rawMessage).split(':');
 
   switch (code) {
     case 'VERIFICATION_REQUEST_NOT_FOUND':
@@ -439,7 +523,24 @@ function mapAssignFunctionError(error: unknown): void {
         'VERIFICATION_REQUEST_NOT_FOUND',
         'Verification request not found.',
       );
+    case 'VERIFICATION_ACCESS_DENIED':
+      if (arg1 === 'staff') {
+        throw DomainError.forbidden(
+          'VERIFICATION_ACCESS_DENIED',
+          'You are not assigned to this verification request.',
+        );
+      }
+      throw DomainError.forbidden(
+        'VERIFICATION_ACCESS_DENIED',
+        'You do not have permission to access this verification request.',
+      );
     case 'INVALID_VERIFICATION_TRANSITION':
+      if (arg1 && arg2) {
+        throw DomainError.unprocessable(
+          'INVALID_VERIFICATION_TRANSITION',
+          `Cannot ${arg1} verification request in '${arg2}' status.`,
+        );
+      }
       if (arg1) {
         throw DomainError.unprocessable(
           'INVALID_VERIFICATION_TRANSITION',
@@ -457,7 +558,7 @@ function mapVerificationPersistenceError(error: unknown): never {
     throw error;
   }
 
-  mapAssignFunctionError(error);
+  mapVerificationFunctionError(error);
 
   const dbError = parsePrismaError(error);
   if (!dbError) {

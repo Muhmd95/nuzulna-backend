@@ -69,18 +69,6 @@ describe('VerificationRepository', () => {
         },
       });
 
-    const createVerification = vi.fn().mockRejectedValueOnce({
-      code: 'P2002',
-      meta: {
-        driverAdapterError: {
-          cause: {
-            originalCode: '23505',
-            constraint: 'pk_apartment_verifications',
-          },
-        },
-      },
-    });
-
     const queryRaw = vi
       .fn()
       .mockRejectedValueOnce({
@@ -153,26 +141,52 @@ describe('VerificationRepository', () => {
             },
           },
         },
-      });
-
-    const update = vi
-      .fn()
+      })
       .mockRejectedValueOnce({
+        code: 'P2002',
         meta: {
           driverAdapterError: {
             cause: {
-              originalCode: '23514',
-              constraint: 'chk_verification_requests_cancelled',
+              originalCode: '23505',
+              constraint: 'pk_apartment_verifications',
             },
           },
         },
       })
-      .mockRejectedValueOnce({ code: 'P2025' });
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'VERIFICATION_ACCESS_DENIED:owner',
+            },
+          },
+        },
+      })
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'VERIFICATION_ACCESS_DENIED:staff',
+            },
+          },
+        },
+      })
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'INVALID_VERIFICATION_TRANSITION:verify:pending',
+            },
+          },
+        },
+      });
 
     const repo = new VerificationRepository({
       $queryRaw: queryRaw,
-      verification_requests: { create, update },
-      apartment_verifications: { create: createVerification },
+      verification_requests: { create },
     } as unknown as PrismaService);
 
     await expect(
@@ -256,6 +270,8 @@ describe('VerificationRepository', () => {
     await expect(
       repo.completeVerificationWithReport({
         requestId: 10n,
+        actorUserId: 18n,
+        isPrivileged: false,
         verificationDate: ts,
       }),
     ).rejects.toMatchObject({
@@ -266,22 +282,38 @@ describe('VerificationRepository', () => {
     await expect(
       repo.cancelVerificationRequest({
         requestId: 10n,
+        actorUserId: 99n,
+        accessMode: 'owner',
         cancelledAt: ts,
       }),
     ).rejects.toMatchObject({
-      code: 'INVALID_VERIFICATION_STATE',
-      category: 'UNPROCESSABLE',
+      code: 'VERIFICATION_ACCESS_DENIED',
+      category: 'FORBIDDEN',
     });
 
     await expect(
       repo.rejectVerificationRequest({
-        requestId: 999n,
+        requestId: 10n,
+        actorUserId: 22n,
+        accessMode: 'assigned_staff',
         cancelledAt: ts,
         cancelReason: 'Invalid photos',
       }),
     ).rejects.toMatchObject({
-      code: 'VERIFICATION_REQUEST_NOT_FOUND',
-      category: 'NOT_FOUND',
+      code: 'VERIFICATION_ACCESS_DENIED',
+      category: 'FORBIDDEN',
+    });
+
+    await expect(
+      repo.completeVerificationWithReport({
+        requestId: 10n,
+        actorUserId: 2n,
+        isPrivileged: true,
+        verificationDate: ts,
+      }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_VERIFICATION_TRANSITION',
+      category: 'UNPROCESSABLE',
     });
   });
 

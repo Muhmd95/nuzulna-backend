@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ConfigurationService } from '../../src/platform/configuration/configuration.service.js';
 import { PrismaService } from '../../src/platform/database/prisma.service.js';
-import { AssignmentsRepository } from '../../src/modules/operations/internal/assignments/assignments.repository.js';
 import { VerificationRepository } from '../../src/modules/properties/internal/verification/verification.repository.js';
 import {
   expectSqlError,
@@ -261,9 +260,6 @@ describe('verification_requests indexes and uniqueness (PostgreSQL)', () => {
             const verificationRepo = new VerificationRepository(
               tx as unknown as PrismaService,
             );
-            const assignmentsRepo = new AssignmentsRepository(
-              tx as unknown as PrismaService,
-            );
 
             // 1. Create pending request + verify duplicate open request maps to 409.
             const req1 = await verificationRepo.createVerificationRequest({
@@ -317,18 +313,11 @@ describe('verification_requests indexes and uniqueness (PostgreSQL)', () => {
               },
             ]);
 
-            await assignmentsRepo.cancelAssignment(
-              {
-                assignmentId: assignment1Id,
-                actorUserId: staffUser.user_id,
-                closureReason: 'Photos mismatch',
-                idempotentIfCancelled: true,
-              },
-              tx,
-            );
             const rejected1 = await verificationRepo.rejectVerificationRequest(
               {
                 requestId: req1.id,
+                actorUserId: staffUser.user_id,
+                accessMode: 'assigned_staff',
                 cancelledAt: new Date(),
                 cancelReason: 'Photos mismatch',
               },
@@ -336,6 +325,23 @@ describe('verification_requests indexes and uniqueness (PostgreSQL)', () => {
             );
             expect(rejected1.status).toBe('cancelled');
             expect(rejected1.apartment_verifications).toBeNull();
+            const assignment1Row = await tx.staff_assignments.findUnique({
+              where: { assignment_id: assignment1Id },
+              select: { work_status: true, closure_reason: true },
+            });
+            expect(assignment1Row).toEqual({
+              work_status: 'cancelled',
+              closure_reason: 'Photos mismatch',
+            });
+            const assignment1Events = await tx.assignment_events.findMany({
+              where: { assignment_id: assignment1Id },
+              orderBy: { event_id: 'asc' },
+              select: { event_type: true, to_status: true },
+            });
+            expect(assignment1Events).toEqual([
+              { event_type: 'created', to_status: 'assigned' },
+              { event_type: 'cancelled', to_status: 'cancelled' },
+            ]);
             expect(
               await verificationRepo.findLatestApartmentVerification(
                 apartment.id,
@@ -547,42 +553,117 @@ describe('verification_requests indexes and uniqueness (PostgreSQL)', () => {
               'ROLLBACK TO SAVEPOINT assign_inactive_staff',
             );
 
-            const completed =
-              await verificationRepo.completeVerificationWithReport(
+            // Non-owner landlord cannot cancel, and unassigned staff cannot verify/reject.
+            await tx.$executeRawUnsafe('SAVEPOINT deny_non_owner_cancel');
+            await expect(
+              verificationRepo.cancelVerificationRequest(
                 {
-                  requestId: req2.id,
-                  verificationDate: new Date('2026-12-11T12:00:00.000Z'),
-                  findings: 'Matches rooms and photos',
+                  requestId: req3.id,
+                  actorUserId: modUser.user_id,
+                  accessMode: 'owner',
+                  cancelledAt: new Date(),
                 },
                 tx,
-              );
-            await assignmentsRepo.completeAssignmentFromFacade(
-              {
-                assignmentId: assignment2Id,
-                actorUserId: staffUser.user_id,
-                outcomeSummary: 'Matches rooms and photos',
-              },
-              tx,
+              ),
+            ).rejects.toMatchObject({
+              code: 'VERIFICATION_ACCESS_DENIED',
+              category: 'FORBIDDEN',
+            });
+            await tx.$executeRawUnsafe(
+              'ROLLBACK TO SAVEPOINT deny_non_owner_cancel',
             );
 
-            expect(completed.status).toBe('completed');
-            expect(completed.apartment_verifications?.result).toBe('passed');
-
-            // Duplicate report insert hits pk_apartment_verifications -> 409.
-            await tx.$executeRawUnsafe('SAVEPOINT dup_report');
+            await tx.$executeRawUnsafe(
+              'SAVEPOINT deny_unassigned_staff_verify',
+            );
             await expect(
               verificationRepo.completeVerificationWithReport(
                 {
                   requestId: req2.id,
+                  actorUserId: inactiveStaff.user_id,
+                  isPrivileged: false,
                   verificationDate: new Date(),
                 },
                 tx,
               ),
             ).rejects.toMatchObject({
-              code: 'APARTMENT_ALREADY_VERIFIED',
-              category: 'CONFLICT',
+              code: 'VERIFICATION_ACCESS_DENIED',
+              category: 'FORBIDDEN',
             });
-            await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT dup_report');
+            await tx.$executeRawUnsafe(
+              'ROLLBACK TO SAVEPOINT deny_unassigned_staff_verify',
+            );
+
+            await tx.$executeRawUnsafe('SAVEPOINT verify_pending_invalid');
+            await expect(
+              verificationRepo.completeVerificationWithReport(
+                {
+                  requestId: req3.id,
+                  actorUserId: modUser.user_id,
+                  isPrivileged: true,
+                  verificationDate: new Date(),
+                },
+                tx,
+              ),
+            ).rejects.toMatchObject({
+              code: 'INVALID_VERIFICATION_TRANSITION',
+              category: 'UNPROCESSABLE',
+            });
+            await tx.$executeRawUnsafe(
+              'ROLLBACK TO SAVEPOINT verify_pending_invalid',
+            );
+
+            const completed =
+              await verificationRepo.completeVerificationWithReport(
+                {
+                  requestId: req2.id,
+                  actorUserId: staffUser.user_id,
+                  isPrivileged: false,
+                  verificationDate: new Date('2026-12-11T12:00:00.000Z'),
+                  findings: 'Matches rooms and photos',
+                },
+                tx,
+              );
+
+            expect(completed.status).toBe('completed');
+            expect(completed.apartment_verifications?.result).toBe('passed');
+            const assignment2Row = await tx.staff_assignments.findUnique({
+              where: { assignment_id: assignment2Id },
+              select: { work_status: true, outcome_summary: true },
+            });
+            expect(assignment2Row).toEqual({
+              work_status: 'completed',
+              outcome_summary: 'Matches rooms and photos',
+            });
+            const assignment2Events = await tx.assignment_events.findMany({
+              where: { assignment_id: assignment2Id },
+              orderBy: { event_id: 'asc' },
+              select: { event_type: true, to_status: true },
+            });
+            expect(assignment2Events).toEqual([
+              { event_type: 'created', to_status: 'assigned' },
+              { event_type: 'completed', to_status: 'completed' },
+            ]);
+
+            // Cancelling an already-completed request fails with INVALID_VERIFICATION_TRANSITION.
+            await tx.$executeRawUnsafe('SAVEPOINT cancel_completed_invalid');
+            await expect(
+              verificationRepo.cancelVerificationRequest(
+                {
+                  requestId: req2.id,
+                  actorUserId: landlordUser.user_id,
+                  accessMode: 'owner',
+                  cancelledAt: new Date(),
+                },
+                tx,
+              ),
+            ).rejects.toMatchObject({
+              code: 'INVALID_VERIFICATION_TRANSITION',
+              category: 'UNPROCESSABLE',
+            });
+            await tx.$executeRawUnsafe(
+              'ROLLBACK TO SAVEPOINT cancel_completed_invalid',
+            );
 
             // 4. Keyset & verified record reads.
             const modPage1 =

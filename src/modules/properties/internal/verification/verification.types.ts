@@ -62,20 +62,30 @@ export interface AssignVerificationRequestInput {
   readonly notes?: string | undefined;
 }
 
+export type VerificationCancelAccessMode =
+  'privileged' | 'owner' | 'assigned_staff';
+
 export interface CancelVerificationRequestInput {
   readonly requestId: bigint;
+  readonly actorUserId: bigint;
+  readonly accessMode: VerificationCancelAccessMode;
   readonly cancelledAt: Date;
   readonly cancelReason?: string | undefined;
+  readonly assignmentClosureReason?: string | undefined;
 }
 
 export interface RejectVerificationRequestInput {
   readonly requestId: bigint;
+  readonly actorUserId: bigint;
+  readonly accessMode: 'privileged' | 'assigned_staff';
   readonly cancelledAt: Date;
   readonly cancelReason: string;
 }
 
 export interface CompleteVerificationInput {
   readonly requestId: bigint;
+  readonly actorUserId: bigint;
+  readonly isPrivileged: boolean;
   readonly verificationDate: Date;
   readonly findings?: string | undefined;
 }
