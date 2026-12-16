@@ -346,7 +346,7 @@ Table rental_applications {
   staff_assignments staff_assignments
   listings listings [not null]
   users users [not null]
-  viewing_requests viewing_requests
+  viewing_requests viewing_requests [not null]
 
   Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
 }
@@ -521,6 +521,7 @@ Table viewing_appointments {
   scheduled_start DateTime [not null]
   scheduled_end DateTime [not null]
   outcome appointment_outcome
+  note String
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
   viewing_requests viewing_requests [not null]
@@ -532,8 +533,9 @@ Table viewing_requests {
   id BigInt [pk, increment]
   assignment_id BigInt [unique]
   status viewing_request_status [not null, default: 'pending']
-  rental_application_id BigInt [unique, not null]
+  rental_application_id BigInt [not null]
   requested_time DateTime [not null]
+  note String
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
   viewing_appointments viewing_appointments
@@ -766,6 +768,7 @@ Enum verification_result {
 
 Enum viewing_request_status {
   pending
+  landlord_approved
   approved
   refused
   cancelled
@@ -855,4 +858,4 @@ Ref: viewing_appointments.request_id - viewing_requests.id [delete: Cascade]
 
 Ref: viewing_requests.assignment_id - staff_assignments.assignment_id
 
-Ref: viewing_requests.rental_application_id - rental_applications.id [delete: Cascade]
+Ref: viewing_requests.rental_application_id > rental_applications.id [delete: Cascade]

@@ -369,7 +369,7 @@ model rental_applications {
   staff_assignments staff_assignments?        @relation(fields: [assignment_id], references: [assignment_id], onUpdate: NoAction, map: "fk_rental_applications_assignment")
   listings          listings                  @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_rental_applications_listing")
   users             users                     @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_rental_applications_user")
-  viewing_requests  viewing_requests?
+  viewing_requests  viewing_requests[]
 
   @@unique([user_id, listing_id], map: "uq_rental_applications_open_user_listing", where: raw("(status = ANY (ARRAY['pending'::rental_application_status, 'landlord_approved'::rental_application_status]))"))
   @@index([user_id], map: "idx_rental_applications_user")
@@ -557,6 +557,7 @@ model viewing_appointments {
   scheduled_start  DateTime             @db.Timestamptz(6)
   scheduled_end    DateTime             @db.Timestamptz(6)
   outcome          appointment_outcome?
+  note             String?
   created_at       DateTime             @default(now()) @db.Timestamptz(6)
   updated_at       DateTime             @default(now()) @db.Timestamptz(6)
   viewing_requests viewing_requests     @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_viewing_appointments_request")
@@ -566,13 +567,19 @@ model viewing_requests {
   id                    BigInt                 @id @default(autoincrement())
   assignment_id         BigInt?                @unique(map: "uq_viewing_requests_assignment")
   status                viewing_request_status @default(pending)
-  rental_application_id BigInt                 @unique(map: "uq_viewing_requests_rental_application")
+  rental_application_id BigInt
   requested_time        DateTime               @db.Timestamptz(6)
+  note                  String?
   created_at            DateTime               @default(now()) @db.Timestamptz(6)
   updated_at            DateTime               @default(now()) @db.Timestamptz(6)
   viewing_appointments  viewing_appointments?
   staff_assignments     staff_assignments?     @relation(fields: [assignment_id], references: [assignment_id], onUpdate: NoAction, map: "fk_viewing_requests_assignment")
   rental_applications   rental_applications    @relation(fields: [rental_application_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_viewing_requests_rental_application")
+
+  @@unique([rental_application_id], map: "uq_viewing_requests_open_application", where: raw("(status = ANY (ARRAY['pending'::viewing_request_status, 'landlord_approved'::viewing_request_status, 'approved'::viewing_request_status]))"))
+  @@index([rental_application_id], map: "idx_viewing_requests_application")
+  @@index([created_at(sort: Desc), id(sort: Desc)], map: "idx_viewing_requests_created_keyset")
+  @@index([status, created_at(sort: Desc), id(sort: Desc)], map: "idx_viewing_requests_status_created")
 }
 
 enum account_status {
@@ -760,6 +767,7 @@ enum verification_result {
 
 enum viewing_request_status {
   pending
+  landlord_approved
   approved
   refused
   cancelled
