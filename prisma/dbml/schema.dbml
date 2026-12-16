@@ -129,6 +129,8 @@ Table contract_events {
   event_type contract_event_type [not null]
   event_time DateTime [default: `now()`, not null]
   note String
+  actor_user_id BigInt
+  users users
   contracts contracts [not null]
 }
 
@@ -138,12 +140,10 @@ Table contracts {
   rental_application_id BigInt [unique, not null]
   planned_start DateTime [not null]
   planned_end DateTime [not null]
-  actual_move_in DateTime
-  actual_move_out DateTime
   deposit_amount Decimal [not null]
   agreed_rent Decimal [not null]
   confirmed_at DateTime [default: `now()`, not null]
-  contract_terms Json [not null]
+  contract_terms String [not null]
   updated_at DateTime [default: `now()`, not null]
   created_at DateTime [default: `now()`, not null]
   contract_events contract_events [not null]
@@ -160,8 +160,11 @@ Table extension_requests {
   contract_id BigInt [not null]
   requested_end DateTime [not null]
   status extension_request_status [not null, default: 'pending']
+  note String
+  assignment_id BigInt [unique]
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
+  staff_assignments staff_assignments
   contracts contracts [not null]
 }
 
@@ -336,13 +339,14 @@ Table rental_applications {
   listing_id BigInt [not null]
   requested_start DateTime [not null]
   requested_end DateTime [not null]
+  note String
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
   contracts contracts
   staff_assignments staff_assignments
   listings listings [not null]
   users users [not null]
-  viewing_requests viewing_requests
+  viewing_requests viewing_requests [not null]
 
   Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
 }
@@ -404,6 +408,7 @@ Table staff_assignments {
   staff_id BigInt [not null]
   assigned_by_mod_id BigInt
   assignment_events assignment_events [not null]
+  extension_requests extension_requests
   rental_applications rental_applications
   moderators moderators
   staff staff [not null]
@@ -463,6 +468,7 @@ Table users {
   updated_at DateTime [default: `now()`, not null]
   admins admins
   assignment_events assignment_events [not null]
+  contract_events contract_events [not null]
   housing_wanted_posts housing_wanted_posts [not null]
   landlords landlords
   moderators moderators
@@ -515,6 +521,7 @@ Table viewing_appointments {
   scheduled_start DateTime [not null]
   scheduled_end DateTime [not null]
   outcome appointment_outcome
+  note String
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
   viewing_requests viewing_requests [not null]
@@ -526,8 +533,9 @@ Table viewing_requests {
   id BigInt [pk, increment]
   assignment_id BigInt [unique]
   status viewing_request_status [not null, default: 'pending']
-  rental_application_id BigInt [unique, not null]
+  rental_application_id BigInt [not null]
   requested_time DateTime [not null]
+  note String
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
   viewing_appointments viewing_appointments
@@ -664,8 +672,10 @@ Enum contract_status {
 
 Enum extension_request_status {
   pending
+  landlord_approved
   approved
   refused
+  withdrawn
 }
 
 Enum gender_type {
@@ -708,8 +718,10 @@ Enum proposal_status {
 
 Enum rental_application_status {
   pending
+  landlord_approved
   approved
   refused
+  withdrawn
 }
 
 Enum rental_mode {
@@ -756,6 +768,7 @@ Enum verification_result {
 
 Enum viewing_request_status {
   pending
+  landlord_approved
   approved
   refused
   cancelled
@@ -785,9 +798,13 @@ Ref: assignment_events.assignment_id > staff_assignments.assignment_id [delete: 
 
 Ref: campuses.university_id > universities.university_id [delete: Cascade]
 
+Ref: contract_events.actor_user_id > users.user_id
+
 Ref: contract_events.contract_id > contracts.id [delete: Cascade]
 
 Ref: contracts.rental_application_id - rental_applications.id
+
+Ref: extension_requests.assignment_id - staff_assignments.assignment_id
 
 Ref: extension_requests.contract_id > contracts.id [delete: Cascade]
 
@@ -841,4 +858,4 @@ Ref: viewing_appointments.request_id - viewing_requests.id [delete: Cascade]
 
 Ref: viewing_requests.assignment_id - staff_assignments.assignment_id
 
-Ref: viewing_requests.rental_application_id - rental_applications.id [delete: Cascade]
+Ref: viewing_requests.rental_application_id > rental_applications.id [delete: Cascade]

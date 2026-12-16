@@ -16,6 +16,7 @@ describe('PropertiesFacade', () => {
     const listingsServiceMock = {
       getPublicListingSummaryForFacade: vi.fn(),
       getListingViewingDetailsForFacade: vi.fn(),
+      getListingForRentalForFacade: vi.fn(),
       searchPublicListingsForFacade: vi.fn(),
       getPublicListingsByIdsForFacade: vi.fn(),
     };
@@ -167,5 +168,30 @@ describe('PropertiesFacade', () => {
     expect(
       listingsServiceMock.getPublicListingsByIdsForFacade,
     ).toHaveBeenCalledWith(['77']);
+
+    const rentalListing = {
+      listingId: '77',
+      apartmentId: '50',
+      landlordId: '10',
+      roomNumber: null,
+      rentalMode: 'whole' as const,
+      title: 'Sunny Apartment',
+      rent: 12000,
+      deposit: 12000,
+      paymentFrequency: 'monthly' as const,
+      rules: 'No smoking',
+      listingStatus: 'published' as const,
+      city: 'Cairo',
+      neighborhood: 'Maadi',
+    };
+    listingsServiceMock.getListingForRentalForFacade.mockResolvedValue(
+      rentalListing,
+    );
+    await expect(facade.getListingForRental('77')).resolves.toEqual(
+      rentalListing,
+    );
+    expect(
+      listingsServiceMock.getListingForRentalForFacade,
+    ).toHaveBeenCalledWith('77');
   });
 });

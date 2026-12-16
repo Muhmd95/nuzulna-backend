@@ -14,13 +14,9 @@ graph TD
   Operations["4. Operations<br/><i>(Staff assignments & audit events)</i>"] --> Identity
   Properties["3. Properties<br/><i>(Apartments, rooms, amenities, verifications, listings)</i>"] --> Identity
   Properties --> Operations
-  Rentals["5. Rentals<br/><i>(Applications, contracts, extensions, availability queries)</i>"] --> Properties
+  Rentals["5. Rentals<br/><i>(Applications, viewings, contracts, extensions, availability queries)</i>"] --> Properties
   Rentals --> Operations
   Rentals --> Identity
-  Viewings["6. Viewings<br/><i>(Viewing requests & appointments)</i>"] --> Rentals
-  Viewings --> Properties
-  Viewings --> Operations
-  Viewings --> Identity
   Discovery["7. Discovery<br/><i>(Search, matching; planned: posts, proposals)</i>"] --> Properties
   Discovery --> Rentals
   Discovery --> Identity
@@ -36,12 +32,11 @@ graph TD
   Admin --> Operations
   Admin --> Properties
   Admin --> Rentals
-  Admin --> Viewings
   Admin --> Discovery
   Admin --> Reviews
 
   classDef core fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
-  class Identity,Operations,Properties,Rentals,Viewings,Discovery,Reviews,Communication,Maintenance,Admin core;
+  class Identity,Operations,Properties,Rentals,Discovery,Reviews,Communication,Maintenance,Admin core;
 ```
 
 > **Platform (1. Shared Technical Infrastructure)**: Global technical foundation (telemetry, logging, configuration, `pg` database pool, and notifications event-listener). In accordance with the boundary rules, **technical platform code never imports or depends on business domain modules**.
@@ -56,13 +51,12 @@ graph TD
 | **2. Identity** | *None* | Root master data (`users`, `profiles`, auth, roles, `universities`, `campuses`). Zero business dependencies. |
 | **4. Operations** | `Identity` | Dispatches tasks to `staff` and checks `moderators` permissions. Completely decoupled via `concern_code` and `assignment_id` FKs on caller tables. |
 | **3. Properties** | `Identity`, `Operations` | Validates `landlords` ownership; dispatches verification inspections to `Operations`. (`NEAR` campus proximity is planned in ERD.) |
-| **5. Rentals** | `Properties`, `Identity`, `Operations` | Binds applications & contracts to `listings`; checks date availability directly via `contracts`; verifies applicant identities; creates staff mediation tasks. |
-| **6. Viewings** | `Rentals`, `Properties`, `Operations`, `Identity` | Accompanies `rental_applications` (1:1 `viewing_requests`); fetches listing/apartment access details; checks staff schedules and dispatches viewing tasks. |
+| **5. Rentals** | `Properties`, `Identity`, `Operations` | Binds applications & contracts to `listings`; manages `viewing_requests` and `viewing_appointments` as an internal slice; checks date availability directly via `contracts`; verifies applicant identities; creates staff mediation/viewing tasks. |
 | **7. Discovery** | `Properties`, `Rentals`, `Identity` | Queries published `listings` & amenities; checks live availability via `Rentals`; matches users via `profiles.preferences` JSONB. (`HOUSE_WANTING_POST` & `PROPOSAL` planned in ERD.) |
 | **8. Reviews** | `Rentals`, `Properties`, `Identity` | Derives reviewer & reviewed apartment via `contracts` -> `rental_applications` -> `listings`; verifies overlapping `contracts` on the same `apartment_id` for `person_reviews`; prevents self-review. |
 | **9. Communication** | `Identity`, `Operations` | Empty scaffold kept for potential future use (removed from current ERD; 0 DB tables). |
 | **10. Maintenance** | `Rentals`, `Operations`, `Identity` | Empty scaffold kept for potential future use (removed from current ERD; 0 DB tables). |
-| **11. Admin** | `Identity`, `Operations`, `Properties`, `Rentals`, `Viewings`, `Discovery`, `Reviews` | Top-level super-admin back-office module (`/api/v1/admin/*`). Handles user moderation, staff/moderator/admin provisioning, and future cross-domain aggregation dashboards without creating cycles with `Identity`. |
+| **11. Admin** | `Identity`, `Operations`, `Properties`, `Rentals`, `Discovery`, `Reviews` | Top-level super-admin back-office module (`/api/v1/admin/*`). Handles user moderation, staff/moderator/admin provisioning, and future cross-domain aggregation dashboards without creating cycles with `Identity`. |
 
 ---
 
@@ -156,33 +150,17 @@ graph TD
   - Verifies applicant user status (`active` with `national_id`) and landlord identity.
 - **Why it depends on Operations**:
   - Creates staff mediation assignments for `rental_applications` (and planned for `extension_requests`).
-- **Why it does NOT depend on Viewings (Acyclic Guarantee)**:
-  - Rentals never imports Viewings; Viewings references `rental_applications(id)`.
+- **Why it does NOT depend on a separate Viewings module**:
+  - Viewings (`viewing_requests`, `viewing_appointments`) is an internal slice of **Rentals**, avoiding cross-module coupling on `rental_applications`.
 - **What it provides to other modules via `RentalsFacade`**:
   - `checkAvailability(listingId, range)`: Consumed by Discovery search to filter available listings against active/confirmed `contracts`.
-  - `advanceApplicationFromViewing(applicationId, outcome)`: Consumed by Viewings after appointment completion.
   - `isEligibleForPropertyReview(userId, apartmentId)` / `getContractReviewContext(contractId)`: Verifies lease eligibility and resolves `reviewer_id` & `apartment_id`.
   - `hasOverlappingContract(reviewerUserId, reviewedUserId, apartmentId)`: Verifies co-living overlap directly from `contracts` for person reviews.
 
 ---
 
-### 6. Viewings
-- **Sub-modules**:
-  - `requests`: `viewing_requests` (`status`, `requested_time`, 1:1 with `rental_application_id`, nullable `assignment_id` FK).
-  - `scheduling`: `viewing_appointments` (PK = `request_id`, `scheduled_start`, `scheduled_end`, `outcome: completed | no_show | cancelled`).
-- **PostgreSQL Tables Owned (2)**:
-  - `viewing_requests`, `viewing_appointments`.
-- **Allowed Dependencies**: `Rentals`, `Properties`, `Operations`, `Identity`.
-- **Why it depends on Rentals**:
-  - Links viewing requests to the accompanied `rental_applications` row and notifies Rentals on completion.
-- **Why it depends on Properties**:
-  - Obtains property address and landlord details via `PropertiesFacade.getListingViewingDetails(...)`.
-- **Why it depends on Operations**:
-  - Queries staff schedules and attaches `assignment_id` to `viewing_requests`.
-- **Why it depends on Identity**:
-  - Obtains contact info for applicant and assigned staff.
-- **What it provides to other modules via `ViewingsFacade`**:
-  - Exposes viewing history and appointment details for customer activity feeds and staff dashboards.
+### 6. Viewings *(Consolidated into Rentals)*
+- Viewings (`viewing_requests`, `viewing_appointments`) was consolidated into `src/modules/rentals/internal/viewings/` so viewing requests and appointments share `rental_applications` ownership and `OperationsFacade` / `PropertiesFacade` / `IdentityFacade` dependencies directly within **Rentals**.
 
 ---
 
@@ -232,5 +210,5 @@ graph TD
 - **Sub-modules**:
   - `management`: Super-admin endpoints under `/api/v1/admin/*` for user moderation (`/admin/users/*`), staff provisioning & management (`/admin/staff/*`, including `min_salary`/`max_salary` filtering), moderator provisioning & permissions (`/admin/moderators/*`), and super-admin provisioning (`/admin/admins/*`).
   - *(Planned: `dashboard` slice backed by PostgreSQL views / materialized views for platform-wide aggregations.)*
-- **Allowed Dependencies**: `Identity`, `Operations`, `Properties`, `Rentals`, `Viewings`, `Discovery`, `Reviews`.
+- **Allowed Dependencies**: `Identity`, `Operations`, `Properties`, `Rentals`, `Discovery`, `Reviews`.
 - **No other business module depends on `Admin`**, keeping the module dependency graph strictly acyclic.

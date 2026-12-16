@@ -12,6 +12,7 @@ import type {
   PublicListingSummary,
   PublicListingViewingDetails,
   PublicProposalListingSummary,
+  PublicRentalListingSummary,
   SearchPublicListingsInput,
 } from './public/properties.types.js';
 
@@ -33,6 +34,12 @@ export class PropertiesFacade {
     listingId: string,
   ): Promise<PublicListingViewingDetails | null> {
     return this.listingsService.getListingViewingDetailsForFacade(listingId);
+  }
+
+  async getListingForRental(
+    listingId: string,
+  ): Promise<PublicRentalListingSummary | null> {
+    return this.listingsService.getListingForRentalForFacade(listingId);
   }
 
   async searchPublicListingsKeyset(

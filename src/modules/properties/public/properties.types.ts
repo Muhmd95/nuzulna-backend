@@ -122,3 +122,19 @@ export interface PublicProposalListingSummary {
   readonly city: string;
   readonly neighborhood: string;
 }
+
+export interface PublicRentalListingSummary {
+  readonly listingId: string;
+  readonly apartmentId: string;
+  readonly landlordId: string;
+  readonly roomNumber: number | null;
+  readonly rentalMode: PublicRentalMode;
+  readonly title: string;
+  readonly rent: number;
+  readonly deposit: number;
+  readonly paymentFrequency: PublicPaymentFrequency;
+  readonly rules: string | null;
+  readonly listingStatus: PublicListingStatus;
+  readonly city: string;
+  readonly neighborhood: string;
+}

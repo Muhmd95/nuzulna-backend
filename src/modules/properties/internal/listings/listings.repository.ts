@@ -9,6 +9,7 @@ import type {
   FacadeListingSummaryRecord,
   FacadeListingViewingDetailsRecord,
   FacadeProposalListingRecord,
+  FacadeRentalListingRecord,
   KeysetCursorInput,
   KeysetPageResult,
   ListApartmentListingsInput,
@@ -171,6 +172,19 @@ const FACADE_LISTING_VIEWING_DETAILS_SELECT = {
       neighborhood: true,
       street_address: true,
       floor_number: true,
+    },
+  },
+} as const satisfies Prisma.listingsSelect;
+
+const FACADE_RENTAL_LISTING_SELECT = {
+  ...FACADE_LISTING_SUMMARY_SELECT,
+  title: true,
+  rules: true,
+  apartments: {
+    select: {
+      landlord_id: true,
+      city: true,
+      neighborhood: true,
     },
   },
 } as const satisfies Prisma.listingsSelect;
@@ -500,6 +514,15 @@ export class ListingsRepository {
     return this.prisma.listings.findUnique({
       where: { id: listingId },
       select: FACADE_LISTING_VIEWING_DETAILS_SELECT,
+    });
+  }
+
+  async findFacadeRentalListingById(
+    listingId: bigint,
+  ): Promise<FacadeRentalListingRecord | null> {
+    return this.prisma.listings.findUnique({
+      where: { id: listingId },
+      select: FACADE_RENTAL_LISTING_SELECT,
     });
   }
 

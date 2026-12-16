@@ -138,12 +138,16 @@ model campuses {
 }
 
 model contract_events {
-  event_id    BigInt              @id @default(autoincrement())
-  contract_id BigInt
-  event_type  contract_event_type
-  event_time  DateTime            @default(now()) @db.Timestamptz(6)
-  note        String?
-  contracts   contracts           @relation(fields: [contract_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_contract_events_contract")
+  event_id      BigInt              @id @default(autoincrement())
+  contract_id   BigInt
+  event_type    contract_event_type
+  event_time    DateTime            @default(now()) @db.Timestamptz(6)
+  note          String?
+  actor_user_id BigInt?
+  users         users?              @relation(fields: [actor_user_id], references: [user_id], onUpdate: NoAction, map: "fk_contract_events_actor")
+  contracts     contracts           @relation(fields: [contract_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_contract_events_contract")
+
+  @@index([contract_id, event_time(sort: Desc)], map: "idx_contract_events_contract_time")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -153,12 +157,10 @@ model contracts {
   rental_application_id BigInt               @unique(map: "uq_contracts_rental_application")
   planned_start         DateTime             @db.Timestamptz(6)
   planned_end           DateTime             @db.Timestamptz(6)
-  actual_move_in        DateTime?            @db.Timestamptz(6)
-  actual_move_out       DateTime?            @db.Timestamptz(6)
   deposit_amount        Decimal              @db.Decimal(10, 2)
   agreed_rent           Decimal              @db.Decimal(10, 2)
   confirmed_at          DateTime             @default(now()) @db.Timestamptz(6)
-  contract_terms        Json
+  contract_terms        String
   updated_at            DateTime             @default(now()) @db.Timestamptz(6)
   created_at            DateTime             @default(now()) @db.Timestamptz(6)
   contract_events       contract_events[]
@@ -167,19 +169,23 @@ model contracts {
   person_reviews        person_reviews[]
   property_reviews      property_reviews?
 
-  @@index([rental_application_id], map: "idx_contracts_rental_application")
   @@index([status], map: "idx_contracts_status")
-  @@index([contract_terms(ops: JsonbPathOps)], map: "idx_contracts_terms", type: Gin)
 }
 
 model extension_requests {
-  request_id    BigInt                   @id @default(autoincrement())
-  contract_id   BigInt
-  requested_end DateTime                 @db.Timestamptz(6)
-  status        extension_request_status @default(pending)
-  created_at    DateTime                 @default(now()) @db.Timestamptz(6)
-  updated_at    DateTime                 @default(now()) @db.Timestamptz(6)
-  contracts     contracts                @relation(fields: [contract_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_extension_requests_contract")
+  request_id        BigInt                   @id @default(autoincrement())
+  contract_id       BigInt
+  requested_end     DateTime                 @db.Timestamptz(6)
+  status            extension_request_status @default(pending)
+  note              String?
+  assignment_id     BigInt?                  @unique(map: "uq_extension_requests_assignment")
+  created_at        DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime                 @default(now()) @db.Timestamptz(6)
+  staff_assignments staff_assignments?       @relation(fields: [assignment_id], references: [assignment_id], onUpdate: NoAction, map: "fk_extension_requests_assignment")
+  contracts         contracts                @relation(fields: [contract_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_extension_requests_contract")
+
+  @@unique([contract_id], map: "uq_extension_requests_open_contract", where: raw("(status = ANY (ARRAY['pending'::extension_request_status, 'landlord_approved'::extension_request_status]))"))
+  @@index([contract_id], map: "idx_extension_requests_contract")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -356,13 +362,18 @@ model rental_applications {
   listing_id        BigInt
   requested_start   DateTime                  @db.Timestamptz(6)
   requested_end     DateTime                  @db.Timestamptz(6)
+  note              String?
   created_at        DateTime                  @default(now()) @db.Timestamptz(6)
   updated_at        DateTime                  @default(now()) @db.Timestamptz(6)
   contracts         contracts?
   staff_assignments staff_assignments?        @relation(fields: [assignment_id], references: [assignment_id], onUpdate: NoAction, map: "fk_rental_applications_assignment")
   listings          listings                  @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_rental_applications_listing")
   users             users                     @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_rental_applications_user")
-  viewing_requests  viewing_requests?
+  viewing_requests  viewing_requests[]
+
+  @@unique([user_id, listing_id], map: "uq_rental_applications_open_user_listing", where: raw("(status = ANY (ARRAY['pending'::rental_application_status, 'landlord_approved'::rental_application_status]))"))
+  @@index([user_id], map: "idx_rental_applications_user")
+  @@index([listing_id], map: "idx_rental_applications_listing")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -421,6 +432,7 @@ model staff_assignments {
   staff_id              BigInt
   assigned_by_mod_id    BigInt?
   assignment_events     assignment_events[]
+  extension_requests    extension_requests?
   rental_applications   rental_applications?
   moderators            moderators?            @relation(fields: [assigned_by_mod_id], references: [moderator_id], onUpdate: NoAction, map: "fk_staff_assignments_assigned_by")
   staff                 staff                  @relation(fields: [staff_id], references: [staff_id], onUpdate: NoAction, map: "fk_staff_assignments_staff")
@@ -485,6 +497,7 @@ model users {
   updated_at          DateTime              @default(now()) @db.Timestamptz(6)
   admins               admins?
   assignment_events    assignment_events[]
+  contract_events      contract_events[]
   housing_wanted_posts housing_wanted_posts[]
   landlords            landlords?
   moderators          moderators?
@@ -544,6 +557,7 @@ model viewing_appointments {
   scheduled_start  DateTime             @db.Timestamptz(6)
   scheduled_end    DateTime             @db.Timestamptz(6)
   outcome          appointment_outcome?
+  note             String?
   created_at       DateTime             @default(now()) @db.Timestamptz(6)
   updated_at       DateTime             @default(now()) @db.Timestamptz(6)
   viewing_requests viewing_requests     @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_viewing_appointments_request")
@@ -553,13 +567,19 @@ model viewing_requests {
   id                    BigInt                 @id @default(autoincrement())
   assignment_id         BigInt?                @unique(map: "uq_viewing_requests_assignment")
   status                viewing_request_status @default(pending)
-  rental_application_id BigInt                 @unique(map: "uq_viewing_requests_rental_application")
+  rental_application_id BigInt
   requested_time        DateTime               @db.Timestamptz(6)
+  note                  String?
   created_at            DateTime               @default(now()) @db.Timestamptz(6)
   updated_at            DateTime               @default(now()) @db.Timestamptz(6)
   viewing_appointments  viewing_appointments?
   staff_assignments     staff_assignments?     @relation(fields: [assignment_id], references: [assignment_id], onUpdate: NoAction, map: "fk_viewing_requests_assignment")
   rental_applications   rental_applications    @relation(fields: [rental_application_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_viewing_requests_rental_application")
+
+  @@unique([rental_application_id], map: "uq_viewing_requests_open_application", where: raw("(status = ANY (ARRAY['pending'::viewing_request_status, 'landlord_approved'::viewing_request_status, 'approved'::viewing_request_status]))"))
+  @@index([rental_application_id], map: "idx_viewing_requests_application")
+  @@index([created_at(sort: Desc), id(sort: Desc)], map: "idx_viewing_requests_created_keyset")
+  @@index([status, created_at(sort: Desc), id(sort: Desc)], map: "idx_viewing_requests_status_created")
 }
 
 enum account_status {
@@ -651,8 +671,10 @@ enum contract_status {
 
 enum extension_request_status {
   pending
+  landlord_approved
   approved
   refused
+  withdrawn
 }
 
 enum gender_type {
@@ -695,8 +717,10 @@ enum proposal_status {
 
 enum rental_application_status {
   pending
+  landlord_approved
   approved
   refused
+  withdrawn
 }
 
 enum rental_mode {
@@ -743,6 +767,7 @@ enum verification_result {
 
 enum viewing_request_status {
   pending
+  landlord_approved
   approved
   refused
   cancelled

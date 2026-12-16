@@ -25,6 +25,8 @@ const EXPECTED_MIGRATIONS = [
   '20261211203000_verification_indexes_and_uniqueness',
   '20261212171500_discovery_posts_and_proposals',
   '20261212224500_remove_student_and_proposal_rent',
+  '20261216213000_rentals_foundation',
+  '20261216225500_viewings_in_rentals',
 ];
 
 const EXPECTED_TABLES = [

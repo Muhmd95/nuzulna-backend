@@ -320,7 +320,7 @@ describe('ListingsRepository (PostgreSQL)', () => {
               planned_end: new Date('2027-06-01T00:00:00.000Z'),
               deposit_amount: 12000,
               agreed_rent: 12000,
-              contract_terms: {},
+              contract_terms: 'Standard residential lease terms',
             },
           });
 

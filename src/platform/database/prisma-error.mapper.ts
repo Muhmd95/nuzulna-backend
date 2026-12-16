@@ -1,4 +1,5 @@
-export type PrismaErrorKind = 'UNIQUE' | 'FOREIGN_KEY' | 'CHECK' | 'NOT_FOUND';
+export type PrismaErrorKind =
+  'UNIQUE' | 'FOREIGN_KEY' | 'CHECK' | 'NOT_FOUND' | 'EXCLUSION';
 
 export interface ParsedPrismaError {
   readonly kind: PrismaErrorKind;
@@ -40,6 +41,8 @@ export function parsePrismaError(error: unknown): ParsedPrismaError | null {
     kind = 'FOREIGN_KEY';
   } else if (pgCode === '23514') {
     kind = 'CHECK';
+  } else if (pgCode === '23P01') {
+    kind = 'EXCLUSION';
   } else if (err.code === 'P2025') {
     kind = 'NOT_FOUND';
   }
