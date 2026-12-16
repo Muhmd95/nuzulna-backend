@@ -6,6 +6,7 @@ import { DomainError } from '../../../../shared/errors/index.js';
 import type {
   ApartmentAccessRecord,
   CreateListingInput,
+  CreateListingPrecheckRecord,
   FacadeListingSummaryRecord,
   FacadeListingViewingDetailsRecord,
   FacadeProposalListingRecord,
@@ -195,17 +196,35 @@ export class ListingsRepository {
     });
   }
 
-  async roomExists(apartmentId: bigint, roomNumber: number): Promise<boolean> {
-    const room = await this.prisma.rooms.findUnique({
-      where: {
-        apartment_id_room_number: {
-          apartment_id: apartmentId,
-          room_number: roomNumber,
-        },
-      },
-      select: { room_number: true },
-    });
-    return room !== null;
+  async findCreateListingPrecheck(
+    apartmentId: bigint,
+    roomNumber?: number,
+  ): Promise<CreateListingPrecheckRecord | null> {
+    const targetRoom = roomNumber ?? null;
+    const rows = await this.prisma.$queryRaw<CreateListingPrecheckRecord[]>`
+      SELECT
+        a.id,
+        a.landlord_id,
+        EXISTS (
+          SELECT 1
+          FROM apartment_verifications av
+          JOIN verification_requests vr ON vr.id = av.request_id
+          WHERE vr.apartment_id = a.id
+            AND av.result = 'passed'
+        ) AS has_passed_verification,
+        CASE
+          WHEN ${targetRoom}::int IS NULL THEN true
+          ELSE EXISTS (
+            SELECT 1
+            FROM rooms r
+            WHERE r.apartment_id = a.id
+              AND r.room_number = ${targetRoom}::int
+          )
+        END AS room_exists
+      FROM apartments a
+      WHERE a.id = ${apartmentId}
+    `;
+    return rows[0] ?? null;
   }
 
   async hasPassedVerification(apartmentId: bigint): Promise<boolean> {

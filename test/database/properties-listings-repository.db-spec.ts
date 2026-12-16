@@ -128,6 +128,22 @@ describe('ListingsRepository (PostgreSQL)', () => {
           await expect(
             listingsRepo.hasPassedVerification(apt.id),
           ).resolves.toBe(false);
+          await expect(
+            listingsRepo.findCreateListingPrecheck(apt.id, 1),
+          ).resolves.toEqual({
+            id: apt.id,
+            landlord_id: landlordUser.user_id,
+            has_passed_verification: false,
+            room_exists: true,
+          });
+          await expect(
+            listingsRepo.findCreateListingPrecheck(apt.id, 99),
+          ).resolves.toEqual({
+            id: apt.id,
+            landlord_id: landlordUser.user_id,
+            has_passed_verification: false,
+            room_exists: false,
+          });
 
           const passedReq = await tx.verification_requests.create({
             data: {
@@ -147,6 +163,14 @@ describe('ListingsRepository (PostgreSQL)', () => {
           await expect(
             listingsRepo.hasPassedVerification(apt.id),
           ).resolves.toBe(true);
+          await expect(
+            listingsRepo.findCreateListingPrecheck(apt.id, 1),
+          ).resolves.toEqual({
+            id: apt.id,
+            landlord_id: landlordUser.user_id,
+            has_passed_verification: true,
+            room_exists: true,
+          });
 
           // 2. Create whole listing + verify uq_listings_active_whole
           const t1 = new Date('2026-12-01T10:00:00.000Z');

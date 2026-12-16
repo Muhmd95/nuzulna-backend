@@ -53,8 +53,24 @@ export class ListingsService {
     user: AuthenticatedUser,
     dto: CreateListingDto,
   ): Promise<ListingResponseDto> {
+    const landlordId = assertRole(user, ['landlord']);
     const apartmentId = parseBigIntId(dto.apartment_id, 'apartment_id');
-    const landlordId = await this.assertApartmentOwner(apartmentId, user);
+
+    const precheck = await this.repository.findCreateListingPrecheck(
+      apartmentId,
+      dto.rental_mode === 'rooms' ? dto.room_number : undefined,
+    );
+
+    if (!precheck) {
+      throw DomainError.notFound('APARTMENT_NOT_FOUND', 'Apartment not found.');
+    }
+
+    if (precheck.landlord_id !== landlordId) {
+      throw DomainError.forbidden(
+        'APARTMENT_ACCESS_DENIED',
+        'You do not have permission to manage listings for this apartment.',
+      );
+    }
 
     if (dto.rental_mode === 'rooms') {
       if (dto.room_number === undefined) {
@@ -64,11 +80,7 @@ export class ListingsService {
           { field: 'room_number' },
         );
       }
-      const exists = await this.repository.roomExists(
-        apartmentId,
-        dto.room_number,
-      );
-      if (!exists) {
+      if (!precheck.room_exists) {
         throw DomainError.unprocessable(
           'ROOM_NOT_FOUND',
           'Target room does not exist in this apartment.',
@@ -80,8 +92,7 @@ export class ListingsService {
       }
     }
 
-    const isVerified = await this.repository.hasPassedVerification(apartmentId);
-    if (!isVerified) {
+    if (!precheck.has_passed_verification) {
       throw DomainError.unprocessable(
         'LISTING_APARTMENT_NOT_VERIFIED',
         'Apartment must pass physical inspection verification before publishing a listing.',
@@ -450,28 +461,6 @@ export class ListingsService {
       });
     }
     return map;
-  }
-
-  protected async assertApartmentOwner(
-    apartmentId: bigint,
-    user: AuthenticatedUser,
-  ): Promise<bigint> {
-    const callerId = assertRole(user, ['landlord']);
-    const apartment =
-      await this.repository.findApartmentAccessInfo(apartmentId);
-
-    if (!apartment) {
-      throw DomainError.notFound('APARTMENT_NOT_FOUND', 'Apartment not found.');
-    }
-
-    if (apartment.landlord_id !== callerId) {
-      throw DomainError.forbidden(
-        'APARTMENT_ACCESS_DENIED',
-        'You do not have permission to manage listings for this apartment.',
-      );
-    }
-
-    return callerId;
   }
 
   protected async assertListingAccess(
