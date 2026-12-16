@@ -152,6 +152,7 @@ const FACADE_PROPOSAL_LISTING_SELECT = {
   title: true,
   apartments: {
     select: {
+      landlord_id: true,
       city: true,
       neighborhood: true,
     },

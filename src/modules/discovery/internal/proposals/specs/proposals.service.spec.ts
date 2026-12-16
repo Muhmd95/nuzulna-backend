@@ -64,8 +64,6 @@ function createSut() {
     getPostAccessInfoForProposals: vi.fn(),
   };
   const propertiesFacadeMock = {
-    getListing: vi.fn(),
-    verifyLandlordOwnsApartment: vi.fn(),
     getPublicListingsByIds: vi.fn(),
   };
   const log = vi.fn();
@@ -102,6 +100,9 @@ describe('ProposalsService', () => {
       author_user_id: 42n,
       status: 'fulfilled',
     });
+    propertiesFacadeMock.getPublicListingsByIds.mockResolvedValueOnce(
+      new Map(),
+    );
     await expect(
       service.createProposal(LANDLORD, {
         post_id: '15',
@@ -117,16 +118,27 @@ describe('ProposalsService', () => {
       author_user_id: 42n,
       status: 'open',
     });
-    propertiesFacadeMock.getListing.mockResolvedValueOnce({
-      listingId: '77',
-      apartmentId: '50',
-      roomNumber: 2,
-      rentalMode: 'rooms',
-      rent: 4800,
-      deposit: 4800,
-      paymentFrequency: 'monthly',
-      listingStatus: 'paused',
-    });
+    propertiesFacadeMock.getPublicListingsByIds.mockResolvedValueOnce(
+      new Map([
+        [
+          '77',
+          {
+            listingId: '77',
+            apartmentId: '50',
+            landlordId: '10',
+            roomNumber: 2,
+            title: 'Private Room in Dokki',
+            rentalMode: 'rooms',
+            rent: 4800,
+            deposit: 4800,
+            paymentFrequency: 'monthly',
+            listingStatus: 'paused',
+            city: 'Giza',
+            neighborhood: 'Dokki',
+          },
+        ],
+      ]),
+    );
     await expect(
       service.createProposal(LANDLORD, {
         post_id: '15',
@@ -142,18 +154,26 @@ describe('ProposalsService', () => {
       author_user_id: 42n,
       status: 'open',
     });
-    propertiesFacadeMock.getListing.mockResolvedValueOnce({
-      listingId: '77',
-      apartmentId: '50',
-      roomNumber: 2,
-      rentalMode: 'rooms',
-      rent: 4800,
-      deposit: 4800,
-      paymentFrequency: 'monthly',
-      listingStatus: 'published',
-    });
-    propertiesFacadeMock.verifyLandlordOwnsApartment.mockResolvedValueOnce(
-      false,
+    propertiesFacadeMock.getPublicListingsByIds.mockResolvedValueOnce(
+      new Map([
+        [
+          '77',
+          {
+            listingId: '77',
+            apartmentId: '50',
+            landlordId: '99',
+            roomNumber: 2,
+            title: 'Private Room in Dokki',
+            rentalMode: 'rooms',
+            rent: 4800,
+            deposit: 4800,
+            paymentFrequency: 'monthly',
+            listingStatus: 'published',
+            city: 'Giza',
+            neighborhood: 'Dokki',
+          },
+        ],
+      ]),
     );
     await expect(
       service.createProposal(LANDLORD, {
@@ -170,20 +190,8 @@ describe('ProposalsService', () => {
       author_user_id: 42n,
       status: 'open',
     });
-    propertiesFacadeMock.getListing.mockResolvedValueOnce({
-      listingId: '77',
-      apartmentId: '50',
-      roomNumber: 2,
-      rentalMode: 'rooms',
-      rent: 4800,
-      deposit: 4800,
-      paymentFrequency: 'monthly',
-      listingStatus: 'published',
-    });
-    propertiesFacadeMock.verifyLandlordOwnsApartment.mockResolvedValueOnce(
-      true,
-    );
     repositoryMock.createProposal.mockResolvedValueOnce(proposalRecord());
+    propertiesFacadeMock.getPublicListingsByIds.mockClear();
     propertiesFacadeMock.getPublicListingsByIds.mockResolvedValueOnce(
       new Map([
         [
@@ -191,6 +199,7 @@ describe('ProposalsService', () => {
           {
             listingId: '77',
             apartmentId: '50',
+            landlordId: '10',
             roomNumber: 2,
             title: 'Private Room in Dokki',
             rentalMode: 'rooms',
@@ -210,6 +219,9 @@ describe('ProposalsService', () => {
       listing_id: '77',
       message: 'Close to metro',
     });
+    expect(propertiesFacadeMock.getPublicListingsByIds).toHaveBeenCalledTimes(
+      1,
+    );
     expect(created).toMatchObject({
       proposal_id: '33',
       post_id: '15',

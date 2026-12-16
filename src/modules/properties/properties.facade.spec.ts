@@ -134,6 +134,7 @@ describe('PropertiesFacade', () => {
         {
           listingId: '77',
           apartmentId: '50',
+          landlordId: '10',
           roomNumber: null,
           title: 'Sunny Apartment',
           rentalMode: 'whole' as const,

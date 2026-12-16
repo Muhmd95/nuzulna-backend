@@ -225,7 +225,9 @@ describe('ListingsRepository', () => {
       where: { id: { in: [77n] } },
       select: expect.objectContaining({
         title: true,
-        apartments: { select: { city: true, neighborhood: true } },
+        apartments: {
+          select: { landlord_id: true, city: true, neighborhood: true },
+        },
       }),
     });
   });

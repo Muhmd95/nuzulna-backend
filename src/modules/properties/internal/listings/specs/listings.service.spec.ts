@@ -465,7 +465,7 @@ describe('ListingsService', () => {
         deposit: new Prisma.Decimal('12000.00'),
         payment_frequency: 'monthly',
         listing_status: 'published',
-        apartments: { city: 'Cairo', neighborhood: 'Maadi' },
+        apartments: { landlord_id: 10n, city: 'Cairo', neighborhood: 'Maadi' },
       },
     ]);
     const listingsMap = await service.getPublicListingsByIdsForFacade([
@@ -475,6 +475,7 @@ describe('ListingsService', () => {
     expect(repositoryMock.findFacadeListingsByIds).toHaveBeenCalledWith([77n]);
     expect(listingsMap.get('77')).toMatchObject({
       listingId: '77',
+      landlordId: '10',
       title: 'Sunny Apartment in Maadi',
       city: 'Cairo',
     });

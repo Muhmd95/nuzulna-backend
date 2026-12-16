@@ -437,6 +437,7 @@ export class ListingsService {
       map.set(listingId, {
         listingId,
         apartmentId: row.apartment_id.toString(),
+        landlordId: row.apartments.landlord_id.toString(),
         roomNumber: row.room_number,
         title: row.title,
         rentalMode: row.rental_mode,

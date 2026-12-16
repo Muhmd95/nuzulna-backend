@@ -239,6 +239,7 @@ export interface FacadeProposalListingRecord {
   readonly payment_frequency: payment_frequency;
   readonly listing_status: listing_status;
   readonly apartments: {
+    readonly landlord_id: bigint;
     readonly city: string;
     readonly neighborhood: string;
   };
