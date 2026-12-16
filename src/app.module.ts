@@ -13,7 +13,6 @@ import { IdentityModule } from './modules/identity/identity.module.js';
 import { OperationsModule } from './modules/operations/operations.module.js';
 import { PropertiesModule } from './modules/properties/properties.module.js';
 import { RentalsModule } from './modules/rentals/rentals.module.js';
-import { ViewingsModule } from './modules/viewings/viewings.module.js';
 import { DiscoveryModule } from './modules/discovery/discovery.module.js';
 import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { CommunicationModule } from './modules/communication/communication.module.js';
@@ -34,7 +33,6 @@ import { AdminModule } from './modules/admin/admin.module.js';
     OperationsModule,
     PropertiesModule,
     RentalsModule,
-    ViewingsModule,
     DiscoveryModule,
     ReviewsModule,
     CommunicationModule,
