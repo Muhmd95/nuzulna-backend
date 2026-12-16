@@ -105,14 +105,17 @@ export class ViewingsService {
     const userId = parseBigIntId(actor.userId, 'userId');
     const cursor = parseKeysetCursor(query);
 
-    const page = await this.repository.findMyViewingsKeyset({
-      userId,
-      ...(query.status !== undefined ? { status: query.status } : {}),
-      cursor,
-      limit: query.limit,
-    });
+    const [page, applicantsById] = await Promise.all([
+      this.repository.findMyViewingsKeyset({
+        userId,
+        ...(query.status !== undefined ? { status: query.status } : {}),
+        cursor,
+        limit: query.limit,
+      }),
+      this.identityFacade.getPublicUserSummaries([actor.userId]),
+    ]);
 
-    return this.toListResponse(page.items, page.nextCursor);
+    return this.toListResponse(page.items, page.nextCursor, applicantsById);
   }
 
   async getViewingById(
@@ -123,15 +126,7 @@ export class ViewingsService {
     const access = await this.repository.findViewingAccessById(requestId);
     assertViewingReadAccess(actor, access);
 
-    const viewing = await this.repository.findViewingById(requestId);
-    if (!viewing) {
-      throw DomainError.notFound(
-        'VIEWING_NOT_FOUND',
-        'Viewing request not found.',
-      );
-    }
-
-    return this.toHydratedResponse(viewing);
+    return this.toHydratedResponse(access);
   }
 
   async cancelViewing(
@@ -354,14 +349,8 @@ export class ViewingsService {
     const staffId = parseBigIntId(actor.userId, 'userId');
     const cursor = parseKeysetCursor(query);
 
-    const assignments = await this.operationsFacade.listStaffAssignments({
-      staffId,
-      concernCode: 'viewing',
-    });
-    const assignmentIds = assignments.map((item) => item.assignmentId);
-
     const page = await this.repository.findStaffViewingsKeyset({
-      assignmentIds,
+      staffId,
       ...(query.status !== undefined ? { status: query.status } : {}),
       cursor,
       limit: query.limit,
@@ -649,9 +638,12 @@ export class ViewingsService {
   private async toListResponse(
     items: readonly ViewingRequestRecord[],
     nextCursor: KeysetCursorInput | null,
+    preloadedApplicantsById?: ReadonlyMap<string, PublicUserSummary>,
   ): Promise<ListViewingsResponseDto> {
     const [applicantsById, listingsById] = await Promise.all([
-      this.loadApplicantSummaries(items),
+      preloadedApplicantsById
+        ? Promise.resolve(preloadedApplicantsById)
+        : this.loadApplicantSummaries(items),
       this.loadListingDetails(items),
     ]);
 
@@ -696,23 +688,7 @@ export class ViewingsService {
       return new Map();
     }
 
-    const entries = await Promise.all(
-      listingIds.map(
-        async (listingId) =>
-          [
-            listingId,
-            await this.propertiesFacade.getListingViewingDetails(listingId),
-          ] as const,
-      ),
-    );
-
-    const map = new Map<string, PublicListingViewingDetails>();
-    for (const [listingId, details] of entries) {
-      if (details) {
-        map.set(listingId, details);
-      }
-    }
-    return map;
+    return this.propertiesFacade.getListingViewingDetailsByIds(listingIds);
   }
 }
 

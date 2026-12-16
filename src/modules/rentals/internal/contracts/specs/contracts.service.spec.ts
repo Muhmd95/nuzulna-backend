@@ -370,7 +370,7 @@ describe('ContractsService', () => {
       },
       fakeTx,
     );
-    expect(created.contract_id).toBe('100');
+    expect(created.id).toBe(100n);
 
     repositoryMock.getContractReviewContext.mockResolvedValue({
       id: 100n,

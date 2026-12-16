@@ -29,6 +29,7 @@ const APPLICATION_LISTING_SELECT = {
   rent: true,
   deposit: true,
   payment_frequency: true,
+  rules: true,
   listing_status: true,
   apartments: {
     select: {
@@ -63,26 +64,11 @@ const APPLICATION_SELECT = {
 } as const satisfies Prisma.rental_applicationsSelect;
 
 const APPLICATION_ACCESS_SELECT = {
-  id: true,
-  user_id: true,
-  listing_id: true,
-  assignment_id: true,
-  status: true,
-  requested_start: true,
-  requested_end: true,
-  listings: {
-    select: APPLICATION_LISTING_SELECT,
-  },
+  ...APPLICATION_SELECT,
   staff_assignments: {
     select: {
       assignment_id: true,
       staff_id: true,
-    },
-  },
-  contracts: {
-    select: {
-      id: true,
-      status: true,
     },
   },
 } as const satisfies Prisma.rental_applicationsSelect;
@@ -249,12 +235,13 @@ export class RentalApplicationsRepository {
   async findStaffApplicationsKeyset(
     input: ListStaffApplicationsInput,
   ): Promise<KeysetPageResult<ApplicationRecord>> {
-    if (input.assignmentIds.length === 0) {
-      return { items: [], nextCursor: null };
-    }
-
     const where: Prisma.rental_applicationsWhereInput = {
-      assignment_id: { in: [...input.assignmentIds] },
+      staff_assignments: {
+        is: {
+          staff_id: input.staffId,
+          concern_code: 'application',
+        },
+      },
       ...(input.status !== undefined ? { status: input.status } : {}),
       ...(input.cursor ? buildCreatedAtKeysetWhere(input.cursor) : {}),
     };

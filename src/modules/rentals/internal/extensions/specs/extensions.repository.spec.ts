@@ -73,12 +73,20 @@ describe('ExtensionsRepository', () => {
     expect(page.items).toHaveLength(2);
     expect(page.nextCursor).toEqual({ afterCreatedAt: t2, afterId: 2n });
 
-    const staffEmpty = await repo.findStaffExtensionsKeyset({
-      assignmentIds: [],
+    await repo.findStaffExtensionsKeyset({
+      staffId: 30n,
       limit: 25,
     });
-    expect(staffEmpty).toEqual({ items: [], nextCursor: null });
-    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          staff_assignments: {
+            is: { staff_id: 30n, concern_code: 'extension' },
+          },
+        },
+      }),
+    );
+    expect(findMany).toHaveBeenCalledTimes(2);
   });
 
   it('guards status transitions and assignment attachment atomically', async () => {

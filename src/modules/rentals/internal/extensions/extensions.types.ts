@@ -53,7 +53,7 @@ export interface ListModerationExtensionsInput {
 }
 
 export interface ListStaffExtensionsInput {
-  readonly assignmentIds: readonly bigint[];
+  readonly staffId: bigint;
   readonly status?: extension_request_status | undefined;
   readonly cursor?: KeysetCursorInput | undefined;
   readonly limit: number;
@@ -113,13 +113,7 @@ export interface ExtensionRequestRecord {
   readonly contracts: ExtensionContractRecord;
 }
 
-export interface ExtensionAccessRecord {
-  readonly request_id: bigint;
-  readonly contract_id: bigint;
-  readonly requested_end: Date;
-  readonly status: extension_request_status;
-  readonly assignment_id: bigint | null;
-  readonly contracts: ExtensionContractRecord;
+export interface ExtensionAccessRecord extends ExtensionRequestRecord {
   readonly staff_assignments: {
     readonly assignment_id: bigint;
     readonly staff_id: bigint;

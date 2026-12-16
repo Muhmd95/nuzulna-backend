@@ -67,23 +67,11 @@ const VIEWING_REQUEST_SELECT = {
 } as const satisfies Prisma.viewing_requestsSelect;
 
 const VIEWING_ACCESS_SELECT = {
-  id: true,
-  assignment_id: true,
-  status: true,
-  rental_application_id: true,
-  rental_applications: {
-    select: VIEWING_APPLICATION_REF_SELECT,
-  },
+  ...VIEWING_REQUEST_SELECT,
   staff_assignments: {
     select: {
       assignment_id: true,
       staff_id: true,
-    },
-  },
-  viewing_appointments: {
-    select: {
-      request_id: true,
-      outcome: true,
     },
   },
 } as const satisfies Prisma.viewing_requestsSelect;
@@ -335,12 +323,13 @@ export class ViewingsRepository {
   async findStaffViewingsKeyset(
     input: ListStaffViewingsInput,
   ): Promise<KeysetPageResult<ViewingRequestRecord>> {
-    if (input.assignmentIds.length === 0) {
-      return { items: [], nextCursor: null };
-    }
-
     const where: Prisma.viewing_requestsWhereInput = {
-      assignment_id: { in: [...input.assignmentIds] },
+      staff_assignments: {
+        is: {
+          staff_id: input.staffId,
+          concern_code: 'viewing',
+        },
+      },
       ...(input.status !== undefined ? { status: input.status } : {}),
       ...(input.cursor ? buildCreatedAtKeysetWhere(input.cursor) : {}),
     };

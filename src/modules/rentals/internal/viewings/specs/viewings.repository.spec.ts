@@ -100,11 +100,19 @@ describe('ViewingsRepository', () => {
     expect(myPage.items).toHaveLength(2);
     expect(myPage.nextCursor).toEqual({ afterCreatedAt: t2, afterId: 2n });
 
-    const staffEmpty = await repo.findStaffViewingsKeyset({
-      assignmentIds: [],
+    await repo.findStaffViewingsKeyset({
+      staffId: 30n,
       limit: 25,
     });
-    expect(staffEmpty).toEqual({ items: [], nextCursor: null });
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          staff_assignments: {
+            is: { staff_id: 30n, concern_code: 'viewing' },
+          },
+        },
+      }),
+    );
 
     await repo.findModerationViewingsKeyset({
       unassigned: true,
@@ -117,7 +125,7 @@ describe('ViewingsRepository', () => {
         },
       }),
     );
-    expect(findMany).toHaveBeenCalledTimes(2);
+    expect(findMany).toHaveBeenCalledTimes(3);
   });
 
   it('guards status transitions, assignment attachment, scheduling, and outcome recording', async () => {

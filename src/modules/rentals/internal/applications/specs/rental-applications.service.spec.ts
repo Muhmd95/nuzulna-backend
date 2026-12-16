@@ -74,6 +74,7 @@ function applicationRecord(
       rent: new Prisma.Decimal('12000.00'),
       deposit: new Prisma.Decimal('12000.00'),
       payment_frequency: 'monthly',
+      rules: null,
       listing_status: 'published',
       apartments: {
         id: 40n,
@@ -92,16 +93,8 @@ function accessRecord(
 ): ApplicationAccessRecord {
   const base = applicationRecord();
   return {
-    id: base.id,
-    user_id: base.user_id,
-    listing_id: base.listing_id,
-    assignment_id: base.assignment_id,
-    status: base.status,
-    requested_start: base.requested_start,
-    requested_end: base.requested_end,
-    listings: base.listings,
+    ...base,
     staff_assignments: null,
-    contracts: null,
     ...overrides,
   };
 }
@@ -128,6 +121,7 @@ function createSut() {
   const contractsServiceMock = {
     isListingAvailableForFacade: vi.fn(),
     createContractForApprovedApplication: vi.fn(),
+    formatContractDetailResponse: vi.fn(),
   };
 
   const propertiesFacadeMock = {
@@ -407,52 +401,85 @@ describe('RentalApplicationsService', () => {
       category: 'FORBIDDEN',
     });
 
-    repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
-      accessRecord({
-        status: 'landlord_approved',
-        assignment_id: 90n,
-        staff_assignments: { assignment_id: 90n, staff_id: 30n },
-      }),
-    );
-    propertiesFacadeMock.getListingForRental.mockResolvedValueOnce({
-      listingId: '50',
-      rules: 'No pets allowed',
+    const baseAccess = accessRecord({
+      status: 'landlord_approved',
+      assignment_id: 90n,
+      staff_assignments: { assignment_id: 90n, staff_id: 30n },
+    });
+    repositoryMock.findApplicationAccessById.mockResolvedValueOnce({
+      ...baseAccess,
+      listings: {
+        ...baseAccess.listings,
+        rules: 'No pets allowed',
+      },
     });
     repositoryMock.updateStatus.mockResolvedValueOnce(
       applicationRecord({ status: 'approved', assignment_id: 90n }),
     );
     contractsServiceMock.createContractForApprovedApplication.mockResolvedValueOnce(
       {
-        contract_id: '100',
+        id: 100n,
         status: 'active',
-        rental_application_id: '77',
-        planned_start: '2027-02-01T00:00:00.000Z',
-        planned_end: '2027-07-01T00:00:00.000Z',
-        deposit_amount: 12000,
-        agreed_rent: 12000,
-        confirmed_at: '2027-01-01T00:00:00.000Z',
-        created_at: '2027-01-01T00:00:00.000Z',
-        updated_at: '2027-01-01T00:00:00.000Z',
-        tenant: {
-          user_id: '10',
-          display_name: 'Omar Hassan',
-          profile_picture_url: null,
-          rating_value: 4.8,
-        },
-        listing: {
-          listing_id: '50',
-          apartment_id: '40',
-          landlord_id: '20',
-          room_number: null,
-          title: 'Sunny Apartment',
-          rental_mode: 'whole',
-          payment_frequency: 'monthly',
-          city: 'Cairo',
-          neighborhood: 'Maadi',
-        },
+        rental_application_id: 77n,
+        planned_start: new Date('2027-02-01T00:00:00.000Z'),
+        planned_end: new Date('2027-07-01T00:00:00.000Z'),
+        deposit_amount: new Prisma.Decimal('12000.00'),
+        agreed_rent: new Prisma.Decimal('12000.00'),
+        confirmed_at: new Date('2027-01-01T00:00:00.000Z'),
+        created_at: new Date('2027-01-01T00:00:00.000Z'),
+        updated_at: new Date('2027-01-01T00:00:00.000Z'),
         contract_terms: 'No pets allowed',
+        rental_applications: {
+          id: 77n,
+          user_id: 10n,
+          listing_id: 50n,
+          listings: {
+            id: 50n,
+            apartment_id: 40n,
+            room_number: null,
+            title: 'Sunny Apartment',
+            rental_mode: 'whole',
+            payment_frequency: 'monthly',
+            apartments: {
+              id: 40n,
+              landlord_id: 20n,
+              city: 'Cairo',
+              neighborhood: 'Maadi',
+            },
+          },
+        },
       },
     );
+    contractsServiceMock.formatContractDetailResponse.mockReturnValueOnce({
+      contract_id: '100',
+      status: 'active',
+      rental_application_id: '77',
+      planned_start: '2027-02-01T00:00:00.000Z',
+      planned_end: '2027-07-01T00:00:00.000Z',
+      deposit_amount: 12000,
+      agreed_rent: 12000,
+      confirmed_at: '2027-01-01T00:00:00.000Z',
+      created_at: '2027-01-01T00:00:00.000Z',
+      updated_at: '2027-01-01T00:00:00.000Z',
+      tenant: {
+        user_id: '10',
+        display_name: 'Omar Hassan',
+        profile_picture_url: null,
+        rating_value: 4.8,
+      },
+      listing: {
+        listing_id: '50',
+        apartment_id: '40',
+        landlord_id: '20',
+        room_number: null,
+        title: 'Sunny Apartment',
+        rental_mode: 'whole',
+        payment_frequency: 'monthly',
+        city: 'Cairo',
+        neighborhood: 'Maadi',
+      },
+      contract_terms: 'No pets allowed',
+    });
 
     const approved = await service.staffApprove(STAFF, '77', {
       note: 'All checks passed',

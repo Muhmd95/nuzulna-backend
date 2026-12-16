@@ -52,7 +52,7 @@ export interface ListModerationViewingsInput {
 }
 
 export interface ListStaffViewingsInput {
-  readonly assignmentIds: readonly bigint[];
+  readonly staffId: bigint;
   readonly status?: viewing_request_status | undefined;
   readonly cursor?: KeysetCursorInput | undefined;
   readonly limit: number;
@@ -123,19 +123,10 @@ export interface ViewingRequestRecord {
   readonly viewing_appointments: ViewingAppointmentRecord | null;
 }
 
-export interface ViewingAccessRecord {
-  readonly id: bigint;
-  readonly assignment_id: bigint | null;
-  readonly status: viewing_request_status;
-  readonly rental_application_id: bigint;
-  readonly rental_applications: ViewingApplicationRefRecord;
+export interface ViewingAccessRecord extends ViewingRequestRecord {
   readonly staff_assignments: {
     readonly assignment_id: bigint;
     readonly staff_id: bigint;
-  } | null;
-  readonly viewing_appointments: {
-    readonly request_id: bigint;
-    readonly outcome: appointment_outcome | null;
   } | null;
 }
 

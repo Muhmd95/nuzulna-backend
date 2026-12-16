@@ -93,12 +93,7 @@ function extensionAccessRecord(
 ): ExtensionAccessRecord {
   const base = extensionRecord();
   return {
-    request_id: base.request_id,
-    contract_id: base.contract_id,
-    requested_end: base.requested_end,
-    status: base.status,
-    assignment_id: base.assignment_id,
-    contracts: base.contracts,
+    ...base,
     staff_assignments: null,
     ...overrides,
   };

@@ -65,14 +65,7 @@ const EXTENSION_SELECT = {
 } as const satisfies Prisma.extension_requestsSelect;
 
 const EXTENSION_ACCESS_SELECT = {
-  request_id: true,
-  contract_id: true,
-  requested_end: true,
-  status: true,
-  assignment_id: true,
-  contracts: {
-    select: EXTENSION_CONTRACT_SELECT,
-  },
+  ...EXTENSION_SELECT,
   staff_assignments: {
     select: {
       assignment_id: true,
@@ -236,12 +229,13 @@ export class ExtensionsRepository {
   async findStaffExtensionsKeyset(
     input: ListStaffExtensionsInput,
   ): Promise<KeysetPageResult<ExtensionRequestRecord>> {
-    if (input.assignmentIds.length === 0) {
-      return { items: [], nextCursor: null };
-    }
-
     const where: Prisma.extension_requestsWhereInput = {
-      assignment_id: { in: [...input.assignmentIds] },
+      staff_assignments: {
+        is: {
+          staff_id: input.staffId,
+          concern_code: 'extension',
+        },
+      },
       ...(input.status !== undefined ? { status: input.status } : {}),
       ...(input.cursor ? buildCreatedAtKeysetWhere(input.cursor) : {}),
     };

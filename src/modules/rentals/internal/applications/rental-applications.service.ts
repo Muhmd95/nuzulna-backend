@@ -75,9 +75,15 @@ export class RentalApplicationsService {
     const requestedStart = new Date(dto.requested_start);
     const requestedEnd = new Date(dto.requested_end);
 
-    const listing = await this.propertiesFacade.getListingForRental(
-      dto.listing_id,
-    );
+    const [listing, isAvailable, applicantsById] = await Promise.all([
+      this.propertiesFacade.getListingForRental(dto.listing_id),
+      this.contractsService.isListingAvailableForFacade(
+        dto.listing_id,
+        requestedStart,
+        requestedEnd,
+      ),
+      this.identityFacade.getPublicUserSummaries([actor.userId]),
+    ]);
     if (!listing) {
       throw DomainError.notFound('LISTING_NOT_FOUND', 'Listing not found.');
     }
@@ -93,12 +99,6 @@ export class RentalApplicationsService {
         'Landlords cannot submit rental applications for their own listings.',
       );
     }
-
-    const isAvailable = await this.contractsService.isListingAvailableForFacade(
-      dto.listing_id,
-      requestedStart,
-      requestedEnd,
-    );
     if (!isAvailable) {
       throw DomainError.conflict(
         'LISTING_UNAVAILABLE',
@@ -113,8 +113,6 @@ export class RentalApplicationsService {
       requestedEnd,
       ...(dto.note !== undefined ? { note: dto.note } : {}),
     });
-
-    const applicantsById = await this.loadApplicantSummaries([created]);
 
     this.logger.log(
       {
@@ -138,14 +136,17 @@ export class RentalApplicationsService {
     const userId = parseBigIntId(actor.userId, 'userId');
     const cursor = parseKeysetCursor(query);
 
-    const page = await this.repository.findMyApplicationsKeyset({
-      userId,
-      ...(query.status !== undefined ? { status: query.status } : {}),
-      cursor,
-      limit: query.limit,
-    });
+    const [page, applicantsById] = await Promise.all([
+      this.repository.findMyApplicationsKeyset({
+        userId,
+        ...(query.status !== undefined ? { status: query.status } : {}),
+        cursor,
+        limit: query.limit,
+      }),
+      this.identityFacade.getPublicUserSummaries([actor.userId]),
+    ]);
 
-    return this.toListResponse(page.items, page.nextCursor);
+    return this.toListResponse(page.items, page.nextCursor, applicantsById);
   }
 
   async getApplicationById(
@@ -158,19 +159,10 @@ export class RentalApplicationsService {
 
     assertApplicationReadAccess(actor, access);
 
-    const application =
-      await this.repository.findApplicationById(applicationId);
-    if (!application) {
-      throw DomainError.notFound(
-        'APPLICATION_NOT_FOUND',
-        'Rental application not found.',
-      );
-    }
-
-    const applicantsById = await this.loadApplicantSummaries([application]);
+    const applicantsById = await this.loadApplicantSummaries([access]);
     return toApplicationResponse(
-      application,
-      applicantsById.get(application.user_id.toString()) ?? null,
+      access,
+      applicantsById.get(access.user_id.toString()) ?? null,
     );
   }
 
@@ -421,14 +413,8 @@ export class RentalApplicationsService {
     const staffId = parseBigIntId(actor.userId, 'userId');
     const cursor = parseKeysetCursor(query);
 
-    const assignments = await this.operationsFacade.listStaffAssignments({
-      staffId,
-      concernCode: 'application',
-    });
-    const assignmentIds = assignments.map((item) => item.assignmentId);
-
     const page = await this.repository.findStaffApplicationsKeyset({
-      assignmentIds,
+      staffId,
       ...(query.status !== undefined ? { status: query.status } : {}),
       cursor,
       limit: query.limit,
@@ -444,11 +430,6 @@ export class RentalApplicationsService {
   ): Promise<StaffApproveApplicationResponseDto> {
     const callerId = parseBigIntId(actor.userId, 'userId');
     const applicationId = parseBigIntId(applicationIdRaw, 'applicationId');
-
-    const listingDetailsCache = {
-      rules: null as string | null,
-      loaded: false,
-    };
 
     const { application, contract } = await this.repository.runInTransaction(
       async (tx) => {
@@ -482,20 +463,10 @@ export class RentalApplicationsService {
           );
         }
 
-        let contractTerms = dto.contract_terms;
-        if (contractTerms === undefined) {
-          if (!listingDetailsCache.loaded) {
-            const listingSummary =
-              await this.propertiesFacade.getListingForRental(
-                access.listing_id.toString(),
-              );
-            listingDetailsCache.rules = listingSummary?.rules ?? null;
-            listingDetailsCache.loaded = true;
-          }
-          contractTerms =
-            listingDetailsCache.rules ??
-            'Standard residential lease agreement.';
-        }
+        const contractTerms =
+          dto.contract_terms ??
+          access.listings.rules ??
+          'Standard residential lease agreement.';
 
         const agreedRent =
           dto.agreed_rent !== undefined
@@ -556,7 +527,7 @@ export class RentalApplicationsService {
           application: {
             ...updatedApplication,
             contracts: {
-              id: BigInt(createdContract.contract_id),
+              id: createdContract.id,
               status: createdContract.status,
             },
           },
@@ -566,22 +537,24 @@ export class RentalApplicationsService {
     );
 
     const applicantsById = await this.loadApplicantSummaries([application]);
+    const applicant =
+      applicantsById.get(application.user_id.toString()) ?? null;
 
     this.logger.log(
       {
         actorId: actor.userId,
         applicationId: applicationIdRaw,
-        contractId: contract.contract_id,
+        contractId: contract.id.toString(),
       },
       'Rental application approved and active contract created',
     );
 
     return StaffApproveApplicationResponseDto.create({
-      application: toApplicationResponse(
-        application,
-        applicantsById.get(application.user_id.toString()) ?? null,
+      application: toApplicationResponse(application, applicant),
+      contract: this.contractsService.formatContractDetailResponse(
+        contract,
+        applicant,
       ),
-      contract,
     } satisfies StaffApproveApplicationResponseDto);
   }
 
@@ -771,8 +744,10 @@ export class RentalApplicationsService {
   private async toListResponse(
     items: readonly ApplicationRecord[],
     nextCursor: KeysetCursorInput | null,
+    preloadedApplicantsById?: ReadonlyMap<string, PublicUserSummary>,
   ): Promise<ListApplicationsResponseDto> {
-    const applicantsById = await this.loadApplicantSummaries(items);
+    const applicantsById =
+      preloadedApplicantsById ?? (await this.loadApplicantSummaries(items));
 
     return ListApplicationsResponseDto.create({
       items: items.map((item) =>

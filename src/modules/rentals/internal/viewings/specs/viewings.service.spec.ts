@@ -80,13 +80,8 @@ function accessRecord(
 ): ViewingAccessRecord {
   const base = viewingRecord();
   return {
-    id: base.id,
-    assignment_id: base.assignment_id,
-    status: base.status,
-    rental_application_id: base.rental_application_id,
-    rental_applications: base.rental_applications,
+    ...base,
     staff_assignments: null,
-    viewing_appointments: null,
     ...overrides,
   };
 }
@@ -116,18 +111,25 @@ function createSut() {
   };
 
   const propertiesFacadeMock = {
-    getListingViewingDetails: vi.fn().mockResolvedValue({
-      listingId: '50',
-      apartmentId: '40',
-      landlordId: '20',
-      roomNumber: null,
-      rentalMode: 'whole',
-      listingStatus: 'published',
-      city: 'Cairo',
-      neighborhood: 'Maadi',
-      streetAddress: '10 Nile St',
-      floorNumber: 3,
-    }),
+    getListingViewingDetailsByIds: vi.fn().mockResolvedValue(
+      new Map([
+        [
+          '50',
+          {
+            listingId: '50',
+            apartmentId: '40',
+            landlordId: '20',
+            roomNumber: null,
+            rentalMode: 'whole',
+            listingStatus: 'published',
+            city: 'Cairo',
+            neighborhood: 'Maadi',
+            streetAddress: '10 Nile St',
+            floorNumber: 3,
+          },
+        ],
+      ]),
+    ),
   };
 
   const operationsFacadeMock = {
@@ -233,7 +235,15 @@ describe('ViewingsService', () => {
       accessRecord({
         status: 'approved',
         assignment_id: 55n,
-        viewing_appointments: { request_id: 101n, outcome: null },
+        viewing_appointments: {
+          request_id: 101n,
+          scheduled_start: new Date('2027-02-02T10:00:00.000Z'),
+          scheduled_end: new Date('2027-02-02T11:00:00.000Z'),
+          outcome: null,
+          note: null,
+          created_at: new Date('2027-01-01T00:00:00.000Z'),
+          updated_at: new Date('2027-01-01T00:00:00.000Z'),
+        },
       }),
     );
     repositoryMock.updateStatus.mockResolvedValueOnce(

@@ -36,6 +36,14 @@ export class PropertiesFacade {
     return this.listingsService.getListingViewingDetailsForFacade(listingId);
   }
 
+  async getListingViewingDetailsByIds(
+    listingIds: readonly string[],
+  ): Promise<ReadonlyMap<string, PublicListingViewingDetails>> {
+    return this.listingsService.getListingViewingDetailsByIdsForFacade(
+      listingIds,
+    );
+  }
+
   async getListingForRental(
     listingId: string,
   ): Promise<PublicRentalListingSummary | null> {

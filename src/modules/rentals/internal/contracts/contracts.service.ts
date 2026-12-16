@@ -69,18 +69,18 @@ export class ContractsService {
     query: CheckAvailabilityQueryDto,
   ): Promise<ListingAvailabilityResponseDto> {
     const listingId = parseBigIntId(listingIdRaw, 'listingId');
-    const listing =
-      await this.propertiesFacade.getListingForRental(listingIdRaw);
+    const [listing, isAvailable] = await Promise.all([
+      this.propertiesFacade.getListingForRental(listingIdRaw),
+      this.repository.isListingAvailable({
+        listingId,
+        start: new Date(query.start),
+        end: new Date(query.end),
+      }),
+    ]);
 
     if (!listing) {
       throw DomainError.notFound('LISTING_NOT_FOUND', 'Listing not found.');
     }
-
-    const isAvailable = await this.repository.isListingAvailable({
-      listingId,
-      start: new Date(query.start),
-      end: new Date(query.end),
-    });
 
     return ListingAvailabilityResponseDto.create({
       listing_id: listingIdRaw,
@@ -172,17 +172,17 @@ export class ContractsService {
     query: ListContractEventsQueryDto,
   ): Promise<ListContractEventsResponseDto> {
     const contractId = parseBigIntId(contractIdRaw, 'contractId');
-    const contractAccess =
-      await this.repository.findContractAccessById(contractId);
+    const cursor = parseEventKeysetCursor(query);
+    const [contractAccess, page] = await Promise.all([
+      this.repository.findContractAccessById(contractId),
+      this.repository.findContractEventsKeyset({
+        contractId,
+        cursor,
+        limit: query.limit,
+      }),
+    ]);
 
     assertContractReadAccess(actor, contractAccess);
-
-    const cursor = parseEventKeysetCursor(query);
-    const page = await this.repository.findContractEventsKeyset({
-      contractId,
-      cursor,
-      limit: query.limit,
-    });
 
     return ListContractEventsResponseDto.create({
       items: page.items.map(toContractEventResponse),
@@ -278,14 +278,15 @@ export class ContractsService {
   async createContractForApprovedApplication(
     input: CreateContractTxInput,
     tx: Prisma.TransactionClient,
-  ): Promise<ContractDetailResponseDto> {
-    const created = await this.repository.createContractWithEvents(input, tx);
-    const tenantsById = await this.loadTenantSummaries([created]);
+  ): Promise<ContractDetailRecord> {
+    return this.repository.createContractWithEvents(input, tx);
+  }
 
-    return toContractDetailResponse(
-      created,
-      tenantsById.get(created.rental_applications.user_id.toString()) ?? null,
-    );
+  formatContractDetailResponse(
+    record: ContractDetailRecord,
+    tenant: PublicUserSummary | null,
+  ): ContractDetailResponseDto {
+    return toContractDetailResponse(record, tenant);
   }
 
   async updatePlannedEndForApprovedExtension(
@@ -295,8 +296,8 @@ export class ContractsService {
       readonly note?: string | undefined;
     },
     tx: Prisma.TransactionClient,
-  ): Promise<ContractDetailResponseDto> {
-    const updated = await this.repository.updateContractPlannedEnd(
+  ): Promise<void> {
+    await this.repository.updateContractPlannedEnd(
       {
         contractId: input.contractId,
         plannedEnd: input.plannedEnd,
@@ -314,12 +315,6 @@ export class ContractsService {
           `Extension request #${input.requestId.toString()} approved.`,
       },
       tx,
-    );
-
-    const tenantsById = await this.loadTenantSummaries([updated]);
-    return toContractDetailResponse(
-      updated,
-      tenantsById.get(updated.rental_applications.user_id.toString()) ?? null,
     );
   }
 

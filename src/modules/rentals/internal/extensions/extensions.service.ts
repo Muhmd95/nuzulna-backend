@@ -127,14 +127,17 @@ export class ExtensionsService {
     const userId = parseBigIntId(actor.userId, 'userId');
     const cursor = parseKeysetCursor(query);
 
-    const page = await this.repository.findMyExtensionsKeyset({
-      userId,
-      ...(query.status !== undefined ? { status: query.status } : {}),
-      cursor,
-      limit: query.limit,
-    });
+    const [page, tenantsById] = await Promise.all([
+      this.repository.findMyExtensionsKeyset({
+        userId,
+        ...(query.status !== undefined ? { status: query.status } : {}),
+        cursor,
+        limit: query.limit,
+      }),
+      this.identityFacade.getPublicUserSummaries([actor.userId]),
+    ]);
 
-    return this.toListResponse(page.items, page.nextCursor);
+    return this.toListResponse(page.items, page.nextCursor, tenantsById);
   }
 
   async getExtensionById(
@@ -146,19 +149,11 @@ export class ExtensionsService {
 
     assertExtensionReadAccess(actor, access);
 
-    const record = await this.repository.findExtensionById(requestId);
-    if (!record) {
-      throw DomainError.notFound(
-        'EXTENSION_REQUEST_NOT_FOUND',
-        'Extension request not found.',
-      );
-    }
-
-    const tenantsById = await this.loadTenantSummaries([record]);
+    const tenantsById = await this.loadTenantSummaries([access]);
     return toExtensionResponse(
-      record,
+      access,
       tenantsById.get(
-        record.contracts.rental_applications.user_id.toString(),
+        access.contracts.rental_applications.user_id.toString(),
       ) ?? null,
     );
   }
@@ -468,14 +463,8 @@ export class ExtensionsService {
     const staffId = parseBigIntId(actor.userId, 'userId');
     const cursor = parseKeysetCursor(query);
 
-    const assignments = await this.operationsFacade.listStaffAssignments({
-      staffId,
-      concernCode: 'extension',
-    });
-    const assignmentIds = assignments.map((item) => item.assignmentId);
-
     const page = await this.repository.findStaffExtensionsKeyset({
-      assignmentIds,
+      staffId,
       ...(query.status !== undefined ? { status: query.status } : {}),
       cursor,
       limit: query.limit,
@@ -667,8 +656,10 @@ export class ExtensionsService {
   private async toListResponse(
     items: readonly ExtensionRequestRecord[],
     nextCursor: KeysetCursorInput | null,
+    preloadedTenantsById?: ReadonlyMap<string, PublicUserSummary>,
   ): Promise<ListExtensionsResponseDto> {
-    const tenantsById = await this.loadTenantSummaries(items);
+    const tenantsById =
+      preloadedTenantsById ?? (await this.loadTenantSummaries(items));
 
     return ListExtensionsResponseDto.create({
       items: items.map((item) =>
