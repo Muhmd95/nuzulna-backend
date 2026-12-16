@@ -3141,6 +3141,1815 @@ paths:
       summary: Get the latest passed verification record for an apartment
       tags:
         - Properties - Verification
+  /api/v1/rentals/applications:
+    post:
+      operationId: RentalApplicationsController_submitApplication
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateApplicationDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResponseDto"
+        "409":
+          description: Listing unavailable for requested dates or open application already
+            exists
+      security:
+        - JWT-auth: []
+      summary: Submit a rental application for a published listing with pre-flight
+        availability check
+      tags:
+        - Rentals - Applications
+  /api/v1/rentals/applications/me:
+    get:
+      operationId: RentalApplicationsController_listMyApplications
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by application status
+          schema:
+            type: string
+            enum:
+              - pending
+              - landlord_approved
+              - approved
+              - refused
+              - withdrawn
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApplicationsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List caller rental applications (keyset paginated)
+      tags:
+        - Rentals - Applications
+  /api/v1/rentals/applications/{applicationId}:
+    get:
+      operationId: RentalApplicationsController_getApplicationById
+      parameters:
+        - name: applicationId
+          required: true
+          in: path
+          description: Rental application ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResponseDto"
+        "403":
+          description: Caller does not have access to this application
+        "404":
+          description: Rental application not found
+      security:
+        - JWT-auth: []
+      summary: Get single rental application (scoped to applicant, property landlord,
+        assigned staff, moderator, or admin)
+      tags:
+        - Rentals - Applications
+  /api/v1/rentals/applications/{applicationId}/withdraw:
+    post:
+      operationId: RentalApplicationsController_withdrawApplication
+      parameters:
+        - name: applicationId
+          required: true
+          in: path
+          description: Rental application ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplicationDecisionNoteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResponseDto"
+        "409":
+          description: Application cannot be withdrawn from its current status
+      security:
+        - JWT-auth: []
+      summary: Withdraw own pending or landlord-approved application (cancels linked
+        staff assignment if any)
+      tags:
+        - Rentals - Applications
+  /api/v1/rentals/landlord/applications:
+    get:
+      operationId: RentalApplicationsController_listLandlordApplications
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by application status
+          schema:
+            type: string
+            enum:
+              - pending
+              - landlord_approved
+              - approved
+              - refused
+              - withdrawn
+        - name: apartment_id
+          required: false
+          in: query
+          description: Optional filter by owned apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: listing_id
+          required: false
+          in: query
+          description: Optional filter by owned listing ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApplicationsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List incoming rental applications on owned listings with privacy-safe
+        applicant summaries
+      tags:
+        - Rentals - Applications
+  /api/v1/rentals/landlord/applications/{applicationId}/approve:
+    post:
+      operationId: RentalApplicationsController_landlordApprove
+      parameters:
+        - name: applicationId
+          required: true
+          in: path
+          description: Rental application ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplicationDecisionNoteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Landlord approves pending application (pending -> landlord_approved)
+      tags:
+        - Rentals - Applications
+  /api/v1/rentals/landlord/applications/{applicationId}/refuse:
+    post:
+      operationId: RentalApplicationsController_landlordRefuse
+      parameters:
+        - name: applicationId
+          required: true
+          in: path
+          description: Rental application ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplicationDecisionNoteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Landlord refuses pending application (pending -> refused)
+      tags:
+        - Rentals - Applications
+  /api/v1/rentals/moderation/applications:
+    get:
+      operationId: RentalApplicationsController_listModerationApplications
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional status filter (moderation queue only exposes
+            landlord_approved)
+          schema:
+            type: string
+            enum:
+              - landlord_approved
+        - name: unassigned
+          required: false
+          in: query
+          description: Filter applications by whether assignment_id is null (true/false)
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: listing_id
+          required: false
+          in: query
+          description: Optional filter by listing ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: created_from
+          required: false
+          in: query
+          description: Optional lower bound (inclusive) on created_at
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: created_to
+          required: false
+          in: query
+          description: Optional upper bound (inclusive) on created_at
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApplicationsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List landlord-approved rental applications moderation queue (keyset
+        paginated)
+      tags:
+        - Rentals - Applications
+  /api/v1/rentals/moderation/applications/{applicationId}/assign:
+    post:
+      operationId: RentalApplicationsController_assignApplication
+      parameters:
+        - name: applicationId
+          required: true
+          in: path
+          description: Rental application ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignApplicationDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResponseDto"
+        "409":
+          description: Application is not landlord_approved or already has an assigned
+            staff member
+      security:
+        - JWT-auth: []
+      summary: Dispatch active office staff (concern_code = application) for a
+        landlord-approved application
+      tags:
+        - Rentals - Applications
+  /api/v1/rentals/staff/applications:
+    get:
+      operationId: RentalApplicationsController_listStaffApplications
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by application status
+          schema:
+            type: string
+            enum:
+              - pending
+              - landlord_approved
+              - approved
+              - refused
+              - withdrawn
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApplicationsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List rental applications assigned to calling office staff user
+      tags:
+        - Rentals - Applications
+  /api/v1/rentals/staff/applications/{applicationId}/approve:
+    post:
+      operationId: RentalApplicationsController_staffApprove
+      parameters:
+        - name: applicationId
+          required: true
+          in: path
+          description: Rental application ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffApproveApplicationDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffApproveApplicationResponseDto"
+        "409":
+          description: Listing unavailable for confirmed dates or application is not
+            landlord_approved
+      security:
+        - JWT-auth: []
+      summary: "Final approval (landlord_approved -> approved): atomically creates
+        active contract, events, and completes assignment"
+      tags:
+        - Rentals - Applications
+  /api/v1/rentals/staff/applications/{applicationId}/refuse:
+    post:
+      operationId: RentalApplicationsController_staffRefuse
+      parameters:
+        - name: applicationId
+          required: true
+          in: path
+          description: Rental application ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplicationDecisionNoteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Final refusal (landlord_approved -> refused) and closes linked staff
+        assignment
+      tags:
+        - Rentals - Applications
+  /api/v1/rentals/listings/{listingId}/availability:
+    get:
+      operationId: ContractsController_checkListingAvailability
+      parameters:
+        - name: listingId
+          required: true
+          in: path
+          description: Target listing ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: start
+          required: true
+          in: query
+          description: Requested lease start timestamp (ISO-8601 UTC)
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: end
+          required: true
+          in: query
+          description: Requested lease end timestamp (ISO-8601 UTC)
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListingAvailabilityResponseDto"
+        "400":
+          description: Invalid listingId or start/end interval
+        "404":
+          description: Listing not found
+      summary: Check whether a listing is available for a requested half-open [start,
+        end) window
+      tags:
+        - Rentals - Contracts
+  /api/v1/rentals/contracts/me:
+    get:
+      operationId: ContractsController_listMyContracts
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by contract status (excludes deleted)
+          schema:
+            type: string
+            enum:
+              - active
+              - completed
+              - cancelled
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListContractsResponseDto"
+        "401":
+          description: Missing or invalid Bearer token
+      security:
+        - JWT-auth: []
+      summary: List contracts where the caller is the tenant or property landlord
+        (keyset paginated)
+      tags:
+        - Rentals - Contracts
+  /api/v1/rentals/contracts:
+    get:
+      operationId: ContractsController_listContracts
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by contract status
+          schema:
+            type: string
+            enum:
+              - active
+              - cancelled
+              - completed
+              - deleted
+        - name: apartment_id
+          required: false
+          in: query
+          description: Optional filter by apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: listing_id
+          required: false
+          in: query
+          description: Optional filter by listing ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: tenant_user_id
+          required: false
+          in: query
+          description: Optional filter by tenant user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListContractsResponseDto"
+        "403":
+          description: Staff, moderator, or admin role required
+      security:
+        - JWT-auth: []
+      summary: List contracts operationally with filters (keyset paginated)
+      tags:
+        - Rentals - Contracts
+  /api/v1/rentals/contracts/{contractId}:
+    get:
+      operationId: ContractsController_getContractById
+      parameters:
+        - name: contractId
+          required: true
+          in: path
+          description: Contract ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContractDetailResponseDto"
+        "403":
+          description: Caller does not have access to this contract
+        "404":
+          description: Contract not found
+      security:
+        - JWT-auth: []
+      summary: Get single contract details (scoped by ownership for tenant/landlord)
+      tags:
+        - Rentals - Contracts
+    delete:
+      operationId: ContractsController_deleteContract
+      parameters:
+        - name: contractId
+          required: true
+          in: path
+          description: Contract ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Contract soft-deleted
+        "404":
+          description: Contract not found
+        "409":
+          description: Contract is active or already deleted
+      security:
+        - JWT-auth: []
+      summary: Soft-delete a completed or cancelled contract (preserves review FKs)
+      tags:
+        - Rentals - Contracts
+  /api/v1/rentals/contracts/{contractId}/events:
+    get:
+      operationId: ContractsController_listContractEvents
+      parameters:
+        - name: contractId
+          required: true
+          in: path
+          description: Contract ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: after_event_time
+          required: false
+          in: query
+          description: Cursor event_time from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_event_id
+          required: false
+          in: query
+          description: Cursor event_id tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListContractEventsResponseDto"
+        "403":
+          description: Caller does not have access to this contract
+        "404":
+          description: Contract not found
+      security:
+        - JWT-auth: []
+      summary: List immutable contract audit events newest first (keyset paginated)
+      tags:
+        - Rentals - Contracts
+  /api/v1/rentals/contracts/{contractId}/complete:
+    post:
+      operationId: ContractsController_completeContract
+      parameters:
+        - name: contractId
+          required: true
+          in: path
+          description: Contract ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteContractDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContractDetailResponseDto"
+        "404":
+          description: Contract not found
+        "409":
+          description: Contract is not in active status
+      security:
+        - JWT-auth: []
+      summary: Mark an active contract completed and refuse any open extension requests
+      tags:
+        - Rentals - Contracts
+  /api/v1/rentals/contracts/{contractId}/cancel:
+    post:
+      operationId: ContractsController_cancelContract
+      parameters:
+        - name: contractId
+          required: true
+          in: path
+          description: Contract ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelContractDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContractDetailResponseDto"
+        "404":
+          description: Contract not found
+        "409":
+          description: Contract is not in active status
+      security:
+        - JWT-auth: []
+      summary: Cancel an active contract with a required note and refuse any open
+        extension requests
+      tags:
+        - Rentals - Contracts
+  /api/v1/rentals/applications/{applicationId}/viewing:
+    post:
+      operationId: ViewingsController_requestViewing
+      parameters:
+        - name: applicationId
+          required: true
+          in: path
+          description: Rental application ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateViewingRequestDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewingRequestResponseDto"
+        "409":
+          description: An open viewing request already exists or application status is not
+            eligible
+      security:
+        - JWT-auth: []
+      summary: Request a property viewing for an open (pending or landlord_approved)
+        rental application
+      tags:
+        - Rentals - Viewings
+  /api/v1/rentals/viewings/me:
+    get:
+      operationId: ViewingsController_listMyViewings
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by viewing request status
+          schema:
+            type: string
+            enum:
+              - pending
+              - landlord_approved
+              - approved
+              - refused
+              - cancelled
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListViewingsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List caller viewing requests (keyset paginated)
+      tags:
+        - Rentals - Viewings
+  /api/v1/rentals/viewings/{requestId}:
+    get:
+      operationId: ViewingsController_getViewingById
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Viewing request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewingRequestResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Get single viewing request (scoped to applicant, property landlord,
+        assigned staff, moderator, or admin)
+      tags:
+        - Rentals - Viewings
+  /api/v1/rentals/viewings/{requestId}/cancel:
+    post:
+      operationId: ViewingsController_cancelViewing
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Viewing request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ViewingDecisionNoteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewingRequestResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Cancel own open viewing request (pending, landlord_approved, or
+        approved) and close any linked assignment/appointment
+      tags:
+        - Rentals - Viewings
+  /api/v1/rentals/landlord/viewings:
+    get:
+      operationId: ViewingsController_listLandlordViewings
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by viewing request status
+          schema:
+            type: string
+            enum:
+              - pending
+              - landlord_approved
+              - approved
+              - refused
+              - cancelled
+        - name: apartment_id
+          required: false
+          in: query
+          description: Optional filter by owned apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: listing_id
+          required: false
+          in: query
+          description: Optional filter by owned listing ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListViewingsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List viewing requests on owned listings with privacy-safe applicant
+        summaries
+      tags:
+        - Rentals - Viewings
+  /api/v1/rentals/landlord/viewings/{requestId}/approve:
+    post:
+      operationId: ViewingsController_landlordApprove
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Viewing request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ViewingDecisionNoteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewingRequestResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Landlord approves pending viewing request (pending -> landlord_approved)
+      tags:
+        - Rentals - Viewings
+  /api/v1/rentals/landlord/viewings/{requestId}/refuse:
+    post:
+      operationId: ViewingsController_landlordRefuse
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Viewing request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ViewingDecisionNoteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewingRequestResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Landlord refuses pending viewing request (pending -> refused)
+      tags:
+        - Rentals - Viewings
+  /api/v1/rentals/moderation/viewings:
+    get:
+      operationId: ViewingsController_listModerationViewings
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional status filter (moderation queue only exposes
+            landlord_approved)
+          schema:
+            type: string
+            enum:
+              - landlord_approved
+        - name: unassigned
+          required: false
+          in: query
+          description: Filter viewing requests by whether assignment_id is null (true/false)
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: listing_id
+          required: false
+          in: query
+          description: Optional filter by listing ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListViewingsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List landlord-approved viewing requests moderation queue (keyset
+        paginated)
+      tags:
+        - Rentals - Viewings
+  /api/v1/rentals/moderation/viewings/{requestId}/assign:
+    post:
+      operationId: ViewingsController_assignViewing
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Viewing request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignViewingDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewingRequestResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Dispatch active office staff (concern_code = viewing) for a
+        landlord-approved viewing request
+      tags:
+        - Rentals - Viewings
+  /api/v1/rentals/staff/viewings:
+    get:
+      operationId: ViewingsController_listStaffViewings
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by viewing request status
+          schema:
+            type: string
+            enum:
+              - pending
+              - landlord_approved
+              - approved
+              - refused
+              - cancelled
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListViewingsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List viewing requests assigned to calling office staff user
+      tags:
+        - Rentals - Viewings
+  /api/v1/rentals/staff/viewings/{requestId}/schedule:
+    post:
+      operationId: ViewingsController_scheduleViewing
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Viewing request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleViewingDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewingRequestResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Schedule viewing appointment (landlord_approved -> approved) and create
+        viewing_appointments row
+      tags:
+        - Rentals - Viewings
+  /api/v1/rentals/staff/viewings/{requestId}/outcome:
+    post:
+      operationId: ViewingsController_recordViewingOutcome
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Viewing request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordViewingOutcomeDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewingRequestResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Record viewing appointment outcome (completed, no_show, or cancelled)
+        and sync linked staff assignment
+      tags:
+        - Rentals - Viewings
+  /api/v1/rentals/staff/viewings/{requestId}/refuse:
+    post:
+      operationId: ViewingsController_staffRefuse
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Viewing request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ViewingDecisionNoteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewingRequestResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Refuse landlord-approved viewing request (landlord_approved -> refused)
+        and cancel linked assignment
+      tags:
+        - Rentals - Viewings
+  /api/v1/rentals/contracts/{contractId}/extensions:
+    post:
+      operationId: ExtensionsController_submitExtension
+      parameters:
+        - name: contractId
+          required: true
+          in: path
+          description: Active contract ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateExtensionDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtensionRequestResponseDto"
+        "409":
+          description: Contract not active, open extension already exists, or listing
+            unavailable
+      security:
+        - JWT-auth: []
+      summary: Submit a lease extension request for an active contract (with
+        pre-flight availability check)
+      tags:
+        - Rentals - Extensions
+  /api/v1/rentals/extensions/me:
+    get:
+      operationId: ExtensionsController_listMyExtensions
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by extension request status
+          schema:
+            type: string
+            enum:
+              - pending
+              - landlord_approved
+              - approved
+              - refused
+              - withdrawn
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor request_id tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListExtensionsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List caller lease extension requests (keyset paginated)
+      tags:
+        - Rentals - Extensions
+  /api/v1/rentals/extensions/{requestId}:
+    get:
+      operationId: ExtensionsController_getExtensionById
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Extension request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtensionRequestResponseDto"
+        "403":
+          description: Caller does not have access to this extension request
+        "404":
+          description: Extension request not found
+      security:
+        - JWT-auth: []
+      summary: Get single extension request (scoped to tenant, property landlord,
+        assigned staff, moderator, or admin)
+      tags:
+        - Rentals - Extensions
+  /api/v1/rentals/extensions/{requestId}/withdraw:
+    post:
+      operationId: ExtensionsController_withdrawExtension
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Extension request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtensionDecisionNoteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtensionRequestResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Withdraw own pending or landlord-approved extension request (cancels
+        linked assignment if any)
+      tags:
+        - Rentals - Extensions
+  /api/v1/rentals/landlord/extensions:
+    get:
+      operationId: ExtensionsController_listLandlordExtensions
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by extension request status
+          schema:
+            type: string
+            enum:
+              - pending
+              - landlord_approved
+              - approved
+              - refused
+              - withdrawn
+        - name: contract_id
+          required: false
+          in: query
+          description: Optional filter by contract ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor request_id tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListExtensionsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List incoming lease extension requests on landlord properties
+      tags:
+        - Rentals - Extensions
+  /api/v1/rentals/landlord/extensions/{requestId}/approve:
+    post:
+      operationId: ExtensionsController_landlordApprove
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Extension request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtensionDecisionNoteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtensionRequestResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Landlord approves pending extension request (pending ->
+        landlord_approved)
+      tags:
+        - Rentals - Extensions
+  /api/v1/rentals/landlord/extensions/{requestId}/refuse:
+    post:
+      operationId: ExtensionsController_landlordRefuse
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Extension request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtensionDecisionNoteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtensionRequestResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Landlord refuses pending extension request (pending -> refused) and
+        logs extension_refused
+      tags:
+        - Rentals - Extensions
+  /api/v1/rentals/moderation/extensions:
+    get:
+      operationId: ExtensionsController_listModerationExtensions
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by extension request status
+          schema:
+            type: string
+            enum:
+              - pending
+              - landlord_approved
+              - approved
+              - refused
+              - withdrawn
+        - name: unassigned
+          required: false
+          in: query
+          description: Filter extension requests by whether assignment_id is null
+            (true/false)
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: contract_id
+          required: false
+          in: query
+          description: Optional filter by contract ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor request_id tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListExtensionsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List lease extension moderation queue (keyset paginated)
+      tags:
+        - Rentals - Extensions
+  /api/v1/rentals/moderation/extensions/{requestId}/assign:
+    post:
+      operationId: ExtensionsController_assignExtension
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Extension request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignExtensionDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtensionRequestResponseDto"
+        "409":
+          description: Extension request is not landlord_approved or already assigned
+      security:
+        - JWT-auth: []
+      summary: Dispatch active office staff (concern_code = extension) for a
+        landlord-approved extension request
+      tags:
+        - Rentals - Extensions
+  /api/v1/rentals/staff/extensions:
+    get:
+      operationId: ExtensionsController_listStaffExtensions
+      parameters:
+        - name: status
+          required: false
+          in: query
+          description: Optional filter by extension request status
+          schema:
+            type: string
+            enum:
+              - pending
+              - landlord_approved
+              - approved
+              - refused
+              - withdrawn
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor request_id tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items to return (1-100)
+          schema:
+            minimum: 1
+            maximum: 100
+            default: 25
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListExtensionsResponseDto"
+      security:
+        - JWT-auth: []
+      summary: List lease extension requests assigned to calling office staff
+      tags:
+        - Rentals - Extensions
+  /api/v1/rentals/staff/extensions/{requestId}/approve:
+    post:
+      operationId: ExtensionsController_staffApprove
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Extension request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtensionDecisionNoteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtensionRequestResponseDto"
+        "409":
+          description: Listing unavailable for extended window or extension request not
+            landlord_approved
+      security:
+        - JWT-auth: []
+      summary: "Final approval (landlord_approved -> approved): atomically updates
+        contract planned_end, logs extension_approved, and completes assignment"
+      tags:
+        - Rentals - Extensions
+  /api/v1/rentals/staff/extensions/{requestId}/refuse:
+    post:
+      operationId: ExtensionsController_staffRefuse
+      parameters:
+        - name: requestId
+          required: true
+          in: path
+          description: Extension request ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtensionDecisionNoteDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtensionRequestResponseDto"
+      security:
+        - JWT-auth: []
+      summary: Final refusal (landlord_approved -> refused), logs extension_refused,
+        and closes linked assignment
+      tags:
+        - Rentals - Extensions
   /api/v1/discovery/search:
     get:
       operationId: SearchController_searchListings
@@ -8971,6 +10780,2058 @@ components:
         - findings
         - created_at
         - updated_at
+    CreateApplicationDto:
+      type: object
+      properties:
+        listing_id:
+          type: string
+          pattern: ^[1-9]\d*$
+          description: Target published listing ID
+        requested_start:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Requested lease start timestamp (ISO-8601 UTC)
+        requested_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Requested lease end timestamp (ISO-8601 UTC)
+        note:
+          description: Optional applicant message or preferences note
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+        - listing_id
+        - requested_start
+        - requested_end
+    ApplicationResponseDto:
+      type: object
+      properties:
+        application_id:
+          type: string
+          description: Rental application ID
+        user_id:
+          type: string
+          description: Applicant user ID
+        listing_id:
+          type: string
+          description: Target listing ID
+        assignment_id:
+          description: Linked staff assignment ID or null
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - pending
+            - landlord_approved
+            - approved
+            - refused
+            - withdrawn
+          description: Rental application workflow status
+        requested_start:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Requested lease start timestamp (UTC)
+        requested_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Requested lease end timestamp (UTC)
+        note:
+          description: Applicant or decision note or null
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+        applicant:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: Applicant user ID
+            display_name:
+              type: string
+              description: Applicant public display name
+            profile_picture_url:
+              description: Applicant profile picture URL or null
+              type: string
+              nullable: true
+            rating_value:
+              description: Applicant public average rating or null
+              type: number
+              nullable: true
+          required:
+            - user_id
+            - display_name
+            - profile_picture_url
+            - rating_value
+          description: Privacy-safe applicant summary
+          nullable: true
+        listing:
+          type: object
+          properties:
+            listing_id:
+              type: string
+              description: Listing ID
+            apartment_id:
+              type: string
+              description: Apartment ID
+            landlord_id:
+              type: string
+              description: Property landlord user ID
+            room_number:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+              description: Room number for room listings, or null for whole apartment
+              nullable: true
+            title:
+              type: string
+              description: Listing headline
+            rental_mode:
+              type: string
+              enum:
+                - whole
+                - rooms
+              description: Rental mode (whole or rooms)
+            rent:
+              type: number
+              description: Advertised rent amount
+            deposit:
+              type: number
+              description: Advertised security deposit amount
+            payment_frequency:
+              type: string
+              enum:
+                - monthly
+                - quarterly
+                - annually
+              description: Advertised rent payment frequency
+            listing_status:
+              type: string
+              enum:
+                - published
+                - paused
+                - archived
+              description: Current listing status
+            city:
+              type: string
+              description: Apartment city
+            neighborhood:
+              type: string
+              description: Apartment neighborhood
+          required:
+            - listing_id
+            - apartment_id
+            - landlord_id
+            - room_number
+            - title
+            - rental_mode
+            - rent
+            - deposit
+            - payment_frequency
+            - listing_status
+            - city
+            - neighborhood
+          description: Target listing summary
+        contract:
+          type: object
+          properties:
+            contract_id:
+              type: string
+              description: Generated contract ID
+            status:
+              type: string
+              enum:
+                - active
+                - cancelled
+                - completed
+                - deleted
+              description: Generated contract status
+          required:
+            - contract_id
+            - status
+          description: Created contract summary when approved, otherwise null
+          nullable: true
+      required:
+        - application_id
+        - user_id
+        - listing_id
+        - assignment_id
+        - status
+        - requested_start
+        - requested_end
+        - note
+        - created_at
+        - updated_at
+        - applicant
+        - listing
+        - contract
+    ListApplicationsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              application_id:
+                type: string
+                description: Rental application ID
+              user_id:
+                type: string
+                description: Applicant user ID
+              listing_id:
+                type: string
+                description: Target listing ID
+              assignment_id:
+                description: Linked staff assignment ID or null
+                type: string
+                nullable: true
+              status:
+                type: string
+                enum:
+                  - pending
+                  - landlord_approved
+                  - approved
+                  - refused
+                  - withdrawn
+                description: Rental application workflow status
+              requested_start:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: Requested lease start timestamp (UTC)
+              requested_end:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: Requested lease end timestamp (UTC)
+              note:
+                description: Applicant or decision note or null
+                type: string
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+              applicant:
+                type: object
+                properties:
+                  user_id:
+                    type: string
+                    description: Applicant user ID
+                  display_name:
+                    type: string
+                    description: Applicant public display name
+                  profile_picture_url:
+                    description: Applicant profile picture URL or null
+                    type: string
+                    nullable: true
+                  rating_value:
+                    description: Applicant public average rating or null
+                    type: number
+                    nullable: true
+                required:
+                  - user_id
+                  - display_name
+                  - profile_picture_url
+                  - rating_value
+                description: Privacy-safe applicant summary
+                nullable: true
+              listing:
+                type: object
+                properties:
+                  listing_id:
+                    type: string
+                    description: Listing ID
+                  apartment_id:
+                    type: string
+                    description: Apartment ID
+                  landlord_id:
+                    type: string
+                    description: Property landlord user ID
+                  room_number:
+                    type: integer
+                    minimum: -9007199254740991
+                    maximum: 9007199254740991
+                    description: Room number for room listings, or null for whole apartment
+                    nullable: true
+                  title:
+                    type: string
+                    description: Listing headline
+                  rental_mode:
+                    type: string
+                    enum:
+                      - whole
+                      - rooms
+                    description: Rental mode (whole or rooms)
+                  rent:
+                    type: number
+                    description: Advertised rent amount
+                  deposit:
+                    type: number
+                    description: Advertised security deposit amount
+                  payment_frequency:
+                    type: string
+                    enum:
+                      - monthly
+                      - quarterly
+                      - annually
+                    description: Advertised rent payment frequency
+                  listing_status:
+                    type: string
+                    enum:
+                      - published
+                      - paused
+                      - archived
+                    description: Current listing status
+                  city:
+                    type: string
+                    description: Apartment city
+                  neighborhood:
+                    type: string
+                    description: Apartment neighborhood
+                required:
+                  - listing_id
+                  - apartment_id
+                  - landlord_id
+                  - room_number
+                  - title
+                  - rental_mode
+                  - rent
+                  - deposit
+                  - payment_frequency
+                  - listing_status
+                  - city
+                  - neighborhood
+                description: Target listing summary
+              contract:
+                type: object
+                properties:
+                  contract_id:
+                    type: string
+                    description: Generated contract ID
+                  status:
+                    type: string
+                    enum:
+                      - active
+                      - cancelled
+                      - completed
+                      - deleted
+                    description: Generated contract status
+                required:
+                  - contract_id
+                  - status
+                description: Created contract summary when approved, otherwise null
+                nullable: true
+            required:
+              - application_id
+              - user_id
+              - listing_id
+              - assignment_id
+              - status
+              - requested_start
+              - requested_end
+              - note
+              - created_at
+              - updated_at
+              - applicant
+              - listing
+              - contract
+          description: Paginated rental applications
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor timestamp for fetching the next page
+            after_id:
+              type: string
+              description: Cursor ID tie-breaker for the next page
+          required:
+            - after_created_at
+            - after_id
+          description: Cursor for fetching the next page, or null when no more items exist
+          nullable: true
+      required:
+        - items
+        - next_cursor
+    ApplicationDecisionNoteDto:
+      type: object
+      properties:
+        note:
+          description: Optional note explaining the withdrawal, approval, or refusal
+            decision
+          type: string
+          minLength: 1
+          maxLength: 2000
+    AssignApplicationDto:
+      type: object
+      properties:
+        staff_id:
+          type: string
+          pattern: ^[1-9]\d*$
+          description: Target office staff user ID
+        priority:
+          default: normal
+          description: Assignment priority
+          type: string
+          enum:
+            - low
+            - normal
+            - high
+            - urgent
+        due_at:
+          description: Optional assignment due deadline (ISO-8601 UTC)
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        notes:
+          description: Optional dispatch instructions for the assigned office staff
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+        - staff_id
+    StaffApproveApplicationDto:
+      type: object
+      properties:
+        agreed_rent:
+          description: Confirmed periodic rent amount (defaults to listing rent)
+          type: number
+          minimum: 0
+          maximum: 99999999.99
+        deposit_amount:
+          description: Confirmed security deposit amount (defaults to listing deposit)
+          type: number
+          minimum: 0
+          maximum: 99999999.99
+        planned_start:
+          description: Confirmed lease start (ISO-8601 UTC; defaults to requested_start)
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        planned_end:
+          description: Confirmed lease end (ISO-8601 UTC; defaults to requested_end)
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        contract_terms:
+          description: Plain-text contract terms (defaults to listing rules or standard
+            lease terms)
+          type: string
+          minLength: 1
+          maxLength: 20000
+        note:
+          description: Optional staff approval note recorded on application and contract
+            event
+          type: string
+          minLength: 1
+          maxLength: 2000
+    StaffApproveApplicationResponseDto:
+      type: object
+      properties:
+        application:
+          type: object
+          properties:
+            application_id:
+              type: string
+              description: Rental application ID
+            user_id:
+              type: string
+              description: Applicant user ID
+            listing_id:
+              type: string
+              description: Target listing ID
+            assignment_id:
+              description: Linked staff assignment ID or null
+              type: string
+              nullable: true
+            status:
+              type: string
+              enum:
+                - pending
+                - landlord_approved
+                - approved
+                - refused
+                - withdrawn
+              description: Rental application workflow status
+            requested_start:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Requested lease start timestamp (UTC)
+            requested_end:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Requested lease end timestamp (UTC)
+            note:
+              description: Applicant or decision note or null
+              type: string
+              nullable: true
+            created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: UTC creation timestamp
+            updated_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: UTC last update timestamp
+            applicant:
+              type: object
+              properties:
+                user_id:
+                  type: string
+                  description: Applicant user ID
+                display_name:
+                  type: string
+                  description: Applicant public display name
+                profile_picture_url:
+                  description: Applicant profile picture URL or null
+                  type: string
+                  nullable: true
+                rating_value:
+                  description: Applicant public average rating or null
+                  type: number
+                  nullable: true
+              required:
+                - user_id
+                - display_name
+                - profile_picture_url
+                - rating_value
+              description: Privacy-safe applicant summary
+              nullable: true
+            listing:
+              type: object
+              properties:
+                listing_id:
+                  type: string
+                  description: Listing ID
+                apartment_id:
+                  type: string
+                  description: Apartment ID
+                landlord_id:
+                  type: string
+                  description: Property landlord user ID
+                room_number:
+                  type: integer
+                  minimum: -9007199254740991
+                  maximum: 9007199254740991
+                  description: Room number for room listings, or null for whole apartment
+                  nullable: true
+                title:
+                  type: string
+                  description: Listing headline
+                rental_mode:
+                  type: string
+                  enum:
+                    - whole
+                    - rooms
+                  description: Rental mode (whole or rooms)
+                rent:
+                  type: number
+                  description: Advertised rent amount
+                deposit:
+                  type: number
+                  description: Advertised security deposit amount
+                payment_frequency:
+                  type: string
+                  enum:
+                    - monthly
+                    - quarterly
+                    - annually
+                  description: Advertised rent payment frequency
+                listing_status:
+                  type: string
+                  enum:
+                    - published
+                    - paused
+                    - archived
+                  description: Current listing status
+                city:
+                  type: string
+                  description: Apartment city
+                neighborhood:
+                  type: string
+                  description: Apartment neighborhood
+              required:
+                - listing_id
+                - apartment_id
+                - landlord_id
+                - room_number
+                - title
+                - rental_mode
+                - rent
+                - deposit
+                - payment_frequency
+                - listing_status
+                - city
+                - neighborhood
+              description: Target listing summary
+            contract:
+              type: object
+              properties:
+                contract_id:
+                  type: string
+                  description: Generated contract ID
+                status:
+                  type: string
+                  enum:
+                    - active
+                    - cancelled
+                    - completed
+                    - deleted
+                  description: Generated contract status
+              required:
+                - contract_id
+                - status
+              description: Created contract summary when approved, otherwise null
+              nullable: true
+          required:
+            - application_id
+            - user_id
+            - listing_id
+            - assignment_id
+            - status
+            - requested_start
+            - requested_end
+            - note
+            - created_at
+            - updated_at
+            - applicant
+            - listing
+            - contract
+          description: Updated rental application in approved status
+        contract:
+          type: object
+          properties:
+            contract_id:
+              type: string
+              description: Contract ID
+            status:
+              type: string
+              enum:
+                - active
+                - cancelled
+                - completed
+                - deleted
+              description: Contract lifecycle status
+            rental_application_id:
+              type: string
+              description: Originating application ID
+            planned_start:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Lease planned start (UTC)
+            planned_end:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Lease planned end (UTC)
+            deposit_amount:
+              type: number
+              description: Agreed security deposit amount
+            agreed_rent:
+              type: number
+              description: Agreed periodic rent amount
+            confirmed_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Contract confirmation timestamp
+            created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: UTC creation timestamp
+            updated_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: UTC last update timestamp
+            tenant:
+              type: object
+              properties:
+                user_id:
+                  type: string
+                  description: Tenant user ID
+                display_name:
+                  type: string
+                  description: Tenant public display name
+                profile_picture_url:
+                  description: Tenant profile picture URL or null
+                  type: string
+                  nullable: true
+                rating_value:
+                  description: Tenant public average rating or null
+                  type: number
+                  nullable: true
+              required:
+                - user_id
+                - display_name
+                - profile_picture_url
+                - rating_value
+              description: Privacy-safe tenant summary
+              nullable: true
+            listing:
+              type: object
+              properties:
+                listing_id:
+                  type: string
+                  description: Listing ID
+                apartment_id:
+                  type: string
+                  description: Apartment ID
+                landlord_id:
+                  type: string
+                  description: Property landlord user ID
+                room_number:
+                  type: integer
+                  minimum: -9007199254740991
+                  maximum: 9007199254740991
+                  description: Room number for room listings, or null for whole apartment
+                  nullable: true
+                title:
+                  type: string
+                  description: Listing headline
+                rental_mode:
+                  type: string
+                  enum:
+                    - whole
+                    - rooms
+                  description: Rental mode (whole or rooms)
+                payment_frequency:
+                  type: string
+                  enum:
+                    - monthly
+                    - quarterly
+                    - annually
+                  description: Advertised rent payment frequency
+                city:
+                  type: string
+                  description: Apartment city
+                neighborhood:
+                  type: string
+                  description: Apartment neighborhood
+              required:
+                - listing_id
+                - apartment_id
+                - landlord_id
+                - room_number
+                - title
+                - rental_mode
+                - payment_frequency
+                - city
+                - neighborhood
+              description: Contracted listing summary
+            contract_terms:
+              type: string
+              description: Agreed plain-text contract terms
+          required:
+            - contract_id
+            - status
+            - rental_application_id
+            - planned_start
+            - planned_end
+            - deposit_amount
+            - agreed_rent
+            - confirmed_at
+            - created_at
+            - updated_at
+            - tenant
+            - listing
+            - contract_terms
+          description: Atomically created active rental contract
+      required:
+        - application
+        - contract
+    ListingAvailabilityResponseDto:
+      type: object
+      properties:
+        listing_id:
+          type: string
+          description: Target listing ID
+        is_available:
+          type: boolean
+          description: Whether the listing is available for the requested interval
+      required:
+        - listing_id
+        - is_available
+    ListContractsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              contract_id:
+                type: string
+                description: Contract ID
+              status:
+                type: string
+                enum:
+                  - active
+                  - cancelled
+                  - completed
+                  - deleted
+                description: Contract lifecycle status
+              rental_application_id:
+                type: string
+                description: Originating application ID
+              planned_start:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: Lease planned start (UTC)
+              planned_end:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: Lease planned end (UTC)
+              deposit_amount:
+                type: number
+                description: Agreed security deposit amount
+              agreed_rent:
+                type: number
+                description: Agreed periodic rent amount
+              confirmed_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: Contract confirmation timestamp
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+              tenant:
+                type: object
+                properties:
+                  user_id:
+                    type: string
+                    description: Tenant user ID
+                  display_name:
+                    type: string
+                    description: Tenant public display name
+                  profile_picture_url:
+                    description: Tenant profile picture URL or null
+                    type: string
+                    nullable: true
+                  rating_value:
+                    description: Tenant public average rating or null
+                    type: number
+                    nullable: true
+                required:
+                  - user_id
+                  - display_name
+                  - profile_picture_url
+                  - rating_value
+                description: Privacy-safe tenant summary
+                nullable: true
+              listing:
+                type: object
+                properties:
+                  listing_id:
+                    type: string
+                    description: Listing ID
+                  apartment_id:
+                    type: string
+                    description: Apartment ID
+                  landlord_id:
+                    type: string
+                    description: Property landlord user ID
+                  room_number:
+                    type: integer
+                    minimum: -9007199254740991
+                    maximum: 9007199254740991
+                    description: Room number for room listings, or null for whole apartment
+                    nullable: true
+                  title:
+                    type: string
+                    description: Listing headline
+                  rental_mode:
+                    type: string
+                    enum:
+                      - whole
+                      - rooms
+                    description: Rental mode (whole or rooms)
+                  payment_frequency:
+                    type: string
+                    enum:
+                      - monthly
+                      - quarterly
+                      - annually
+                    description: Advertised rent payment frequency
+                  city:
+                    type: string
+                    description: Apartment city
+                  neighborhood:
+                    type: string
+                    description: Apartment neighborhood
+                required:
+                  - listing_id
+                  - apartment_id
+                  - landlord_id
+                  - room_number
+                  - title
+                  - rental_mode
+                  - payment_frequency
+                  - city
+                  - neighborhood
+                description: Contracted listing summary
+            required:
+              - contract_id
+              - status
+              - rental_application_id
+              - planned_start
+              - planned_end
+              - deposit_amount
+              - agreed_rent
+              - confirmed_at
+              - created_at
+              - updated_at
+              - tenant
+              - listing
+          description: Paginated contract items
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor timestamp for fetching the next page
+            after_id:
+              type: string
+              description: Cursor ID tie-breaker for the next page
+          required:
+            - after_created_at
+            - after_id
+          description: Cursor for fetching the next page, or null when no more items exist
+          nullable: true
+      required:
+        - items
+        - next_cursor
+    ContractDetailResponseDto:
+      type: object
+      properties:
+        contract_id:
+          type: string
+          description: Contract ID
+        status:
+          type: string
+          enum:
+            - active
+            - cancelled
+            - completed
+            - deleted
+          description: Contract lifecycle status
+        rental_application_id:
+          type: string
+          description: Originating application ID
+        planned_start:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Lease planned start (UTC)
+        planned_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Lease planned end (UTC)
+        deposit_amount:
+          type: number
+          description: Agreed security deposit amount
+        agreed_rent:
+          type: number
+          description: Agreed periodic rent amount
+        confirmed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Contract confirmation timestamp
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+        tenant:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: Tenant user ID
+            display_name:
+              type: string
+              description: Tenant public display name
+            profile_picture_url:
+              description: Tenant profile picture URL or null
+              type: string
+              nullable: true
+            rating_value:
+              description: Tenant public average rating or null
+              type: number
+              nullable: true
+          required:
+            - user_id
+            - display_name
+            - profile_picture_url
+            - rating_value
+          description: Privacy-safe tenant summary
+          nullable: true
+        listing:
+          type: object
+          properties:
+            listing_id:
+              type: string
+              description: Listing ID
+            apartment_id:
+              type: string
+              description: Apartment ID
+            landlord_id:
+              type: string
+              description: Property landlord user ID
+            room_number:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+              description: Room number for room listings, or null for whole apartment
+              nullable: true
+            title:
+              type: string
+              description: Listing headline
+            rental_mode:
+              type: string
+              enum:
+                - whole
+                - rooms
+              description: Rental mode (whole or rooms)
+            payment_frequency:
+              type: string
+              enum:
+                - monthly
+                - quarterly
+                - annually
+              description: Advertised rent payment frequency
+            city:
+              type: string
+              description: Apartment city
+            neighborhood:
+              type: string
+              description: Apartment neighborhood
+          required:
+            - listing_id
+            - apartment_id
+            - landlord_id
+            - room_number
+            - title
+            - rental_mode
+            - payment_frequency
+            - city
+            - neighborhood
+          description: Contracted listing summary
+        contract_terms:
+          type: string
+          description: Agreed plain-text contract terms
+      required:
+        - contract_id
+        - status
+        - rental_application_id
+        - planned_start
+        - planned_end
+        - deposit_amount
+        - agreed_rent
+        - confirmed_at
+        - created_at
+        - updated_at
+        - tenant
+        - listing
+        - contract_terms
+    ListContractEventsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              event_id:
+                type: string
+                description: Contract event ID
+              contract_id:
+                type: string
+                description: Owning contract ID
+              event_type:
+                type: string
+                enum:
+                  - created
+                  - approved
+                  - refused
+                  - cancelled
+                  - completed
+                  - extension_requested
+                  - extension_approved
+                  - extension_refused
+                description: Lifecycle event type
+              event_time:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC timestamp when event occurred
+              note:
+                description: Optional event note or null
+                type: string
+                nullable: true
+              actor_user_id:
+                description: Acting user ID or null for system events
+                type: string
+                nullable: true
+            required:
+              - event_id
+              - contract_id
+              - event_type
+              - event_time
+              - note
+              - actor_user_id
+          description: Paginated contract audit events newest first
+        next_cursor:
+          type: object
+          properties:
+            after_event_time:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor event_time for fetching the next page
+            after_event_id:
+              type: string
+              description: Cursor event_id tie-breaker for the next page
+          required:
+            - after_event_time
+            - after_event_id
+          description: Cursor for fetching the next page, or null when no more events exist
+          nullable: true
+      required:
+        - items
+        - next_cursor
+    CompleteContractDto:
+      type: object
+      properties:
+        note:
+          description: Optional completion note
+          type: string
+          minLength: 1
+          maxLength: 2000
+    CancelContractDto:
+      type: object
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Required reason for cancelling the active contract
+      required:
+        - note
+    CreateViewingRequestDto:
+      type: object
+      properties:
+        requested_time:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Preferred viewing timestamp (ISO-8601 UTC)
+        note:
+          description: Optional applicant viewing preferences or access notes
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+        - requested_time
+    ViewingRequestResponseDto:
+      type: object
+      properties:
+        request_id:
+          type: string
+          description: Viewing request ID
+        rental_application_id:
+          type: string
+          description: Parent rental application ID
+        applicant_user_id:
+          type: string
+          description: Applicant user ID
+        listing_id:
+          type: string
+          description: Target listing ID
+        assignment_id:
+          description: Linked staff assignment ID or null
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - pending
+            - landlord_approved
+            - approved
+            - refused
+            - cancelled
+          description: Viewing request workflow status
+        requested_time:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Applicant requested viewing timestamp (UTC)
+        note:
+          description: Applicant or decision note or null
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+        applicant:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: Applicant user ID
+            display_name:
+              type: string
+              description: Applicant public display name
+            profile_picture_url:
+              description: Applicant profile picture URL or null
+              type: string
+              nullable: true
+            rating_value:
+              description: Applicant public average rating or null
+              type: number
+              nullable: true
+          required:
+            - user_id
+            - display_name
+            - profile_picture_url
+            - rating_value
+          description: Privacy-safe applicant summary
+          nullable: true
+        listing:
+          type: object
+          properties:
+            listing_id:
+              type: string
+              description: Listing ID
+            apartment_id:
+              type: string
+              description: Apartment ID
+            landlord_id:
+              type: string
+              description: Property landlord user ID
+            room_number:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+              description: Room number for room listings, or null for whole apartment
+              nullable: true
+            rental_mode:
+              type: string
+              enum:
+                - whole
+                - rooms
+              description: Rental mode (whole or rooms)
+            listing_status:
+              type: string
+              enum:
+                - published
+                - paused
+                - archived
+              description: Current listing status
+            city:
+              type: string
+              description: Apartment city
+            neighborhood:
+              type: string
+              description: Apartment neighborhood
+            street_address:
+              type: string
+              description: Apartment street address
+            floor_number:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+              description: Apartment floor number
+          required:
+            - listing_id
+            - apartment_id
+            - landlord_id
+            - room_number
+            - rental_mode
+            - listing_status
+            - city
+            - neighborhood
+            - street_address
+            - floor_number
+          description: Listing and address viewing details
+          nullable: true
+        appointment:
+          type: object
+          properties:
+            request_id:
+              type: string
+              description: Viewing request ID
+            scheduled_start:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Scheduled appointment start timestamp (UTC)
+            scheduled_end:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Scheduled appointment end timestamp (UTC)
+            outcome:
+              type: string
+              enum:
+                - completed
+                - no_show
+                - cancelled
+                - null
+              description: Recorded appointment outcome or null
+              nullable: true
+            note:
+              description: Appointment note or null
+              type: string
+              nullable: true
+            created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: UTC creation timestamp
+            updated_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: UTC last update timestamp
+          required:
+            - request_id
+            - scheduled_start
+            - scheduled_end
+            - outcome
+            - note
+            - created_at
+            - updated_at
+          description: Scheduled viewing appointment when approved, otherwise null
+          nullable: true
+      required:
+        - request_id
+        - rental_application_id
+        - applicant_user_id
+        - listing_id
+        - assignment_id
+        - status
+        - requested_time
+        - note
+        - created_at
+        - updated_at
+        - applicant
+        - listing
+        - appointment
+    ListViewingsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              request_id:
+                type: string
+                description: Viewing request ID
+              rental_application_id:
+                type: string
+                description: Parent rental application ID
+              applicant_user_id:
+                type: string
+                description: Applicant user ID
+              listing_id:
+                type: string
+                description: Target listing ID
+              assignment_id:
+                description: Linked staff assignment ID or null
+                type: string
+                nullable: true
+              status:
+                type: string
+                enum:
+                  - pending
+                  - landlord_approved
+                  - approved
+                  - refused
+                  - cancelled
+                description: Viewing request workflow status
+              requested_time:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: Applicant requested viewing timestamp (UTC)
+              note:
+                description: Applicant or decision note or null
+                type: string
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+              applicant:
+                type: object
+                properties:
+                  user_id:
+                    type: string
+                    description: Applicant user ID
+                  display_name:
+                    type: string
+                    description: Applicant public display name
+                  profile_picture_url:
+                    description: Applicant profile picture URL or null
+                    type: string
+                    nullable: true
+                  rating_value:
+                    description: Applicant public average rating or null
+                    type: number
+                    nullable: true
+                required:
+                  - user_id
+                  - display_name
+                  - profile_picture_url
+                  - rating_value
+                description: Privacy-safe applicant summary
+                nullable: true
+              listing:
+                type: object
+                properties:
+                  listing_id:
+                    type: string
+                    description: Listing ID
+                  apartment_id:
+                    type: string
+                    description: Apartment ID
+                  landlord_id:
+                    type: string
+                    description: Property landlord user ID
+                  room_number:
+                    type: integer
+                    minimum: -9007199254740991
+                    maximum: 9007199254740991
+                    description: Room number for room listings, or null for whole apartment
+                    nullable: true
+                  rental_mode:
+                    type: string
+                    enum:
+                      - whole
+                      - rooms
+                    description: Rental mode (whole or rooms)
+                  listing_status:
+                    type: string
+                    enum:
+                      - published
+                      - paused
+                      - archived
+                    description: Current listing status
+                  city:
+                    type: string
+                    description: Apartment city
+                  neighborhood:
+                    type: string
+                    description: Apartment neighborhood
+                  street_address:
+                    type: string
+                    description: Apartment street address
+                  floor_number:
+                    type: integer
+                    minimum: -9007199254740991
+                    maximum: 9007199254740991
+                    description: Apartment floor number
+                required:
+                  - listing_id
+                  - apartment_id
+                  - landlord_id
+                  - room_number
+                  - rental_mode
+                  - listing_status
+                  - city
+                  - neighborhood
+                  - street_address
+                  - floor_number
+                description: Listing and address viewing details
+                nullable: true
+              appointment:
+                type: object
+                properties:
+                  request_id:
+                    type: string
+                    description: Viewing request ID
+                  scheduled_start:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                    description: Scheduled appointment start timestamp (UTC)
+                  scheduled_end:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                    description: Scheduled appointment end timestamp (UTC)
+                  outcome:
+                    type: string
+                    enum:
+                      - completed
+                      - no_show
+                      - cancelled
+                      - null
+                    description: Recorded appointment outcome or null
+                    nullable: true
+                  note:
+                    description: Appointment note or null
+                    type: string
+                    nullable: true
+                  created_at:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                    description: UTC creation timestamp
+                  updated_at:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                    description: UTC last update timestamp
+                required:
+                  - request_id
+                  - scheduled_start
+                  - scheduled_end
+                  - outcome
+                  - note
+                  - created_at
+                  - updated_at
+                description: Scheduled viewing appointment when approved, otherwise null
+                nullable: true
+            required:
+              - request_id
+              - rental_application_id
+              - applicant_user_id
+              - listing_id
+              - assignment_id
+              - status
+              - requested_time
+              - note
+              - created_at
+              - updated_at
+              - applicant
+              - listing
+              - appointment
+          description: Paginated viewing requests
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor timestamp for fetching the next page
+            after_id:
+              type: string
+              description: Cursor ID tie-breaker for the next page
+          required:
+            - after_created_at
+            - after_id
+          description: Cursor for fetching the next page, or null when no more items exist
+          nullable: true
+      required:
+        - items
+        - next_cursor
+    ViewingDecisionNoteDto:
+      type: object
+      properties:
+        note:
+          description: Optional note explaining the cancellation, approval, or refusal
+            decision
+          type: string
+          minLength: 1
+          maxLength: 2000
+    AssignViewingDto:
+      type: object
+      properties:
+        staff_id:
+          type: string
+          pattern: ^[1-9]\d*$
+          description: Target office staff user ID
+        priority:
+          default: normal
+          description: Assignment priority
+          type: string
+          enum:
+            - low
+            - normal
+            - high
+            - urgent
+        due_at:
+          description: Optional assignment due deadline (ISO-8601 UTC)
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        notes:
+          description: Optional dispatch instructions for the assigned office staff
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+        - staff_id
+    ScheduleViewingDto:
+      type: object
+      properties:
+        scheduled_start:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Confirmed viewing appointment start timestamp (ISO-8601 UTC)
+        scheduled_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Confirmed viewing appointment end timestamp (ISO-8601 UTC)
+        note:
+          description: Optional appointment note recorded for tenant and landlord
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+        - scheduled_start
+        - scheduled_end
+    RecordViewingOutcomeDto:
+      type: object
+      properties:
+        outcome:
+          type: string
+          enum:
+            - completed
+            - no_show
+            - cancelled
+          description: Recorded viewing appointment outcome (completed, no_show, cancelled)
+        note:
+          description: Optional staff summary note for the viewing outcome
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+        - outcome
+    CreateExtensionDto:
+      type: object
+      properties:
+        requested_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Requested extended lease end timestamp (ISO-8601 UTC; must be after
+            planned_end)
+        note:
+          description: Optional reason or tenant message
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+        - requested_end
+    ExtensionRequestResponseDto:
+      type: object
+      properties:
+        request_id:
+          type: string
+          description: Extension request ID
+        contract_id:
+          type: string
+          description: Target contract ID
+        assignment_id:
+          description: Linked staff assignment ID or null
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - pending
+            - landlord_approved
+            - approved
+            - refused
+            - withdrawn
+          description: Extension request workflow status
+        requested_end:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Requested new lease end timestamp (UTC)
+        note:
+          description: Tenant or decision note or null
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+        tenant:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: Tenant user ID
+            display_name:
+              type: string
+              description: Tenant public display name
+            profile_picture_url:
+              description: Tenant profile picture URL or null
+              type: string
+              nullable: true
+            rating_value:
+              description: Tenant public average rating or null
+              type: number
+              nullable: true
+          required:
+            - user_id
+            - display_name
+            - profile_picture_url
+            - rating_value
+          description: Privacy-safe tenant summary
+          nullable: true
+        contract:
+          type: object
+          properties:
+            contract_id:
+              type: string
+              description: Owning contract ID
+            status:
+              type: string
+              enum:
+                - active
+                - cancelled
+                - completed
+                - deleted
+              description: Current contract status
+            planned_start:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Current planned_start (UTC)
+            planned_end:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Current planned_end (UTC)
+            listing_id:
+              type: string
+              description: Listing ID
+            apartment_id:
+              type: string
+              description: Apartment ID
+            landlord_id:
+              type: string
+              description: Property landlord user ID
+            room_number:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+              description: Room number for room listings, or null for whole apartment
+              nullable: true
+            title:
+              type: string
+              description: Listing headline
+            rental_mode:
+              type: string
+              enum:
+                - whole
+                - rooms
+              description: Rental mode (whole or rooms)
+            city:
+              type: string
+              description: Apartment city
+            neighborhood:
+              type: string
+              description: Apartment neighborhood
+          required:
+            - contract_id
+            - status
+            - planned_start
+            - planned_end
+            - listing_id
+            - apartment_id
+            - landlord_id
+            - room_number
+            - title
+            - rental_mode
+            - city
+            - neighborhood
+          description: Owning contract summary
+      required:
+        - request_id
+        - contract_id
+        - assignment_id
+        - status
+        - requested_end
+        - note
+        - created_at
+        - updated_at
+        - tenant
+        - contract
+    ListExtensionsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              request_id:
+                type: string
+                description: Extension request ID
+              contract_id:
+                type: string
+                description: Target contract ID
+              assignment_id:
+                description: Linked staff assignment ID or null
+                type: string
+                nullable: true
+              status:
+                type: string
+                enum:
+                  - pending
+                  - landlord_approved
+                  - approved
+                  - refused
+                  - withdrawn
+                description: Extension request workflow status
+              requested_end:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: Requested new lease end timestamp (UTC)
+              note:
+                description: Tenant or decision note or null
+                type: string
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+              tenant:
+                type: object
+                properties:
+                  user_id:
+                    type: string
+                    description: Tenant user ID
+                  display_name:
+                    type: string
+                    description: Tenant public display name
+                  profile_picture_url:
+                    description: Tenant profile picture URL or null
+                    type: string
+                    nullable: true
+                  rating_value:
+                    description: Tenant public average rating or null
+                    type: number
+                    nullable: true
+                required:
+                  - user_id
+                  - display_name
+                  - profile_picture_url
+                  - rating_value
+                description: Privacy-safe tenant summary
+                nullable: true
+              contract:
+                type: object
+                properties:
+                  contract_id:
+                    type: string
+                    description: Owning contract ID
+                  status:
+                    type: string
+                    enum:
+                      - active
+                      - cancelled
+                      - completed
+                      - deleted
+                    description: Current contract status
+                  planned_start:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                    description: Current planned_start (UTC)
+                  planned_end:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                    description: Current planned_end (UTC)
+                  listing_id:
+                    type: string
+                    description: Listing ID
+                  apartment_id:
+                    type: string
+                    description: Apartment ID
+                  landlord_id:
+                    type: string
+                    description: Property landlord user ID
+                  room_number:
+                    type: integer
+                    minimum: -9007199254740991
+                    maximum: 9007199254740991
+                    description: Room number for room listings, or null for whole apartment
+                    nullable: true
+                  title:
+                    type: string
+                    description: Listing headline
+                  rental_mode:
+                    type: string
+                    enum:
+                      - whole
+                      - rooms
+                    description: Rental mode (whole or rooms)
+                  city:
+                    type: string
+                    description: Apartment city
+                  neighborhood:
+                    type: string
+                    description: Apartment neighborhood
+                required:
+                  - contract_id
+                  - status
+                  - planned_start
+                  - planned_end
+                  - listing_id
+                  - apartment_id
+                  - landlord_id
+                  - room_number
+                  - title
+                  - rental_mode
+                  - city
+                  - neighborhood
+                description: Owning contract summary
+            required:
+              - request_id
+              - contract_id
+              - assignment_id
+              - status
+              - requested_end
+              - note
+              - created_at
+              - updated_at
+              - tenant
+              - contract
+          description: Paginated extension requests
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor timestamp for fetching the next page
+            after_id:
+              type: string
+              description: Cursor ID tie-breaker for the next page
+          required:
+            - after_created_at
+            - after_id
+          description: Cursor for fetching the next page, or null when no more items exist
+          nullable: true
+      required:
+        - items
+        - next_cursor
+    ExtensionDecisionNoteDto:
+      type: object
+      properties:
+        note:
+          description: Optional note explaining the withdrawal, approval, or refusal
+            decision
+          type: string
+          minLength: 1
+          maxLength: 2000
+    AssignExtensionDto:
+      type: object
+      properties:
+        staff_id:
+          type: string
+          pattern: ^[1-9]\d*$
+          description: Target office staff user ID
+        priority:
+          default: normal
+          description: Assignment priority
+          type: string
+          enum:
+            - low
+            - normal
+            - high
+            - urgent
+        due_at:
+          description: Optional assignment due deadline (ISO-8601 UTC)
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        notes:
+          description: Optional dispatch instructions for the assigned office staff
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+        - staff_id
     SearchListingsResponseDto:
       type: object
       properties:
