@@ -250,6 +250,7 @@ export const SearchListingsResponseSchema = z.object({
   next_cursor: SearchPublishedCursorSchema.nullable().describe(
     'Cursor for the next page, or null when no more items exist',
   ),
+  has_more: z.boolean().describe('Whether another page is available'),
 });
 
 export class SearchListingsResponseDto extends createZodDto(

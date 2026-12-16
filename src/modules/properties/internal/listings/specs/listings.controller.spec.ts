@@ -52,7 +52,7 @@ describe('ListingsController', () => {
       apartment_id: '50',
       rental_mode: 'whole',
     } as CreateListingDto;
-    const myQuery = { limit: 25 } as ListMyListingsQueryDto;
+    const myQuery = { limit: 20 } as ListMyListingsQueryDto;
     const updateDto = { rent: 5500 } as UpdateListingDto;
     const statusDto = { listing_status: 'paused' } as UpdateListingStatusDto;
 
@@ -86,7 +86,7 @@ describe('ListingsController', () => {
     const aptQuery = { limit: 10 } as ListApartmentListingsQueryDto;
     const modQuery = {
       listing_status: 'paused',
-      limit: 25,
+      limit: 20,
     } as ListModerationListingsQueryDto;
 
     await controller.listApartmentListings({ apartmentId: '50' }, aptQuery);

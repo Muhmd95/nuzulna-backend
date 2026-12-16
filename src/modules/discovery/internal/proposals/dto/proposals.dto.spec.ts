@@ -131,6 +131,7 @@ describe('Proposals DTO schemas', () => {
           },
         ],
         next_cursor: null,
+        has_more: false,
       }).success,
     ).toBe(true);
   });

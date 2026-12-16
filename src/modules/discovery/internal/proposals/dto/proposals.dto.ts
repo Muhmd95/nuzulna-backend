@@ -191,6 +191,7 @@ export const ListProposalsResponseSchema = z.object({
   next_cursor: ProposalKeysetCursorSchema.nullable().describe(
     'Cursor for the next page, or null when no more items exist',
   ),
+  has_more: z.boolean().describe('Whether another page is available'),
 });
 
 export class ListProposalsResponseDto extends createZodDto(

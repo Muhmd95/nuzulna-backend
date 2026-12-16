@@ -63,7 +63,7 @@ describe('VerificationController', () => {
     const { controller, serviceMock } = createSut();
     const createDto = { notes: 'Ring bell' } as CreateVerificationRequestDto;
     const listQuery = {
-      limit: 25,
+      limit: 20,
     } as ListApartmentVerificationRequestsQueryDto;
     const cancelDto = {
       cancel_reason: 'Withdrawn',
@@ -111,7 +111,7 @@ describe('VerificationController', () => {
     const { controller, serviceMock } = createSut();
     const modQuery = {
       status: 'pending',
-      limit: 25,
+      limit: 20,
     } as ListModerationVerificationRequestsQueryDto;
     const assignDto = {
       staff_id: '18',
@@ -140,7 +140,7 @@ describe('VerificationController', () => {
     const { controller, serviceMock } = createSut();
     const staffQuery = {
       status: 'assigned',
-      limit: 25,
+      limit: 20,
     } as ListStaffVerificationRequestsQueryDto;
     const verifyDto = { findings: 'OK' } as VerifyApartmentDto;
     const rejectDto = { reason: 'Incomplete' } as RejectVerificationRequestDto;

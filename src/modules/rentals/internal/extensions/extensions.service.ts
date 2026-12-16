@@ -680,6 +680,7 @@ export class ExtensionsService {
         ),
       ),
       next_cursor: toNextCursorDto(nextCursor),
+      has_more: nextCursor !== null,
     } satisfies ListExtensionsResponseDto);
   }
 

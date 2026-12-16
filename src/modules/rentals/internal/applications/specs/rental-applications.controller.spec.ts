@@ -69,7 +69,7 @@ describe('RentalApplicationsController', () => {
   it('delegates applicant endpoints to RentalApplicationsService', async () => {
     const { controller, serviceMock } = createSut();
     const createDto = { listing_id: '50' } as CreateApplicationDto;
-    const myQuery = { limit: 25 } as ListMyApplicationsQueryDto;
+    const myQuery = { limit: 20 } as ListMyApplicationsQueryDto;
     const noteDto = { note: 'Changed plans' } as ApplicationDecisionNoteDto;
 
     await controller.submitApplication(APPLICANT, createDto);
@@ -102,8 +102,8 @@ describe('RentalApplicationsController', () => {
 
   it('delegates landlord and moderation endpoints to RentalApplicationsService', async () => {
     const { controller, serviceMock } = createSut();
-    const landlordQuery = { limit: 25 } as ListLandlordApplicationsQueryDto;
-    const modQuery = { limit: 25 } as ListModerationApplicationsQueryDto;
+    const landlordQuery = { limit: 20 } as ListLandlordApplicationsQueryDto;
+    const modQuery = { limit: 20 } as ListModerationApplicationsQueryDto;
     const noteDto = { note: 'Looks good' } as ApplicationDecisionNoteDto;
     const assignDto = {
       staff_id: '30',
@@ -150,7 +150,7 @@ describe('RentalApplicationsController', () => {
 
   it('delegates staff queue and final decision endpoints to RentalApplicationsService', async () => {
     const { controller, serviceMock } = createSut();
-    const staffQuery = { limit: 25 } as ListStaffApplicationsQueryDto;
+    const staffQuery = { limit: 20 } as ListStaffApplicationsQueryDto;
     const approveDto = { agreed_rent: 12000 } as StaffApproveApplicationDto;
     const refuseDto = { note: 'Missing ID' } as ApplicationDecisionNoteDto;
 

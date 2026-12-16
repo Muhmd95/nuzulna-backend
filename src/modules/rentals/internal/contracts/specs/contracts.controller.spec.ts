@@ -59,9 +59,9 @@ describe('ContractsController', () => {
       start: '2027-02-01T00:00:00.000Z',
       end: '2027-06-01T00:00:00.000Z',
     } as CheckAvailabilityQueryDto;
-    const myQuery = { limit: 25 } as ListMyContractsQueryDto;
-    const opsQuery = { status: 'active', limit: 25 } as ListContractsQueryDto;
-    const eventsQuery = { limit: 25 } as ListContractEventsQueryDto;
+    const myQuery = { limit: 20 } as ListMyContractsQueryDto;
+    const opsQuery = { status: 'active', limit: 20 } as ListContractsQueryDto;
+    const eventsQuery = { limit: 20 } as ListContractEventsQueryDto;
 
     await controller.checkListingAvailability({ listingId: '50' }, availQuery);
     await controller.listMyContracts(TENANT, myQuery);

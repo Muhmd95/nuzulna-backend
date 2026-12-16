@@ -16,21 +16,21 @@ describe('ViewingsController', () => {
       requestViewing: vi.fn().mockResolvedValue({ request_id: '101' }),
       listMyViewings: vi
         .fn()
-        .mockResolvedValue({ items: [], next_cursor: null }),
+        .mockResolvedValue({ items: [], next_cursor: null, has_more: false }),
       getViewingById: vi.fn().mockResolvedValue({ request_id: '101' }),
       cancelViewing: vi.fn().mockResolvedValue({ request_id: '101' }),
       listLandlordViewings: vi
         .fn()
-        .mockResolvedValue({ items: [], next_cursor: null }),
+        .mockResolvedValue({ items: [], next_cursor: null, has_more: false }),
       landlordApprove: vi.fn().mockResolvedValue({ request_id: '101' }),
       landlordRefuse: vi.fn().mockResolvedValue({ request_id: '101' }),
       listModerationViewings: vi
         .fn()
-        .mockResolvedValue({ items: [], next_cursor: null }),
+        .mockResolvedValue({ items: [], next_cursor: null, has_more: false }),
       assignViewing: vi.fn().mockResolvedValue({ request_id: '101' }),
       listStaffViewings: vi
         .fn()
-        .mockResolvedValue({ items: [], next_cursor: null }),
+        .mockResolvedValue({ items: [], next_cursor: null, has_more: false }),
       scheduleViewing: vi.fn().mockResolvedValue({ request_id: '101' }),
       recordViewingOutcome: vi.fn().mockResolvedValue({ request_id: '101' }),
       staffRefuse: vi.fn().mockResolvedValue({ request_id: '101' }),
@@ -45,19 +45,19 @@ describe('ViewingsController', () => {
       { applicationId: '77' },
       { requested_time: '2027-02-01T10:00:00.000Z' },
     );
-    await controller.listMyViewings(ACTOR, { limit: 25 });
+    await controller.listMyViewings(ACTOR, { limit: 20 });
     await controller.getViewingById(ACTOR, { requestId: '101' });
     await controller.cancelViewing(ACTOR, { requestId: '101' }, { note: 'x' });
-    await controller.listLandlordViewings(ACTOR, { limit: 25 });
+    await controller.listLandlordViewings(ACTOR, { limit: 20 });
     await controller.landlordApprove(ACTOR, { requestId: '101' }, {});
     await controller.landlordRefuse(ACTOR, { requestId: '101' }, {});
-    await controller.listModerationViewings({ limit: 25 });
+    await controller.listModerationViewings({ limit: 20 });
     await controller.assignViewing(
       ACTOR,
       { requestId: '101' },
       { staff_id: '30', priority: 'normal' },
     );
-    await controller.listStaffViewings(ACTOR, { limit: 25 });
+    await controller.listStaffViewings(ACTOR, { limit: 20 });
     await controller.scheduleViewing(
       ACTOR,
       { requestId: '101' },

@@ -74,6 +74,7 @@ export class InventoryService {
     return ListAmenitiesResponseDto.create({
       items: page.items.map(toAmenityDto),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListAmenitiesResponseDto);
   }
 
@@ -201,6 +202,7 @@ export class InventoryService {
     return ListApartmentsResponseDto.create({
       items: page.items.map(toApartmentDto),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListApartmentsResponseDto);
   }
 
@@ -233,6 +235,7 @@ export class InventoryService {
     return ListApartmentsResponseDto.create({
       items: page.items.map(toApartmentDto),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListApartmentsResponseDto);
   }
 

@@ -43,9 +43,9 @@ describe('Inventory DTO schemas', () => {
   });
 
   describe('KeysetPaginationQuerySchema & ListApartmentsQuerySchema', () => {
-    it('requires after_created_at and after_id together and defaults limit to 25', () => {
+    it('requires after_created_at and after_id together and defaults limit to 20', () => {
       const defaults = KeysetPaginationQuerySchema.safeParse({});
-      expect(defaults).toMatchObject({ success: true, data: { limit: 25 } });
+      expect(defaults).toMatchObject({ success: true, data: { limit: 20 } });
 
       expect(
         KeysetPaginationQuerySchema.safeParse({

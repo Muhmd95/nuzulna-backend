@@ -109,7 +109,7 @@ describe('Verification DTO schemas', () => {
   it('validates keyset cursor pairs, date ranges, and bounds on verification query DTOs', () => {
     expect(
       ListApartmentVerificationRequestsQuerySchema.safeParse({}).data,
-    ).toMatchObject({ limit: 25 });
+    ).toMatchObject({ limit: 20 });
 
     expect(
       ListApartmentVerificationRequestsQuerySchema.safeParse({

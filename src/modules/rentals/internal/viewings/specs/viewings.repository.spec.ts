@@ -102,13 +102,13 @@ describe('ViewingsRepository', () => {
 
     const staffEmpty = await repo.findStaffViewingsKeyset({
       assignmentIds: [],
-      limit: 25,
+      limit: 20,
     });
     expect(staffEmpty).toEqual({ items: [], nextCursor: null });
 
     await repo.findModerationViewingsKeyset({
       unassigned: true,
-      limit: 25,
+      limit: 20,
     });
     expect(findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
