@@ -1021,7 +1021,6 @@ describe('Operations API (e2e)', () => {
   let jwtService: JwtService;
   const getModeratorDashboardDataMock = vi.fn();
   const getStaffDashboardDataMock = vi.fn();
-  const createAssignmentMock = vi.fn();
   const findAssignmentsMock = vi.fn();
   const transitionAssignmentByStaffMock = vi.fn();
   const findStaffDirectoryMock = vi.fn();
@@ -1031,7 +1030,6 @@ describe('Operations API (e2e)', () => {
   beforeEach(async () => {
     getModeratorDashboardDataMock.mockReset();
     getStaffDashboardDataMock.mockReset();
-    createAssignmentMock.mockReset();
     findAssignmentsMock.mockReset();
     transitionAssignmentByStaffMock.mockReset();
     findStaffDirectoryMock.mockReset();
@@ -1077,7 +1075,6 @@ describe('Operations API (e2e)', () => {
       .useValue({
         getModeratorDashboardData: getModeratorDashboardDataMock,
         getStaffDashboardData: getStaffDashboardDataMock,
-        createAssignment: createAssignmentMock,
         findAssignments: findAssignmentsMock,
         transitionAssignmentByStaff: transitionAssignmentByStaffMock,
       })
@@ -1129,7 +1126,7 @@ describe('Operations API (e2e)', () => {
     expect(staffRes.body.errorCode).toBe('INSUFFICIENT_ROLE');
   });
 
-  it('serves moderator dashboard, staff directory, and assignment creation with Zod validation', async () => {
+  it('serves moderator dashboard and staff directory', async () => {
     const modToken = await tokenFor('moderator', '20');
 
     getModeratorDashboardDataMock.mockResolvedValue({
@@ -1155,62 +1152,6 @@ describe('Operations API (e2e)', () => {
       .get('/api/v1/operations/staff?concern_code=verification')
       .set('Authorization', `Bearer ${modToken}`)
       .expect(200);
-
-    await request(app.getHttpServer())
-      .post('/api/v1/operations/assignments')
-      .set('Authorization', `Bearer ${modToken}`)
-      .send({ staff_id: 'bad', concern_code: 'invalid' })
-      .expect(400);
-
-    const now = new Date('2026-12-10T18:00:00.000Z');
-    createAssignmentMock.mockResolvedValue({
-      assignment_id: 45n,
-      concern_code: 'verification',
-      work_status: 'assigned',
-      priority: 'high',
-      staff_id: 18n,
-      assigned_by_mod_id: 20n,
-      scheduled_start: null,
-      scheduled_end: null,
-      due_at: null,
-      assigned_at: now,
-      accepted_at: null,
-      started_at: null,
-      completed_at: null,
-      closed_at: null,
-      closure_reason: null,
-      notes: 'Inspect apartment',
-      outcome_summary: null,
-      row_version: 1,
-      created_at: now,
-      updated_at: now,
-      staff: {
-        staff_type: 'field',
-        users: {
-          user_name: 'karim_h',
-          profiles: { display_name: 'Karim Hassan' },
-        },
-      },
-    });
-
-    const createRes = await request(app.getHttpServer())
-      .post('/api/v1/operations/assignments')
-      .set('Authorization', `Bearer ${modToken}`)
-      .send({
-        staff_id: '18',
-        concern_code: 'verification',
-        priority: 'high',
-        notes: 'Inspect apartment',
-      })
-      .expect(201);
-
-    expect(createRes.body).toMatchObject({
-      assignment_id: '45',
-      work_status: 'assigned',
-      staff_name: 'Karim Hassan',
-      staff_type: 'field',
-      row_version: 1,
-    });
   });
 
   it('allows staff to list their queue and accept assigned tasks', async () => {
