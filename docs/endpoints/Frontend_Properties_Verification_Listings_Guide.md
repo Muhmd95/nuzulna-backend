@@ -17,12 +17,12 @@ This guide explains how the frontend team should build and integrate **Apartment
 | Role / Caller | Allowed Endpoints |
 | :--- | :--- |
 | **Public (no auth)** | `GET /apartments/:apartmentId/listings`, `GET /listings/:listingId` *(published listings only; public catalog search is `GET /discovery/search`)* |
-| **`landlord` (owner)** | `POST /apartments/:apartmentId/verification-requests`, `POST /listings`, `GET /me/listings` |
+| **`landlord` (owner)** | `POST /apartments/:apartmentId/verification-requests`, `GET /verification-requests/:requestId`, `POST /listings`, `GET /me/listings` |
 | **`landlord` (owner) or `admin`** | `PATCH /listings/:listingId`, `DELETE /listings/:listingId` |
-| **`landlord` (owner), `moderator`, `admin`** | `GET /apartments/:apartmentId/verification-requests`, `GET /verification-requests/:requestId`, `POST /verification-requests/:requestId/cancel`, `PATCH /listings/:listingId/status` |
+| **`landlord` (owner), `moderator`, `admin`** | `GET /apartments/:apartmentId/verification-requests`, `POST /verification-requests/:requestId/cancel`, `PATCH /listings/:listingId/status` |
 | **`moderator`, `admin`** | `GET /moderation/verification-requests`, `POST /moderation/verification-requests/:requestId/assign`, `GET /moderation/listings` |
-| **`staff`** | `GET /staff/verification-requests` *(own assigned requests only)* |
-| **Assigned `staff`, `moderator`, `admin`** | `GET /staff/verification-requests/:requestId`, `POST /staff/verification-requests/:requestId/verify`, `POST /staff/verification-requests/:requestId/reject` |
+| **`staff`** | `GET /staff/verification-requests`, `GET /staff/verification-requests/:requestId` *(own assigned requests only)* |
+| **Assigned `staff`, `moderator`, `admin`** | `POST /staff/verification-requests/:requestId/verify`, `POST /staff/verification-requests/:requestId/reject` |
 | **`landlord` (owner), `staff`, `moderator`, `admin`** | `GET /apartments/:apartmentId/verifications`, `GET /apartments/:apartmentId/verifications/latest` |
 
 ---
@@ -231,12 +231,12 @@ export interface ListingDetailResponse extends ListingSummary {
 | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/apartments/:apartmentId/verification-requests` | `landlord` (owner) | `{ requested_date?, notes? }` | `201 VerificationRequestItem` |
 | `GET` | `/apartments/:apartmentId/verification-requests` | Owner, `moderator`, `admin` | `after_created_at`, `after_id`, `limit` (`1–100`, default `25`) | `200 KeysetPage<VerificationRequestItem>` |
-| `GET` | `/verification-requests/:requestId` | Owner, `moderator`, `admin` | — | `200 VerificationRequestItem` |
+| `GET` | `/verification-requests/:requestId` | `landlord` (owner) | — | `200 VerificationRequestItem` |
 | `POST` | `/verification-requests/:requestId/cancel` | Owner, `moderator`, `admin` | `{ cancel_reason? }` | `200 VerificationRequestItem` |
 | `GET` | `/moderation/verification-requests` | `moderator`, `admin` | `status?`, `apartment_id?`, `created_from?`, `created_to?`, cursor, `limit` | `200 KeysetPage<VerificationRequestItem>` |
 | `POST` | `/moderation/verification-requests/:requestId/assign` | `moderator`, `admin` | `AssignVerificationBody` | `200 VerificationRequestItem` |
 | `GET` | `/staff/verification-requests` | `staff` (assigned only) | `status?`, cursor, `limit` | `200 KeysetPage<VerificationRequestItem>` |
-| `GET` | `/staff/verification-requests/:requestId` | Assigned `staff`, `moderator`, `admin` | — | `200 VerificationRequestItem` |
+| `GET` | `/staff/verification-requests/:requestId` | `staff` (assigned only) | — | `200 VerificationRequestItem` |
 | `POST` | `/staff/verification-requests/:requestId/verify` | Assigned `staff`, `moderator`, `admin` | `{ findings?, verification_date? }` | `200 VerificationRequestItem` |
 | `POST` | `/staff/verification-requests/:requestId/reject` | Assigned `staff`, `moderator`, `admin` | `{ reason }` (required) | `200 VerificationRequestItem` |
 | `GET` | `/apartments/:apartmentId/verifications` | Owner, `staff`, `moderator`, `admin` | — | `200 { items: ApartmentVerificationItem[] }` |

@@ -22,9 +22,6 @@ import {
   ListListingsResponseDto,
   ListModerationListingsQueryDto,
   ListMyListingsQueryDto,
-  ListPublicListingsQueryDto,
-  ListPublicListingsResponseDto,
-  PublicListingSummaryDto,
   UpdateListingDto,
   UpdateListingStatusDto,
 } from './dto/listings.dto.js';
@@ -260,29 +257,6 @@ export class ListingsService {
       { actorId: callerId.toString(), listingId: listingIdRaw },
       'Listing deleted',
     );
-  }
-
-  async listPublicListings(
-    query: ListPublicListingsQueryDto,
-  ): Promise<ListPublicListingsResponseDto> {
-    const cursor = parsePublishedKeysetCursor(query);
-
-    const page = await this.repository.findPublicListingsKeyset({
-      city: query.city,
-      neighborhood: query.neighborhood,
-      rentalMode: query.rental_mode,
-      paymentFrequency: query.payment_frequency,
-      minRent: query.min_rent,
-      maxRent: query.max_rent,
-      furnished: query.furnished,
-      cursor,
-      limit: query.limit,
-    });
-
-    return ListPublicListingsResponseDto.create({
-      items: page.items.map(toPublicListingDto),
-      next_cursor: toPublishedNextCursorDto(page.nextCursor),
-    } satisfies ListPublicListingsResponseDto);
   }
 
   async listApartmentListings(
@@ -697,27 +671,6 @@ function toListingAmenityItem(record: ListingAmenityRecord) {
     category: record.amenities.category,
     quantity: record.quantity,
   };
-}
-
-export function toPublicListingDto(
-  record: ListingPublicCatalogRecord,
-): PublicListingSummaryDto {
-  return PublicListingSummaryDto.create({
-    ...toListingFields(record),
-    apartment: {
-      apartment_id: record.apartments.id.toString(),
-      neighborhood: record.apartments.neighborhood,
-      city: record.apartments.city,
-      floor_number: record.apartments.floor_number,
-      total_area_m2: Number(record.apartments.total_area_m2),
-      bedroom_count: record.apartments.bedroom_count,
-      bathroom_count: record.apartments.bathroom_count,
-      furnished: record.apartments.furnished,
-      rating: toNullableNumber(record.apartments.rating),
-      photos: record.apartments.apartment_photos.map(toListingPhotoSummary),
-    },
-    room: record.rooms ? toListingRoomSummary(record.rooms) : null,
-  } satisfies PublicListingSummaryDto);
 }
 
 export function toListingDetailDto(

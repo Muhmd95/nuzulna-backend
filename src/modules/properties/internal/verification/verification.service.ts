@@ -96,10 +96,7 @@ export class VerificationService {
     requestIdRaw: string,
   ): Promise<VerificationRequestResponseDto> {
     const requestId = parseBigIntId(requestIdRaw, 'requestId');
-    await this.assertVerificationRequestAccess(requestId, user, [
-      'moderator',
-      'admin',
-    ]);
+    await this.assertVerificationRequestAccess(requestId, user, []);
 
     const request =
       await this.repository.findVerificationRequestById(requestId);
@@ -306,7 +303,7 @@ export class VerificationService {
     user: AuthenticatedUser,
     requestIdRaw: string,
   ): Promise<VerificationRequestResponseDto> {
-    const callerId = assertRole(user, ['staff', 'moderator', 'admin']);
+    const callerId = assertRole(user, ['staff']);
     const requestId = parseBigIntId(requestIdRaw, 'requestId');
 
     const access =
@@ -318,7 +315,7 @@ export class VerificationService {
       );
     }
 
-    await this.assertStaffOrModAccess(access, callerId, user);
+    await this.assertAssignedStaffAccess(access, callerId);
 
     const request =
       await this.repository.findVerificationRequestById(requestId);
@@ -580,6 +577,13 @@ export class VerificationService {
       return;
     }
 
+    await this.assertAssignedStaffAccess(access, callerId);
+  }
+
+  private async assertAssignedStaffAccess(
+    access: VerificationRequestAccessRecord,
+    callerId: bigint,
+  ): Promise<void> {
     if (access.assignment_id === null) {
       throw DomainError.forbidden(
         'VERIFICATION_ACCESS_DENIED',

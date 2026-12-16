@@ -7,7 +7,6 @@ import {
   ListingIdParamSchema,
   ListModerationListingsQuerySchema,
   ListMyListingsQuerySchema,
-  ListPublicListingsQuerySchema,
   UpdateListingSchema,
   UpdateListingStatusSchema,
 } from './listings.dto.js';
@@ -146,40 +145,5 @@ describe('Listings DTO schemas', () => {
         created_to: '2026-12-01T00:00:00.000Z',
       }).success,
     ).toBe(false);
-
-    expect(
-      ListPublicListingsQuerySchema.safeParse({
-        min_rent: '6000',
-        max_rent: '4000',
-      }).success,
-    ).toBe(false);
-
-    expect(
-      ListPublicListingsQuerySchema.safeParse({
-        after_published_at: '2026-12-01T10:00:00.000Z',
-      }).success,
-    ).toBe(false);
-
-    const validPublic = ListPublicListingsQuerySchema.safeParse({
-      city: 'Cairo',
-      furnished: 'true',
-      min_rent: '3000',
-      max_rent: '7000',
-      after_published_at: '2026-12-01T10:00:00.000Z',
-      after_id: '42',
-      limit: '10',
-    });
-    expect(validPublic).toMatchObject({
-      success: true,
-      data: {
-        city: 'Cairo',
-        furnished: true,
-        min_rent: 3000,
-        max_rent: 7000,
-        after_published_at: '2026-12-01T10:00:00.000Z',
-        after_id: '42',
-        limit: 10,
-      },
-    });
   });
 });

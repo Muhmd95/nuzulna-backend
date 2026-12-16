@@ -4,6 +4,7 @@ import {
   ListMyProposalsQuerySchema,
   ListPostProposalsQuerySchema,
   ListProposalsResponseSchema,
+  ListPublicPostProposalsQuerySchema,
   ProposalIdParamSchema,
   ProposalPostIdParamSchema,
 } from './proposals.dto.js';
@@ -63,6 +64,20 @@ describe('Proposals DTO schemas', () => {
   });
 
   it('validates proposal query cursors, status enum, and response DTO shape', () => {
+    expect(ListPublicPostProposalsQuerySchema.safeParse({})).toMatchObject({
+      success: true,
+      data: { limit: 20 },
+    });
+    expect(
+      ListPublicPostProposalsQuerySchema.safeParse({
+        after_created_at: '2026-12-12T10:00:00.000Z',
+      }).success,
+    ).toBe(false);
+    expect(
+      ListPublicPostProposalsQuerySchema.safeParse({ status: 'withdrawn' })
+        .data,
+    ).not.toHaveProperty('status');
+
     expect(ListPostProposalsQuerySchema.safeParse({})).toMatchObject({
       success: true,
       data: { limit: 20 },

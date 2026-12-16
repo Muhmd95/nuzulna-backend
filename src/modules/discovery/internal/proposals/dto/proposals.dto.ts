@@ -83,6 +83,16 @@ export class CreateProposalDto extends createZodDto(CreateProposalSchema) {}
 // Proposal Query Schemas & DTOs
 // =========================================================
 
+export const ListPublicPostProposalsQuerySchema = z
+  .object({
+    ...ProposalKeysetPaginationFields,
+  })
+  .refine(hasCompleteKeysetCursor, KEYSET_CURSOR_PAIR_ERROR);
+
+export class ListPublicPostProposalsQueryDto extends createZodDto(
+  ListPublicPostProposalsQuerySchema,
+) {}
+
 export const ListPostProposalsQuerySchema = z
   .object({
     status: z

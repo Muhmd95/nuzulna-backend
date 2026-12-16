@@ -28,6 +28,7 @@ import {
   ListMyProposalsQueryDto,
   ListPostProposalsQueryDto,
   ListProposalsResponseDto,
+  ListPublicPostProposalsQueryDto,
   ProposalIdParamDto,
   ProposalPostIdParamDto,
   ProposalResponseDto,
@@ -164,7 +165,7 @@ export class ProposalsController {
   })
   async listPublicPostProposals(
     @Param() params: ProposalPostIdParamDto,
-    @Query() query: ListPostProposalsQueryDto,
+    @Query() query: ListPublicPostProposalsQueryDto,
   ): Promise<ListProposalsResponseDto> {
     return this.service.listPublicPostProposals(params.postId, query);
   }

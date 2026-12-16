@@ -14,6 +14,7 @@ import {
   type CreateProposalDto,
   type ListMyProposalsQueryDto,
   type ListPostProposalsQueryDto,
+  type ListPublicPostProposalsQueryDto,
 } from './dto/proposals.dto.js';
 import { ProposalsRepository } from './proposals.repository.js';
 import type {
@@ -107,7 +108,7 @@ export class ProposalsService {
 
   async listPublicPostProposals(
     postIdRaw: string,
-    query: ListPostProposalsQueryDto,
+    query: ListPublicPostProposalsQueryDto,
   ): Promise<ListProposalsResponseDto> {
     const post =
       await this.postsService.getPostAccessInfoForProposals(postIdRaw);
