@@ -66,21 +66,10 @@ export interface TransitionViewingStatusInput {
   readonly note?: string | undefined;
 }
 
-export interface AssignViewingInput {
-  readonly requestId: bigint;
-  readonly assignmentId: bigint;
-}
-
 export interface ScheduleViewingAppointmentInput {
   readonly requestId: bigint;
   readonly scheduledStart: Date;
   readonly scheduledEnd: Date;
-  readonly note?: string | undefined;
-}
-
-export interface RecordViewingOutcomeInput {
-  readonly requestId: bigint;
-  readonly outcome: appointment_outcome;
   readonly note?: string | undefined;
 }
 
@@ -127,16 +116,6 @@ export interface ViewingAccessRecord extends ViewingRequestRecord {
   readonly staff_assignments: {
     readonly assignment_id: bigint;
     readonly staff_id: bigint;
-  } | null;
-}
-
-export interface OpenViewingCancellationRecord {
-  readonly id: bigint;
-  readonly assignment_id: bigint | null;
-  readonly status: viewing_request_status;
-  readonly viewing_appointments: {
-    readonly request_id: bigint;
-    readonly outcome: appointment_outcome | null;
   } | null;
 }
 

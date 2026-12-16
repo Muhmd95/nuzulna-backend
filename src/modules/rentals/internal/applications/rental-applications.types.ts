@@ -73,22 +73,6 @@ export interface TransitionApplicationStatusInput {
   readonly note?: string | undefined;
 }
 
-export interface AssignApplicationInput {
-  readonly applicationId: bigint;
-  readonly assignmentId: bigint;
-}
-
-export interface ApproveApplicationAndCreateContractInput {
-  readonly applicationId: bigint;
-  readonly agreedRent: number;
-  readonly depositAmount: number;
-  readonly plannedStart: Date;
-  readonly plannedEnd: Date;
-  readonly contractTerms: string;
-  readonly actorUserId: bigint;
-  readonly note?: string | undefined;
-}
-
 // =========================================================
 // Repository Projected Records (snake_case)
 // =========================================================

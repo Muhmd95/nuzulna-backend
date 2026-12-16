@@ -289,6 +289,12 @@ export class ContractsService {
     return toContractDetailResponse(record, tenant);
   }
 
+  async getContractDetailRecordById(
+    contractId: bigint,
+  ): Promise<ContractDetailRecord | null> {
+    return this.repository.findContractById(contractId);
+  }
+
   async updatePlannedEndForApprovedExtension(
     input: UpdateContractPlannedEndTxInput & {
       readonly actorUserId: bigint;

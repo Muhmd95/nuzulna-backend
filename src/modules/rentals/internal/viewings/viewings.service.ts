@@ -8,7 +8,6 @@ import type {
   AuthUserRole,
 } from '../../../identity/public/auth.types.js';
 import type { PublicUserSummary } from '../../../identity/public/identity.types.js';
-import { OperationsFacade } from '../../../operations/operations.facade.js';
 import { PropertiesFacade } from '../../../properties/properties.facade.js';
 import type { PublicListingViewingDetails } from '../../../properties/public/properties.types.js';
 import {
@@ -39,8 +38,6 @@ export class ViewingsService {
     private readonly repository: ViewingsRepository,
     @Inject(PropertiesFacade)
     private readonly propertiesFacade: PropertiesFacade,
-    @Inject(OperationsFacade)
-    private readonly operationsFacade: OperationsFacade,
     @Inject(IdentityFacade)
     private readonly identityFacade: IdentityFacade,
     @Inject(Logger)
@@ -137,73 +134,28 @@ export class ViewingsService {
     const callerId = parseBigIntId(actor.userId, 'userId');
     const requestId = parseBigIntId(requestIdRaw, 'requestId');
 
-    const cancelled = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findViewingAccessById(requestId, tx);
-      if (!access) {
-        throw DomainError.notFound(
-          'VIEWING_NOT_FOUND',
-          'Viewing request not found.',
-        );
-      }
-      if (access.rental_applications.user_id !== callerId) {
-        throw DomainError.forbidden(
-          'VIEWING_ACCESS_DENIED',
-          'You can only cancel your own viewing requests.',
-        );
-      }
-      if (
-        access.status !== 'pending' &&
-        access.status !== 'landlord_approved' &&
-        access.status !== 'approved'
-      ) {
-        throw DomainError.conflict(
-          'INVALID_VIEWING_TRANSITION',
-          `Cannot cancel viewing request in '${access.status}' status.`,
-        );
-      }
-
-      const updated = await this.repository.updateStatus(
-        {
-          requestId,
-          expectedStatus: ['pending', 'landlord_approved', 'approved'],
-          nextStatus: 'cancelled',
-          ...(dto.note !== undefined ? { note: dto.note } : {}),
-        },
-        tx,
-      );
-
-      if (
-        access.viewing_appointments &&
-        access.viewing_appointments.outcome === null
-      ) {
-        await this.repository.cancelAppointmentIfOpen(requestId, dto.note, tx);
-      }
-
-      if (access.assignment_id !== null) {
-        await this.operationsFacade.cancelAssignment(
-          {
-            assignmentId: access.assignment_id,
-            actorUserId: callerId,
-            closureReason: dto.note ?? 'Applicant cancelled viewing request.',
-          },
-          tx,
-        );
-      }
-
-      const refreshed = await this.repository.findViewingById(requestId, tx);
-      return refreshed ?? updated;
+    const closed = await this.repository.closeViewingAtomic({
+      requestId,
+      actorUserId: callerId,
+      isModOrAdmin: false,
+      action: 'cancel',
+      ...(dto.note !== undefined ? { note: dto.note } : {}),
     });
 
     this.logger.log(
       {
         requestId: requestIdRaw,
         userId: actor.userId,
-        assignmentId: cancelled.assignment_id?.toString() ?? null,
+        assignmentId: closed.assignment_id?.toString() ?? null,
       },
       'Viewing request cancelled',
     );
 
-    return this.toHydratedResponse(cancelled);
+    return this.loadAndHydrateViewing(
+      requestId,
+      closed.user_id.toString(),
+      closed.listing_id.toString(),
+    );
   }
 
   // =========================================================
@@ -282,60 +234,31 @@ export class ViewingsService {
     const staffId = parseBigIntId(dto.staff_id, 'staff_id');
     const isModerator = hasAnyRole(actor, ['moderator']);
 
-    const assigned = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findViewingAccessById(requestId, tx);
-      if (!access) {
-        throw DomainError.notFound(
-          'VIEWING_NOT_FOUND',
-          'Viewing request not found.',
-        );
-      }
-      if (access.status !== 'landlord_approved') {
-        throw DomainError.conflict(
-          'VIEWING_NOT_LANDLORD_APPROVED',
-          'Only landlord-approved viewing requests can be assigned to staff.',
-        );
-      }
-      if (access.assignment_id !== null) {
-        throw DomainError.conflict(
-          'VIEWING_ALREADY_ASSIGNED',
-          'Viewing request already has an assigned staff member.',
-        );
-      }
-
-      const assignment = await this.operationsFacade.createAssignment(
-        {
-          staffId,
-          concernCode: 'viewing',
-          actorUserId: callerId,
-          ...(isModerator ? { assignedByModId: callerId } : {}),
-          priority: dto.priority,
-          ...(dto.due_at !== undefined ? { dueAt: new Date(dto.due_at) } : {}),
-          ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
-        },
-        tx,
-      );
-
-      return this.repository.setAssignmentId(
-        {
-          requestId,
-          assignmentId: assignment.assignmentId,
-        },
-        tx,
-      );
+    const assignedResult = await this.repository.assignViewingAtomic({
+      requestId,
+      staffId,
+      ...(isModerator ? { assignedByModId: callerId } : {}),
+      actorUserId: callerId,
+      priority: dto.priority,
+      ...(dto.due_at !== undefined ? { dueAt: new Date(dto.due_at) } : {}),
+      ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
     });
 
     this.logger.log(
       {
         actorId: actor.userId,
         requestId: requestIdRaw,
-        assignmentId: assigned.assignment_id?.toString() ?? null,
+        assignmentId: assignedResult.assignment_id.toString(),
         staffId: dto.staff_id,
       },
       'Viewing request assigned to office staff',
     );
 
-    return this.toHydratedResponse(assigned);
+    return this.loadAndHydrateViewing(
+      requestId,
+      assignedResult.user_id.toString(),
+      assignedResult.listing_id.toString(),
+    );
   }
 
   // =========================================================
@@ -409,61 +332,15 @@ export class ViewingsService {
   ): Promise<ViewingRequestResponseDto> {
     const callerId = parseBigIntId(actor.userId, 'userId');
     const requestId = parseBigIntId(requestIdRaw, 'requestId');
+    const isModOrAdmin = hasAnyRole(actor, ['moderator', 'admin']);
 
-    const updated = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findViewingAccessById(requestId, tx);
-      assertStaffOrModAccess(actor, callerId, access);
-
-      if (access.status !== 'approved') {
-        throw DomainError.conflict(
-          'INVALID_VIEWING_TRANSITION',
-          `Cannot record outcome for viewing request in '${access.status}' status.`,
-        );
-      }
-
-      const record = await this.repository.recordOutcome(
-        {
-          requestId,
-          outcome: dto.outcome,
-          ...(dto.note !== undefined ? { note: dto.note } : {}),
-        },
-        tx,
-      );
-
-      if (access.assignment_id !== null) {
-        if (dto.outcome === 'completed') {
-          await this.operationsFacade.completeAssignment(
-            {
-              assignmentId: access.assignment_id,
-              actorUserId: callerId,
-              ...(dto.note !== undefined ? { outcomeSummary: dto.note } : {}),
-            },
-            tx,
-          );
-        } else if (dto.outcome === 'no_show') {
-          await this.operationsFacade.completeAssignment(
-            {
-              assignmentId: access.assignment_id,
-              actorUserId: callerId,
-              outcomeSummary: dto.note
-                ? `Applicant no-show: ${dto.note}`
-                : 'Applicant no-show.',
-            },
-            tx,
-          );
-        } else {
-          await this.operationsFacade.cancelAssignment(
-            {
-              assignmentId: access.assignment_id,
-              actorUserId: callerId,
-              closureReason: dto.note ?? 'Viewing appointment cancelled.',
-            },
-            tx,
-          );
-        }
-      }
-
-      return record;
+    const closed = await this.repository.closeViewingAtomic({
+      requestId,
+      actorUserId: callerId,
+      isModOrAdmin,
+      action: 'outcome',
+      outcome: dto.outcome,
+      ...(dto.note !== undefined ? { note: dto.note } : {}),
     });
 
     this.logger.log(
@@ -475,7 +352,11 @@ export class ViewingsService {
       'Viewing appointment outcome recorded',
     );
 
-    return this.toHydratedResponse(updated);
+    return this.loadAndHydrateViewing(
+      requestId,
+      closed.user_id.toString(),
+      closed.listing_id.toString(),
+    );
   }
 
   async staffRefuse(
@@ -485,52 +366,30 @@ export class ViewingsService {
   ): Promise<ViewingRequestResponseDto> {
     const callerId = parseBigIntId(actor.userId, 'userId');
     const requestId = parseBigIntId(requestIdRaw, 'requestId');
+    const isModOrAdmin = hasAnyRole(actor, ['moderator', 'admin']);
 
-    const refused = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findViewingAccessById(requestId, tx);
-      assertStaffOrModAccess(actor, callerId, access);
-
-      if (access.status !== 'landlord_approved') {
-        throw DomainError.conflict(
-          'INVALID_VIEWING_TRANSITION',
-          `Cannot refuse viewing request in '${access.status}' status.`,
-        );
-      }
-
-      const updated = await this.repository.updateStatus(
-        {
-          requestId,
-          expectedStatus: 'landlord_approved',
-          nextStatus: 'refused',
-          ...(dto.note !== undefined ? { note: dto.note } : {}),
-        },
-        tx,
-      );
-
-      if (access.assignment_id !== null) {
-        await this.operationsFacade.cancelAssignment(
-          {
-            assignmentId: access.assignment_id,
-            actorUserId: callerId,
-            closureReason: dto.note ?? 'Viewing request refused by staff.',
-          },
-          tx,
-        );
-      }
-
-      return updated;
+    const closed = await this.repository.closeViewingAtomic({
+      requestId,
+      actorUserId: callerId,
+      isModOrAdmin,
+      action: 'staff_refuse',
+      ...(dto.note !== undefined ? { note: dto.note } : {}),
     });
 
     this.logger.log(
       {
         actorId: actor.userId,
         requestId: requestIdRaw,
-        assignmentId: refused.assignment_id?.toString() ?? null,
+        assignmentId: closed.assignment_id?.toString() ?? null,
       },
       'Viewing request refused by staff',
     );
 
-    return this.toHydratedResponse(refused);
+    return this.loadAndHydrateViewing(
+      requestId,
+      closed.user_id.toString(),
+      closed.listing_id.toString(),
+    );
   }
 
   // =========================================================
@@ -545,24 +404,7 @@ export class ViewingsService {
     },
     tx: Prisma.TransactionClient,
   ): Promise<void> {
-    const cancelled = await this.repository.cancelOpenViewingForApplication(
-      {
-        applicationId: input.applicationId,
-        note: input.closureReason,
-      },
-      tx,
-    );
-
-    if (cancelled && cancelled.assignment_id !== null) {
-      await this.operationsFacade.cancelAssignment(
-        {
-          assignmentId: cancelled.assignment_id,
-          actorUserId: input.actorUserId,
-          closureReason: input.closureReason,
-        },
-        tx,
-      );
-    }
+    await this.repository.cancelOpenViewingForApplicationAtomic(input, tx);
   }
 
   // =========================================================
@@ -617,6 +459,30 @@ export class ViewingsService {
     );
 
     return this.toHydratedResponse(updated);
+  }
+
+  private async loadAndHydrateViewing(
+    requestId: bigint,
+    userId: string,
+    listingId: string,
+  ): Promise<ViewingRequestResponseDto> {
+    const [viewing, applicantsById, listingsById] = await Promise.all([
+      this.repository.findViewingById(requestId),
+      this.identityFacade.getPublicUserSummaries([userId]),
+      this.propertiesFacade.getListingViewingDetailsByIds([listingId]),
+    ]);
+    if (!viewing) {
+      throw DomainError.notFound(
+        'VIEWING_NOT_FOUND',
+        'Viewing request not found.',
+      );
+    }
+
+    return toViewingResponse(
+      viewing,
+      applicantsById.get(userId) ?? null,
+      listingsById.get(listingId) ?? null,
+    );
   }
 
   private async toHydratedResponse(

@@ -1,11 +1,18 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma } from '../../../../generated/prisma/client.js';
-import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
+import type {
+  appointment_outcome,
+  assignment_priority,
+  Prisma,
+} from '../../../../generated/prisma/client.js';
+import {
+  parsePgRaiseMessage,
+  parsePrismaError,
+} from '../../../../platform/database/prisma-error.mapper.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import { throwIfOperationsPgRaiseError } from '../../../operations/public/operations-pg-error.js';
 import type {
   ApplicationForViewingRefRecord,
-  AssignViewingInput,
   CreateViewingRequestInput,
   KeysetCursorInput,
   KeysetPageResult,
@@ -13,8 +20,6 @@ import type {
   ListModerationViewingsInput,
   ListMyViewingsInput,
   ListStaffViewingsInput,
-  OpenViewingCancellationRecord,
-  RecordViewingOutcomeInput,
   ScheduleViewingAppointmentInput,
   TransitionViewingStatusInput,
   ViewingAccessRecord,
@@ -72,18 +77,6 @@ const VIEWING_ACCESS_SELECT = {
     select: {
       assignment_id: true,
       staff_id: true,
-    },
-  },
-} as const satisfies Prisma.viewing_requestsSelect;
-
-const OPEN_VIEWING_CANCELLATION_SELECT = {
-  id: true,
-  assignment_id: true,
-  status: true,
-  viewing_appointments: {
-    select: {
-      request_id: true,
-      outcome: true,
     },
   },
 } as const satisfies Prisma.viewing_requestsSelect;
@@ -159,81 +152,114 @@ export class ViewingsRepository {
     });
   }
 
-  async findOpenViewingByApplicationId(
-    applicationId: bigint,
-    tx?: Prisma.TransactionClient,
-  ): Promise<OpenViewingCancellationRecord | null> {
-    const db: DbClient = tx ?? this.prisma;
-    return db.viewing_requests.findFirst({
-      where: {
-        rental_application_id: applicationId,
-        status: { in: ['pending', 'landlord_approved', 'approved'] },
-      },
-      select: OPEN_VIEWING_CANCELLATION_SELECT,
-    });
+  async assignViewingAtomic(input: {
+    readonly requestId: bigint;
+    readonly staffId: bigint;
+    readonly assignedByModId?: bigint | undefined;
+    readonly actorUserId: bigint;
+    readonly priority: assignment_priority;
+    readonly dueAt?: Date | undefined;
+    readonly notes?: string | undefined;
+  }): Promise<{
+    readonly user_id: bigint;
+    readonly listing_id: bigint;
+    readonly assignment_id: bigint;
+  }> {
+    try {
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          readonly user_id: bigint;
+          readonly listing_id: bigint;
+          readonly assignment_id: bigint;
+        }>
+      >`
+        SELECT user_id, listing_id, assignment_id
+        FROM rentals_assign_viewing(
+          ${input.requestId}::bigint,
+          ${input.staffId}::bigint,
+          ${input.assignedByModId ?? null}::bigint,
+          ${input.actorUserId}::bigint,
+          ${input.priority}::assignment_priority,
+          ${input.dueAt ?? null}::timestamptz,
+          ${input.notes ?? null}::text
+        )
+      `;
+      const row = rows[0];
+      if (!row) {
+        throw DomainError.notFound(
+          'VIEWING_NOT_FOUND',
+          'Viewing request not found.',
+        );
+      }
+      return row;
+    } catch (error: unknown) {
+      mapViewingsPersistenceError(error);
+    }
   }
 
-  async cancelOpenViewingForApplication(
+  async closeViewingAtomic(input: {
+    readonly requestId: bigint;
+    readonly actorUserId: bigint;
+    readonly isModOrAdmin: boolean;
+    readonly action: 'cancel' | 'staff_refuse' | 'outcome';
+    readonly outcome?: appointment_outcome | undefined;
+    readonly note?: string | undefined;
+  }): Promise<{
+    readonly user_id: bigint;
+    readonly listing_id: bigint;
+    readonly assignment_id: bigint | null;
+  }> {
+    try {
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          readonly user_id: bigint;
+          readonly listing_id: bigint;
+          readonly assignment_id: bigint | null;
+        }>
+      >`
+        SELECT user_id, listing_id, assignment_id
+        FROM rentals_close_viewing(
+          ${input.requestId}::bigint,
+          ${input.actorUserId}::bigint,
+          ${input.isModOrAdmin}::boolean,
+          ${input.action}::text,
+          ${input.outcome ?? null}::appointment_outcome,
+          ${input.note ?? null}::text
+        )
+      `;
+      const row = rows[0];
+      if (!row) {
+        throw DomainError.notFound(
+          'VIEWING_NOT_FOUND',
+          'Viewing request not found.',
+        );
+      }
+      return row;
+    } catch (error: unknown) {
+      mapViewingsPersistenceError(error);
+    }
+  }
+
+  async cancelOpenViewingForApplicationAtomic(
     input: {
       readonly applicationId: bigint;
-      readonly note?: string | undefined;
+      readonly actorUserId: bigint;
+      readonly closureReason: string;
     },
-    tx: Prisma.TransactionClient,
-  ): Promise<OpenViewingCancellationRecord | null> {
-    const open = await this.findOpenViewingByApplicationId(
-      input.applicationId,
-      tx,
-    );
-    if (!open) {
-      return null;
-    }
-
-    await tx.viewing_requests.updateMany({
-      where: {
-        id: open.id,
-        status: { in: ['pending', 'landlord_approved', 'approved'] },
-      },
-      data: {
-        status: 'cancelled',
-        ...(input.note !== undefined ? { note: input.note } : {}),
-      },
-    });
-
-    if (
-      open.viewing_appointments &&
-      open.viewing_appointments.outcome === null
-    ) {
-      await tx.viewing_appointments.updateMany({
-        where: {
-          request_id: open.id,
-          outcome: null,
-        },
-        data: {
-          outcome: 'cancelled',
-          ...(input.note !== undefined ? { note: input.note } : {}),
-        },
-      });
-    }
-
-    return open;
-  }
-
-  async cancelAppointmentIfOpen(
-    requestId: bigint,
-    note: string | undefined,
     tx?: Prisma.TransactionClient,
   ): Promise<void> {
     const db: DbClient = tx ?? this.prisma;
-    await db.viewing_appointments.updateMany({
-      where: {
-        request_id: requestId,
-        outcome: null,
-      },
-      data: {
-        outcome: 'cancelled',
-        ...(note !== undefined ? { note } : {}),
-      },
-    });
+    try {
+      await db.$executeRaw`
+        SELECT rentals_cancel_open_viewing_for_application(
+          ${input.applicationId}::bigint,
+          ${input.actorUserId}::bigint,
+          ${input.closureReason}::text
+        )
+      `;
+    } catch (error: unknown) {
+      mapViewingsPersistenceError(error);
+    }
   }
 
   async findMyViewingsKeyset(
@@ -394,58 +420,6 @@ export class ViewingsRepository {
     }
   }
 
-  async setAssignmentId(
-    input: AssignViewingInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<ViewingRequestRecord> {
-    const db: DbClient = tx ?? this.prisma;
-    try {
-      const updated = await db.viewing_requests.updateMany({
-        where: {
-          id: input.requestId,
-          status: 'landlord_approved',
-          assignment_id: null,
-        },
-        data: {
-          assignment_id: input.assignmentId,
-        },
-      });
-
-      if (updated.count === 0) {
-        const existing = await db.viewing_requests.findUnique({
-          where: { id: input.requestId },
-          select: { status: true, assignment_id: true },
-        });
-
-        if (!existing) {
-          throw DomainError.notFound(
-            'VIEWING_NOT_FOUND',
-            'Viewing request not found.',
-          );
-        }
-
-        if (existing.status !== 'landlord_approved') {
-          throw DomainError.conflict(
-            'VIEWING_NOT_LANDLORD_APPROVED',
-            'Only landlord-approved viewing requests can be assigned to staff.',
-          );
-        }
-
-        throw DomainError.conflict(
-          'VIEWING_ALREADY_ASSIGNED',
-          'Viewing request already has an assigned staff member.',
-        );
-      }
-
-      return await db.viewing_requests.findUniqueOrThrow({
-        where: { id: input.requestId },
-        select: VIEWING_REQUEST_SELECT,
-      });
-    } catch (error: unknown) {
-      mapViewingsPersistenceError(error);
-    }
-  }
-
   async scheduleAppointment(
     input: ScheduleViewingAppointmentInput,
     tx?: Prisma.TransactionClient,
@@ -500,86 +474,6 @@ export class ViewingsRepository {
       mapViewingsPersistenceError(error);
     }
   }
-
-  async recordOutcome(
-    input: RecordViewingOutcomeInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<ViewingRequestRecord> {
-    const db: DbClient = tx ?? this.prisma;
-    try {
-      const updatedAppointment = await db.viewing_appointments.updateMany({
-        where: {
-          request_id: input.requestId,
-          outcome: null,
-          viewing_requests: {
-            status: 'approved',
-          },
-        },
-        data: {
-          outcome: input.outcome,
-          ...(input.note !== undefined ? { note: input.note } : {}),
-        },
-      });
-
-      if (updatedAppointment.count === 0) {
-        const existing = await db.viewing_requests.findUnique({
-          where: { id: input.requestId },
-          select: {
-            status: true,
-            viewing_appointments: {
-              select: { outcome: true },
-            },
-          },
-        });
-
-        if (!existing) {
-          throw DomainError.notFound(
-            'VIEWING_NOT_FOUND',
-            'Viewing request not found.',
-          );
-        }
-
-        if (existing.status !== 'approved') {
-          throw DomainError.conflict(
-            'INVALID_VIEWING_TRANSITION',
-            `Cannot record outcome for viewing request in '${existing.status}' status.`,
-          );
-        }
-
-        if (!existing.viewing_appointments) {
-          throw DomainError.conflict(
-            'VIEWING_APPOINTMENT_NOT_FOUND',
-            'Viewing request does not have a scheduled appointment.',
-          );
-        }
-
-        throw DomainError.conflict(
-          'VIEWING_OUTCOME_ALREADY_RECORDED',
-          `Viewing appointment already has recorded outcome '${existing.viewing_appointments.outcome}'.`,
-        );
-      }
-
-      if (input.outcome === 'cancelled') {
-        await db.viewing_requests.updateMany({
-          where: {
-            id: input.requestId,
-            status: 'approved',
-          },
-          data: {
-            status: 'cancelled',
-            ...(input.note !== undefined ? { note: input.note } : {}),
-          },
-        });
-      }
-
-      return await db.viewing_requests.findUniqueOrThrow({
-        where: { id: input.requestId },
-        select: VIEWING_REQUEST_SELECT,
-      });
-    } catch (error: unknown) {
-      mapViewingsPersistenceError(error);
-    }
-  }
 }
 
 function buildCreatedAtKeysetWhere(cursor: KeysetCursorInput): {
@@ -618,6 +512,56 @@ function toCreatedAtKeysetPageResult<
 function mapViewingsPersistenceError(error: unknown): never {
   if (error instanceof DomainError) {
     throw error;
+  }
+
+  throwIfOperationsPgRaiseError(error);
+
+  const raiseMessage = parsePgRaiseMessage(error);
+  if (raiseMessage) {
+    const [code, arg1, arg2] = raiseMessage.split(':');
+    switch (code) {
+      case 'VIEWING_NOT_FOUND':
+        throw DomainError.notFound(
+          'VIEWING_NOT_FOUND',
+          'Viewing request not found.',
+        );
+      case 'VIEWING_NOT_LANDLORD_APPROVED':
+        throw DomainError.conflict(
+          'VIEWING_NOT_LANDLORD_APPROVED',
+          'Only landlord-approved viewing requests can be assigned to staff.',
+        );
+      case 'VIEWING_ALREADY_ASSIGNED':
+        throw DomainError.conflict(
+          'VIEWING_ALREADY_ASSIGNED',
+          'Viewing request already has an assigned staff member.',
+        );
+      case 'VIEWING_ACCESS_DENIED':
+        throw DomainError.forbidden(
+          'VIEWING_ACCESS_DENIED',
+          arg1 === 'cancel'
+            ? 'You can only cancel your own viewing requests.'
+            : 'You must be the assigned staff member, a moderator, or an admin.',
+        );
+      case 'INVALID_VIEWING_TRANSITION':
+        throw DomainError.conflict(
+          'INVALID_VIEWING_TRANSITION',
+          arg1 === 'outcome'
+            ? `Cannot record outcome for viewing request in '${arg2 ?? 'unknown'}' status.`
+            : `Cannot ${arg1 ?? 'transition'} viewing request in '${arg2 ?? 'unknown'}' status.`,
+        );
+      case 'VIEWING_APPOINTMENT_NOT_FOUND':
+        throw DomainError.conflict(
+          'VIEWING_APPOINTMENT_NOT_FOUND',
+          'Viewing request does not have a scheduled appointment.',
+        );
+      case 'VIEWING_OUTCOME_ALREADY_RECORDED':
+        throw DomainError.conflict(
+          'VIEWING_OUTCOME_ALREADY_RECORDED',
+          `Viewing appointment already has recorded outcome '${arg1 ?? 'unknown'}'.`,
+        );
+      default:
+        break;
+    }
   }
 
   const dbError = parsePrismaError(error);

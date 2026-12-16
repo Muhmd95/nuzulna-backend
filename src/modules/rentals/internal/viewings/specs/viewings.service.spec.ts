@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Logger } from 'nestjs-pino';
 import type { IdentityFacade } from '../../../../identity/identity.facade.js';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
-import type { OperationsFacade } from '../../../../operations/operations.facade.js';
 import type { PropertiesFacade } from '../../../../properties/properties.facade.js';
 import type { ViewingsRepository } from '../viewings.repository.js';
 import { ViewingsService } from '../viewings.service.js';
@@ -97,17 +96,15 @@ function createSut() {
     createViewingRequest: vi.fn(),
     findViewingById: vi.fn(),
     findViewingAccessById: vi.fn(),
-    findOpenViewingByApplicationId: vi.fn(),
-    cancelOpenViewingForApplication: vi.fn(),
-    cancelAppointmentIfOpen: vi.fn(),
     findMyViewingsKeyset: vi.fn(),
     findLandlordViewingsKeyset: vi.fn(),
     findModerationViewingsKeyset: vi.fn(),
     findStaffViewingsKeyset: vi.fn(),
     updateStatus: vi.fn(),
-    setAssignmentId: vi.fn(),
     scheduleAppointment: vi.fn(),
-    recordOutcome: vi.fn(),
+    assignViewingAtomic: vi.fn(),
+    closeViewingAtomic: vi.fn(),
+    cancelOpenViewingForApplicationAtomic: vi.fn(),
   };
 
   const propertiesFacadeMock = {
@@ -130,13 +127,6 @@ function createSut() {
         ],
       ]),
     ),
-  };
-
-  const operationsFacadeMock = {
-    createAssignment: vi.fn(),
-    cancelAssignment: vi.fn(),
-    completeAssignment: vi.fn(),
-    listStaffAssignments: vi.fn(),
   };
 
   const identityFacadeMock = {
@@ -164,7 +154,6 @@ function createSut() {
   const service = new ViewingsService(
     repositoryMock as unknown as ViewingsRepository,
     propertiesFacadeMock as unknown as PropertiesFacade,
-    operationsFacadeMock as unknown as OperationsFacade,
     identityFacadeMock as unknown as IdentityFacade,
     loggerMock as unknown as Logger,
   );
@@ -174,7 +163,6 @@ function createSut() {
     fakeTx,
     repositoryMock,
     propertiesFacadeMock,
-    operationsFacadeMock,
   };
 }
 
@@ -227,28 +215,14 @@ describe('ViewingsService', () => {
     expect(res.applicant?.display_name).toBe('Omar Hassan');
   });
 
-  it('cancels viewing, open appointment, and linked assignment atomically', async () => {
-    const { service, fakeTx, repositoryMock, operationsFacadeMock } =
-      createSut();
+  it('cancels viewing atomically via rentals_close_viewing', async () => {
+    const { service, repositoryMock } = createSut();
 
-    repositoryMock.findViewingAccessById.mockResolvedValueOnce(
-      accessRecord({
-        status: 'approved',
-        assignment_id: 55n,
-        viewing_appointments: {
-          request_id: 101n,
-          scheduled_start: new Date('2027-02-02T10:00:00.000Z'),
-          scheduled_end: new Date('2027-02-02T11:00:00.000Z'),
-          outcome: null,
-          note: null,
-          created_at: new Date('2027-01-01T00:00:00.000Z'),
-          updated_at: new Date('2027-01-01T00:00:00.000Z'),
-        },
-      }),
-    );
-    repositoryMock.updateStatus.mockResolvedValueOnce(
-      viewingRecord({ status: 'cancelled', assignment_id: 55n }),
-    );
+    repositoryMock.closeViewingAtomic.mockResolvedValueOnce({
+      user_id: 10n,
+      listing_id: 50n,
+      assignment_id: 55n,
+    });
     repositoryMock.findViewingById.mockResolvedValueOnce(
       viewingRecord({
         status: 'cancelled',
@@ -271,24 +245,17 @@ describe('ViewingsService', () => {
 
     expect(res.status).toBe('cancelled');
     expect(res.appointment?.outcome).toBe('cancelled');
-    expect(repositoryMock.cancelAppointmentIfOpen).toHaveBeenCalledWith(
-      101n,
-      'Cannot attend',
-      fakeTx,
-    );
-    expect(operationsFacadeMock.cancelAssignment).toHaveBeenCalledWith(
-      {
-        assignmentId: 55n,
-        actorUserId: 10n,
-        closureReason: 'Cannot attend',
-      },
-      fakeTx,
-    );
+    expect(repositoryMock.closeViewingAtomic).toHaveBeenCalledWith({
+      requestId: 101n,
+      actorUserId: 10n,
+      isModOrAdmin: false,
+      action: 'cancel',
+      note: 'Cannot attend',
+    });
   });
 
-  it('handles landlord approve/refuse and moderation assignment with concernCode viewing', async () => {
-    const { service, fakeTx, repositoryMock, operationsFacadeMock } =
-      createSut();
+  it('handles landlord approve and moderation assignment via rentals_assign_viewing', async () => {
+    const { service, repositoryMock } = createSut();
 
     repositoryMock.findViewingAccessById.mockResolvedValueOnce(
       accessRecord({ status: 'pending' }),
@@ -302,13 +269,12 @@ describe('ViewingsService', () => {
     });
     expect(approved.status).toBe('landlord_approved');
 
-    repositoryMock.findViewingAccessById.mockResolvedValueOnce(
-      accessRecord({ status: 'landlord_approved', assignment_id: null }),
-    );
-    operationsFacadeMock.createAssignment.mockResolvedValueOnce({
-      assignmentId: 55n,
+    repositoryMock.assignViewingAtomic.mockResolvedValueOnce({
+      user_id: 10n,
+      listing_id: 50n,
+      assignment_id: 55n,
     });
-    repositoryMock.setAssignmentId.mockResolvedValueOnce(
+    repositoryMock.findViewingById.mockResolvedValueOnce(
       viewingRecord({ status: 'landlord_approved', assignment_id: 55n }),
     );
 
@@ -318,20 +284,18 @@ describe('ViewingsService', () => {
       notes: 'Bring keys',
     });
     expect(assigned.assignment_id).toBe('55');
-    expect(operationsFacadeMock.createAssignment).toHaveBeenCalledWith(
-      expect.objectContaining({
-        staffId: 30n,
-        concernCode: 'viewing',
-        assignedByModId: 2n,
-        priority: 'high',
-      }),
-      fakeTx,
-    );
+    expect(repositoryMock.assignViewingAtomic).toHaveBeenCalledWith({
+      requestId: 101n,
+      staffId: 30n,
+      assignedByModId: 2n,
+      actorUserId: 2n,
+      priority: 'high',
+      notes: 'Bring keys',
+    });
   });
 
-  it('enforces staff assignment ownership, schedules viewing, records outcomes, and syncs application cancellation', async () => {
-    const { service, fakeTx, repositoryMock, operationsFacadeMock } =
-      createSut();
+  it('enforces staff assignment ownership, records outcomes atomically, and syncs application cancellation', async () => {
+    const { service, fakeTx, repositoryMock } = createSut();
 
     repositoryMock.findViewingAccessById.mockResolvedValueOnce(
       accessRecord({
@@ -350,14 +314,12 @@ describe('ViewingsService', () => {
       category: 'FORBIDDEN',
     });
 
-    repositoryMock.findViewingAccessById.mockResolvedValueOnce(
-      accessRecord({
-        status: 'approved',
-        assignment_id: 55n,
-        staff_assignments: { assignment_id: 55n, staff_id: 30n },
-      }),
-    );
-    repositoryMock.recordOutcome.mockResolvedValueOnce(
+    repositoryMock.closeViewingAtomic.mockResolvedValueOnce({
+      user_id: 10n,
+      listing_id: 50n,
+      assignment_id: 55n,
+    });
+    repositoryMock.findViewingById.mockResolvedValueOnce(
       viewingRecord({ status: 'approved', assignment_id: 55n }),
     );
 
@@ -365,20 +327,13 @@ describe('ViewingsService', () => {
       outcome: 'no_show',
       note: 'Late by 30m',
     });
-    expect(operationsFacadeMock.completeAssignment).toHaveBeenCalledWith(
-      {
-        assignmentId: 55n,
-        actorUserId: 30n,
-        outcomeSummary: 'Applicant no-show: Late by 30m',
-      },
-      fakeTx,
-    );
-
-    repositoryMock.cancelOpenViewingForApplication.mockResolvedValueOnce({
-      id: 101n,
-      assignment_id: 55n,
-      status: 'approved',
-      viewing_appointments: { request_id: 101n, outcome: null },
+    expect(repositoryMock.closeViewingAtomic).toHaveBeenCalledWith({
+      requestId: 101n,
+      actorUserId: 30n,
+      isModOrAdmin: false,
+      action: 'outcome',
+      outcome: 'no_show',
+      note: 'Late by 30m',
     });
 
     await service.cancelOpenViewingForApplication(
@@ -389,9 +344,11 @@ describe('ViewingsService', () => {
       },
       fakeTx,
     );
-    expect(operationsFacadeMock.cancelAssignment).toHaveBeenCalledWith(
+    expect(
+      repositoryMock.cancelOpenViewingForApplicationAtomic,
+    ).toHaveBeenCalledWith(
       {
-        assignmentId: 55n,
+        applicationId: 77n,
         actorUserId: 10n,
         closureReason: 'Application withdrawn',
       },
