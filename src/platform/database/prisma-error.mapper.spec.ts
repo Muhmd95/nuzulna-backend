@@ -62,6 +62,22 @@ describe('parsePrismaError', () => {
       kind: 'CHECK',
       target: 'chk_users_username_len',
     });
+
+    expect(
+      parsePrismaError({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: '23P01',
+              constraint: 'trg_contracts_enforce_availability',
+            },
+          },
+        },
+      }),
+    ).toEqual({
+      kind: 'EXCLUSION',
+      target: 'trg_contracts_enforce_availability',
+    });
   });
 
   it('extracts NOT_FOUND kind from Prisma P2025 errors', () => {

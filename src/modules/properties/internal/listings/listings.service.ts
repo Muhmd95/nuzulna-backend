@@ -12,6 +12,7 @@ import type {
   PublicListingSummary,
   PublicListingViewingDetails,
   PublicProposalListingSummary,
+  PublicRentalListingSummary,
   SearchPublicListingsInput,
 } from '../../public/properties.types.js';
 import {
@@ -378,6 +379,33 @@ export class ListingsService {
       neighborhood: listing.apartments.neighborhood,
       streetAddress: listing.apartments.street_address,
       floorNumber: listing.apartments.floor_number,
+    };
+  }
+
+  async getListingForRentalForFacade(
+    listingIdRaw: string,
+  ): Promise<PublicRentalListingSummary | null> {
+    const listingId = parseBigIntId(listingIdRaw, 'listingId');
+    const listing =
+      await this.repository.findFacadeRentalListingById(listingId);
+    if (!listing) {
+      return null;
+    }
+
+    return {
+      listingId: listing.id.toString(),
+      apartmentId: listing.apartment_id.toString(),
+      landlordId: listing.apartments.landlord_id.toString(),
+      roomNumber: listing.room_number,
+      rentalMode: listing.rental_mode,
+      title: listing.title,
+      rent: Number(listing.rent),
+      deposit: Number(listing.deposit),
+      paymentFrequency: listing.payment_frequency,
+      rules: listing.rules,
+      listingStatus: listing.listing_status,
+      city: listing.apartments.city,
+      neighborhood: listing.apartments.neighborhood,
     };
   }
 

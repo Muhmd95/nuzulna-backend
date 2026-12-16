@@ -243,3 +243,21 @@ export interface FacadeProposalListingRecord {
     readonly neighborhood: string;
   };
 }
+
+export interface FacadeRentalListingRecord {
+  readonly id: bigint;
+  readonly apartment_id: bigint;
+  readonly room_number: number | null;
+  readonly title: string;
+  readonly rental_mode: rental_mode;
+  readonly rent: Prisma.Decimal;
+  readonly deposit: Prisma.Decimal;
+  readonly payment_frequency: payment_frequency;
+  readonly rules: string | null;
+  readonly listing_status: listing_status;
+  readonly apartments: {
+    readonly landlord_id: bigint;
+    readonly city: string;
+    readonly neighborhood: string;
+  };
+}
