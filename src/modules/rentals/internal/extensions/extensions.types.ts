@@ -67,11 +67,6 @@ export interface TransitionExtensionStatusInput {
   readonly note?: string | undefined;
 }
 
-export interface AssignExtensionInput {
-  readonly requestId: bigint;
-  readonly assignmentId: bigint;
-}
-
 // =========================================================
 // Repository Projected Records (snake_case)
 // =========================================================

@@ -7,7 +7,6 @@ import type {
   AuthUserRole,
 } from '../../../identity/public/auth.types.js';
 import type { PublicUserSummary } from '../../../identity/public/identity.types.js';
-import { OperationsFacade } from '../../../operations/operations.facade.js';
 import { ContractsService } from '../contracts/contracts.service.js';
 import {
   type AssignExtensionDto,
@@ -35,8 +34,6 @@ export class ExtensionsService {
     private readonly repository: ExtensionsRepository,
     @Inject(ContractsService)
     private readonly contractsService: ContractsService,
-    @Inject(OperationsFacade)
-    private readonly operationsFacade: OperationsFacade,
     @Inject(IdentityFacade)
     private readonly identityFacade: IdentityFacade,
     @Inject(Logger)
@@ -166,64 +163,32 @@ export class ExtensionsService {
     const callerId = parseBigIntId(actor.userId, 'userId');
     const requestId = parseBigIntId(requestIdRaw, 'requestId');
 
-    const withdrawn = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findExtensionAccessById(
-        requestId,
-        tx,
-      );
-      if (!access) {
-        throw DomainError.notFound(
-          'EXTENSION_REQUEST_NOT_FOUND',
-          'Extension request not found.',
-        );
-      }
-      if (access.contracts.rental_applications.user_id !== callerId) {
-        throw DomainError.forbidden(
-          'EXTENSION_ACCESS_DENIED',
-          'You can only withdraw your own extension requests.',
-        );
-      }
-      if (
-        access.status !== 'pending' &&
-        access.status !== 'landlord_approved'
-      ) {
-        throw DomainError.conflict(
-          'INVALID_EXTENSION_TRANSITION',
-          `Cannot withdraw extension request in '${access.status}' status.`,
-        );
-      }
-
-      const updated = await this.repository.updateStatus(
-        {
-          requestId,
-          expectedStatus: ['pending', 'landlord_approved'],
-          nextStatus: 'withdrawn',
-          ...(dto.note !== undefined ? { note: dto.note } : {}),
-        },
-        tx,
-      );
-
-      if (access.assignment_id !== null) {
-        await this.operationsFacade.cancelAssignment(
-          {
-            assignmentId: access.assignment_id,
-            actorUserId: callerId,
-            closureReason: dto.note ?? 'Tenant withdrew extension request.',
-          },
-          tx,
-        );
-      }
-
-      return updated;
+    const closed = await this.repository.closeExtensionAtomic({
+      requestId,
+      actorUserId: callerId,
+      isModOrAdmin: false,
+      action: 'withdraw',
+      ...(dto.note !== undefined ? { note: dto.note } : {}),
     });
 
-    const tenantsById = await this.loadTenantSummaries([withdrawn]);
+    const [withdrawn, tenantsById] = await Promise.all([
+      this.repository.findExtensionById(requestId),
+      this.identityFacade.getPublicUserSummaries([
+        closed.tenant_user_id.toString(),
+      ]),
+    ]);
+    if (!withdrawn) {
+      throw DomainError.notFound(
+        'EXTENSION_REQUEST_NOT_FOUND',
+        'Extension request not found.',
+      );
+    }
 
     this.logger.log(
       {
         requestId: requestIdRaw,
         userId: actor.userId,
-        assignmentId: withdrawn.assignment_id?.toString() ?? null,
+        assignmentId: closed.assignment_id?.toString() ?? null,
       },
       'Lease extension request withdrawn',
     );
@@ -386,59 +351,34 @@ export class ExtensionsService {
     const staffId = parseBigIntId(dto.staff_id, 'staff_id');
     const isModerator = hasAnyRole(actor, ['moderator']);
 
-    const assigned = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findExtensionAccessById(
-        requestId,
-        tx,
-      );
-      if (!access) {
-        throw DomainError.notFound(
-          'EXTENSION_REQUEST_NOT_FOUND',
-          'Extension request not found.',
-        );
-      }
-      if (access.status !== 'landlord_approved') {
-        throw DomainError.conflict(
-          'EXTENSION_NOT_LANDLORD_APPROVED',
-          'Only landlord-approved extension requests can be assigned to staff.',
-        );
-      }
-      if (access.assignment_id !== null) {
-        throw DomainError.conflict(
-          'EXTENSION_ALREADY_ASSIGNED',
-          'Extension request already has an assigned staff member.',
-        );
-      }
-
-      const assignment = await this.operationsFacade.createAssignment(
-        {
-          staffId,
-          concernCode: 'extension',
-          actorUserId: callerId,
-          ...(isModerator ? { assignedByModId: callerId } : {}),
-          priority: dto.priority,
-          ...(dto.due_at !== undefined ? { dueAt: new Date(dto.due_at) } : {}),
-          ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
-        },
-        tx,
-      );
-
-      return this.repository.setAssignmentId(
-        {
-          requestId,
-          assignmentId: assignment.assignmentId,
-        },
-        tx,
-      );
+    const assignedResult = await this.repository.assignExtensionAtomic({
+      requestId,
+      staffId,
+      ...(isModerator ? { assignedByModId: callerId } : {}),
+      actorUserId: callerId,
+      priority: dto.priority,
+      ...(dto.due_at !== undefined ? { dueAt: new Date(dto.due_at) } : {}),
+      ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
     });
 
-    const tenantsById = await this.loadTenantSummaries([assigned]);
+    const [assigned, tenantsById] = await Promise.all([
+      this.repository.findExtensionById(requestId),
+      this.identityFacade.getPublicUserSummaries([
+        assignedResult.tenant_user_id.toString(),
+      ]),
+    ]);
+    if (!assigned) {
+      throw DomainError.notFound(
+        'EXTENSION_REQUEST_NOT_FOUND',
+        'Extension request not found.',
+      );
+    }
 
     this.logger.log(
       {
         actorId: actor.userId,
         requestId: requestIdRaw,
-        assignmentId: assigned.assignment_id?.toString() ?? null,
+        assignmentId: assignedResult.assignment_id.toString(),
         staffId: dto.staff_id,
       },
       'Lease extension request assigned to office staff',
@@ -480,78 +420,27 @@ export class ExtensionsService {
   ): Promise<ExtensionRequestResponseDto> {
     const callerId = parseBigIntId(actor.userId, 'userId');
     const requestId = parseBigIntId(requestIdRaw, 'requestId');
+    const isModOrAdmin = hasAnyRole(actor, ['moderator', 'admin']);
 
-    const approved = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findExtensionAccessById(
-        requestId,
-        tx,
-      );
-      assertStaffOrModAccess(actor, callerId, access);
-
-      if (access.status !== 'landlord_approved') {
-        throw DomainError.conflict(
-          'INVALID_EXTENSION_TRANSITION',
-          `Cannot approve extension request in '${access.status}' status.`,
-        );
-      }
-      if (access.contracts.status !== 'active') {
-        throw DomainError.conflict(
-          'CONTRACT_NOT_ACTIVE',
-          'Cannot extend a contract that is no longer active.',
-        );
-      }
-      if (
-        access.requested_end.getTime() <= access.contracts.planned_end.getTime()
-      ) {
-        throw DomainError.validation(
-          'INVALID_EXTENSION_END',
-          'requested_end must be after the current contract planned_end.',
-          { field: 'requested_end' },
-        );
-      }
-
-      const updated = await this.repository.updateStatus(
-        {
-          requestId,
-          expectedStatus: 'landlord_approved',
-          nextStatus: 'approved',
-          ...(dto.note !== undefined ? { note: dto.note } : {}),
-        },
-        tx,
-      );
-
-      await this.contractsService.updatePlannedEndForApprovedExtension(
-        {
-          contractId: access.contract_id,
-          plannedEnd: access.requested_end,
-          actorUserId: callerId,
-          requestId,
-          ...(dto.note !== undefined ? { note: dto.note } : {}),
-        },
-        tx,
-      );
-
-      if (access.assignment_id !== null) {
-        await this.operationsFacade.completeAssignment(
-          {
-            assignmentId: access.assignment_id,
-            actorUserId: callerId,
-            ...(dto.note !== undefined ? { outcomeSummary: dto.note } : {}),
-          },
-          tx,
-        );
-      }
-
-      return {
-        ...updated,
-        contracts: {
-          ...updated.contracts,
-          planned_end: access.requested_end,
-        },
-      };
+    const approvedResult = await this.repository.approveExtensionAtomic({
+      requestId,
+      actorUserId: callerId,
+      isModOrAdmin,
+      ...(dto.note !== undefined ? { note: dto.note } : {}),
     });
 
-    const tenantsById = await this.loadTenantSummaries([approved]);
+    const [approved, tenantsById] = await Promise.all([
+      this.repository.findExtensionById(requestId),
+      this.identityFacade.getPublicUserSummaries([
+        approvedResult.tenant_user_id.toString(),
+      ]),
+    ]);
+    if (!approved) {
+      throw DomainError.notFound(
+        'EXTENSION_REQUEST_NOT_FOUND',
+        'Extension request not found.',
+      );
+    }
 
     this.logger.log(
       {
@@ -578,59 +467,28 @@ export class ExtensionsService {
   ): Promise<ExtensionRequestResponseDto> {
     const callerId = parseBigIntId(actor.userId, 'userId');
     const requestId = parseBigIntId(requestIdRaw, 'requestId');
+    const isModOrAdmin = hasAnyRole(actor, ['moderator', 'admin']);
 
-    const refused = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findExtensionAccessById(
-        requestId,
-        tx,
-      );
-      assertStaffOrModAccess(actor, callerId, access);
-
-      if (access.status !== 'landlord_approved') {
-        throw DomainError.conflict(
-          'INVALID_EXTENSION_TRANSITION',
-          `Cannot refuse extension request in '${access.status}' status.`,
-        );
-      }
-
-      const updated = await this.repository.updateStatus(
-        {
-          requestId,
-          expectedStatus: 'landlord_approved',
-          nextStatus: 'refused',
-          ...(dto.note !== undefined ? { note: dto.note } : {}),
-        },
-        tx,
-      );
-
-      await this.contractsService.insertContractEventForExtension(
-        {
-          contractId: access.contract_id,
-          eventType: 'extension_refused',
-          actorUserId: callerId,
-          note:
-            dto.note ??
-            `Extension request #${requestIdRaw} refused during final review.`,
-        },
-        tx,
-      );
-
-      if (access.assignment_id !== null) {
-        await this.operationsFacade.cancelAssignment(
-          {
-            assignmentId: access.assignment_id,
-            actorUserId: callerId,
-            closureReason:
-              dto.note ?? 'Extension request refused during final review.',
-          },
-          tx,
-        );
-      }
-
-      return updated;
+    const closed = await this.repository.closeExtensionAtomic({
+      requestId,
+      actorUserId: callerId,
+      isModOrAdmin,
+      action: 'staff_refuse',
+      ...(dto.note !== undefined ? { note: dto.note } : {}),
     });
 
-    const tenantsById = await this.loadTenantSummaries([refused]);
+    const [refused, tenantsById] = await Promise.all([
+      this.repository.findExtensionById(requestId),
+      this.identityFacade.getPublicUserSummaries([
+        closed.tenant_user_id.toString(),
+      ]),
+    ]);
+    if (!refused) {
+      throw DomainError.notFound(
+        'EXTENSION_REQUEST_NOT_FOUND',
+        'Extension request not found.',
+      );
+    }
 
     this.logger.log(
       {
@@ -748,30 +606,6 @@ function assertExtensionReadAccess(
     throw DomainError.forbidden(
       'EXTENSION_ACCESS_DENIED',
       'You do not have permission to access this extension request.',
-    );
-  }
-}
-
-function assertStaffOrModAccess(
-  actor: AuthenticatedUser,
-  callerId: bigint,
-  access: ExtensionAccessRecord | null,
-): asserts access is ExtensionAccessRecord {
-  if (!access) {
-    throw DomainError.notFound(
-      'EXTENSION_REQUEST_NOT_FOUND',
-      'Extension request not found.',
-    );
-  }
-
-  if (hasAnyRole(actor, ['moderator', 'admin'])) {
-    return;
-  }
-
-  if (access.staff_assignments?.staff_id !== callerId) {
-    throw DomainError.forbidden(
-      'EXTENSION_ACCESS_DENIED',
-      'You must be the assigned staff member, a moderator, or an admin.',
     );
   }
 }

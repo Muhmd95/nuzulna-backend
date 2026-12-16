@@ -8,7 +8,6 @@ import type {
   AuthUserRole,
 } from '../../../identity/public/auth.types.js';
 import type { PublicUserSummary } from '../../../identity/public/identity.types.js';
-import { OperationsFacade } from '../../../operations/operations.facade.js';
 import { PropertiesFacade } from '../../../properties/properties.facade.js';
 import { ContractsRepository } from './contracts.repository.js';
 import type {
@@ -16,11 +15,9 @@ import type {
   ContractDetailRecord,
   ContractEventRecord,
   ContractSummaryRecord,
-  CreateContractTxInput,
   EventKeysetCursorInput,
   InsertContractEventInput,
   KeysetCursorInput,
-  UpdateContractPlannedEndTxInput,
 } from './contracts.types.js';
 import {
   type CancelContractDto,
@@ -56,8 +53,6 @@ export class ContractsService {
     private readonly repository: ContractsRepository,
     @Inject(PropertiesFacade)
     private readonly propertiesFacade: PropertiesFacade,
-    @Inject(OperationsFacade)
-    private readonly operationsFacade: OperationsFacade,
     @Inject(IdentityFacade)
     private readonly identityFacade: IdentityFacade,
     @Inject(Logger)
@@ -275,13 +270,6 @@ export class ContractsService {
     return new Set(unavailable.map((id) => id.toString()));
   }
 
-  async createContractForApprovedApplication(
-    input: CreateContractTxInput,
-    tx: Prisma.TransactionClient,
-  ): Promise<ContractDetailRecord> {
-    return this.repository.createContractWithEvents(input, tx);
-  }
-
   formatContractDetailResponse(
     record: ContractDetailRecord,
     tenant: PublicUserSummary | null,
@@ -293,35 +281,6 @@ export class ContractsService {
     contractId: bigint,
   ): Promise<ContractDetailRecord | null> {
     return this.repository.findContractById(contractId);
-  }
-
-  async updatePlannedEndForApprovedExtension(
-    input: UpdateContractPlannedEndTxInput & {
-      readonly actorUserId: bigint;
-      readonly requestId: bigint;
-      readonly note?: string | undefined;
-    },
-    tx: Prisma.TransactionClient,
-  ): Promise<void> {
-    await this.repository.updateContractPlannedEnd(
-      {
-        contractId: input.contractId,
-        plannedEnd: input.plannedEnd,
-      },
-      tx,
-    );
-
-    await this.repository.insertContractEvent(
-      {
-        contractId: input.contractId,
-        eventType: 'extension_approved',
-        actorUserId: input.actorUserId,
-        note:
-          input.note ??
-          `Extension request #${input.requestId.toString()} approved.`,
-      },
-      tx,
-    );
   }
 
   async insertContractEventForExtension(
@@ -374,48 +333,37 @@ export class ContractsService {
     const contractId = parseBigIntId(contractIdRaw, 'contractId');
     const actorUserId = parseBigIntId(actor.userId, 'userId');
 
-    const result = await this.repository.runInTransaction(async (tx) => {
-      const transitionInput = {
-        contractId,
-        actorUserId,
-        ...(note !== undefined ? { note } : {}),
-      };
-
-      const transition =
-        targetStatus === 'completed'
-          ? await this.repository.transitionToCompleted(transitionInput, tx)
-          : await this.repository.transitionToCancelled(transitionInput, tx);
-
-      for (const assignmentId of transition.cancelledExtensionAssignmentIds) {
-        await this.operationsFacade.cancelAssignment(
-          {
-            assignmentId,
-            actorUserId,
-            closureReason: extensionCancelReason,
-          },
-          tx,
-        );
-      }
-
-      return transition;
+    const transition = await this.repository.transitionContractAtomic({
+      contractId,
+      targetStatus,
+      actorUserId,
+      ...(note !== undefined ? { note } : {}),
+      extensionCancelReason,
     });
 
-    const tenantsById = await this.loadTenantSummaries([result.contract]);
+    const [contract, tenantsById] = await Promise.all([
+      this.repository.findContractById(contractId),
+      this.identityFacade.getPublicUserSummaries([
+        transition.tenant_user_id.toString(),
+      ]),
+    ]);
+    if (!contract) {
+      throw DomainError.notFound('CONTRACT_NOT_FOUND', 'Contract not found.');
+    }
 
     this.logger.log(
       {
         contractId: contractIdRaw,
         actorUserId: actor.userId,
         status: targetStatus,
-        cancelledExtensionsCount: result.cancelledExtensionAssignmentIds.length,
+        cancelledExtensionsCount: transition.cancelled_extensions_count,
       },
       `Contract marked as ${targetStatus}`,
     );
 
     return toContractDetailResponse(
-      result.contract,
-      tenantsById.get(result.contract.rental_applications.user_id.toString()) ??
-        null,
+      contract,
+      tenantsById.get(contract.rental_applications.user_id.toString()) ?? null,
     );
   }
 

@@ -36,22 +36,6 @@ export interface CheckAvailabilityInput {
   readonly excludeContractId?: bigint | undefined;
 }
 
-export interface CreateContractTxInput {
-  readonly rentalApplicationId: bigint;
-  readonly plannedStart: Date;
-  readonly plannedEnd: Date;
-  readonly depositAmount: number;
-  readonly agreedRent: number;
-  readonly contractTerms: string;
-  readonly actorUserId: bigint;
-  readonly note?: string | undefined;
-}
-
-export interface UpdateContractPlannedEndTxInput {
-  readonly contractId: bigint;
-  readonly plannedEnd: Date;
-}
-
 export interface ListMyContractsInput {
   readonly callerUserId: bigint;
   readonly status?: contract_status | undefined;
@@ -76,8 +60,10 @@ export interface ListContractEventsInput {
 
 export interface TransitionContractStatusInput {
   readonly contractId: bigint;
+  readonly targetStatus: 'completed' | 'cancelled';
   readonly actorUserId: bigint;
   readonly note?: string | undefined;
+  readonly extensionCancelReason: string;
 }
 
 export interface SoftDeleteContractInput {
@@ -158,11 +144,6 @@ export interface ContractEventRecord {
   readonly event_time: Date;
   readonly note: string | null;
   readonly actor_user_id: bigint | null;
-}
-
-export interface TransitionContractResult {
-  readonly contract: ContractDetailRecord;
-  readonly cancelledExtensionAssignmentIds: readonly bigint[];
 }
 
 export interface ContractReviewContextRecord {
