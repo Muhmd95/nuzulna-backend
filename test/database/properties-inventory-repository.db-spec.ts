@@ -166,6 +166,28 @@ describe('InventoryRepository (PostgreSQL)', () => {
           });
           expect(reordered[0]?.id).toBe(photos[1]?.id);
 
+          // Atomicity proof: mismatched/missing photoId rejects with 404 and leaves existing order intact.
+          await tx.$executeRawUnsafe('SAVEPOINT reorder_missing_photo');
+          await expect(
+            repository.reorderApartmentPhotos({
+              apartmentId: apt1.id,
+              items: [
+                { photoId: photos[0]!.id, displayOrder: 0 },
+                { photoId: 999999999n, displayOrder: 1 },
+              ],
+            }),
+          ).rejects.toMatchObject({
+            code: 'PHOTO_NOT_FOUND',
+            category: 'NOT_FOUND',
+          });
+          await tx.$executeRawUnsafe(
+            'ROLLBACK TO SAVEPOINT reorder_missing_photo',
+          );
+          const afterFailedReorder = await repository.findApartmentPhotos(
+            apt1.id,
+          );
+          expect(afterFailedReorder[0]?.id).toBe(photos[1]?.id);
+
           const detail = await repository.findApartmentDetailById(apt1.id);
           expect(detail?.rooms).toHaveLength(1);
           expect(detail?.apartment_amenities).toHaveLength(1);

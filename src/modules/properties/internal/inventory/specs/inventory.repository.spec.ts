@@ -176,11 +176,51 @@ describe('InventoryRepository', () => {
     });
   });
 
-  it('reorders apartment photos directly on prisma and throws PHOTO_NOT_FOUND on mismatched IDs', async () => {
-    const findMany = vi.fn().mockResolvedValueOnce([{ id: 1n }]);
-    const update = vi.fn();
+  it('creates apartment photos in one createManyAndReturn batch and short-circuits empty input', async () => {
+    const createManyAndReturn = vi.fn().mockResolvedValue([
+      {
+        id: 1n,
+        apartment_id: 5n,
+        photo_url: 'https://cdn.example/1.webp',
+        public_id: 'nuzulna/apartments/5/apt_1',
+        caption: 'Living room',
+        display_order: 0,
+        created_at: now,
+        updated_at: now,
+      },
+    ]);
     const repo = new InventoryRepository({
-      apartment_photos: { findMany, update },
+      apartment_photos: { createManyAndReturn },
+    } as unknown as PrismaService);
+
+    await expect(
+      repo.createApartmentPhotos({ apartmentId: 5n, items: [] }),
+    ).resolves.toEqual([]);
+    expect(createManyAndReturn).not.toHaveBeenCalled();
+
+    const created = await repo.createApartmentPhotos({
+      apartmentId: 5n,
+      items: [
+        {
+          photoUrl: 'https://cdn.example/1.webp',
+          publicId: 'nuzulna/apartments/5/apt_1',
+          caption: 'Living room',
+          displayOrder: 0,
+        },
+      ],
+    });
+    expect(createManyAndReturn).toHaveBeenCalledTimes(1);
+    expect(created).toHaveLength(1);
+  });
+
+  it('reorders apartment photos atomically via CTE and throws PHOTO_NOT_FOUND on mismatched IDs', async () => {
+    const queryRaw = vi
+      .fn()
+      .mockResolvedValueOnce([{ matched_count: 1, updated_count: 0 }]);
+    const findMany = vi.fn();
+    const repo = new InventoryRepository({
+      $queryRaw: queryRaw,
+      apartment_photos: { findMany },
     } as unknown as PrismaService);
 
     await expect(
@@ -195,7 +235,7 @@ describe('InventoryRepository', () => {
       code: 'PHOTO_NOT_FOUND',
       category: 'NOT_FOUND',
     });
-    expect(update).not.toHaveBeenCalled();
+    expect(findMany).not.toHaveBeenCalled();
 
     const ordered = [
       {
@@ -209,10 +249,8 @@ describe('InventoryRepository', () => {
         updated_at: now,
       },
     ];
-    findMany
-      .mockResolvedValueOnce([{ id: 1n }, { id: 2n }])
-      .mockResolvedValueOnce(ordered);
-    update.mockResolvedValue({});
+    queryRaw.mockResolvedValueOnce([{ matched_count: 2, updated_count: 2 }]);
+    findMany.mockResolvedValueOnce(ordered);
 
     const result = await repo.reorderApartmentPhotos({
       apartmentId: 5n,
@@ -222,7 +260,8 @@ describe('InventoryRepository', () => {
       ],
     });
 
-    expect(update).toHaveBeenCalledTimes(2);
+    expect(queryRaw).toHaveBeenCalledTimes(2);
+    expect(findMany).toHaveBeenCalledTimes(1);
     expect(result).toEqual(ordered);
   });
 });
