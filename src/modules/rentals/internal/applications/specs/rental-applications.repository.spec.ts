@@ -77,9 +77,9 @@ describe('RentalApplicationsRepository', () => {
     expect(myPage.items).toHaveLength(2);
     expect(myPage.nextCursor).toEqual({ afterCreatedAt: t2, afterId: 2n });
 
-    await repo.findStaffApplicationsKeyset({
-      staffId: 30n,
-      limit: 25,
+    const staffEmpty = await repo.findStaffApplicationsKeyset({
+      assignmentIds: [],
+      limit: 20,
     });
     expect(findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -93,7 +93,7 @@ describe('RentalApplicationsRepository', () => {
 
     await repo.findModerationApplicationsKeyset({
       unassigned: true,
-      limit: 25,
+      limit: 20,
     });
     expect(findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({

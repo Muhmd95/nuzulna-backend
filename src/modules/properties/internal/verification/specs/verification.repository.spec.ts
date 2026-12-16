@@ -362,7 +362,7 @@ describe('VerificationRepository', () => {
 
     const emptyStaffPage = await repo.findStaffVerificationRequestsKeyset({
       assignmentIds: [],
-      limit: 25,
+      limit: 20,
     });
     expect(emptyStaffPage).toEqual({ items: [], nextCursor: null });
     expect(findManyRequests).toHaveBeenCalledTimes(1);
@@ -370,7 +370,7 @@ describe('VerificationRepository', () => {
     const staffPage = await repo.findStaffVerificationRequestsKeyset({
       assignmentIds: [45n, 46n],
       status: 'assigned',
-      limit: 25,
+      limit: 20,
     });
     expect(staffPage.items).toHaveLength(1);
     expect(staffPage.nextCursor).toBeNull();

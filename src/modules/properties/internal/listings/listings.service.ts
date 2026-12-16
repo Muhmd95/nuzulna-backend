@@ -150,6 +150,7 @@ export class ListingsService {
     return ListListingsResponseDto.create({
       items: page.items.map(toListingDto),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListListingsResponseDto);
   }
 
@@ -295,6 +296,7 @@ export class ListingsService {
     return ListListingsResponseDto.create({
       items: page.items.map(toListingDto),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListListingsResponseDto);
   }
 
@@ -345,6 +347,7 @@ export class ListingsService {
     return ListListingsResponseDto.create({
       items: page.items.map(toListingDto),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListListingsResponseDto);
   }
 

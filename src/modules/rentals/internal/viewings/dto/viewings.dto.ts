@@ -38,7 +38,7 @@ const LimitField = z.coerce
   .int('Limit must be an integer.')
   .min(1, 'Limit must be at least 1.')
   .max(100, 'Limit must be at most 100.')
-  .default(25)
+  .default(20)
   .describe('Maximum number of items to return (1-100)');
 
 const KeysetPaginationFields = {
@@ -341,6 +341,7 @@ export const ListViewingsResponseSchema = z.object({
   next_cursor: KeysetCursorSchema.nullable().describe(
     'Cursor for fetching the next page, or null when no more items exist',
   ),
+  has_more: z.boolean().describe('Whether another page is available'),
 });
 
 export class ListViewingsResponseDto extends createZodDto(

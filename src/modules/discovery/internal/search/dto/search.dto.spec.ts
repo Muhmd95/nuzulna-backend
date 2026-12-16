@@ -137,6 +137,7 @@ describe('Search DTO schemas', () => {
         },
       ],
       next_cursor: null,
+      has_more: false,
     });
 
     expect(valid.success).toBe(true);

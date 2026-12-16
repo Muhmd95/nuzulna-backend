@@ -1434,6 +1434,7 @@ describe('Properties Inventory (e2e)', () => {
         },
       ],
       next_cursor: null,
+      has_more: false,
     });
 
     await request(app.getHttpServer())

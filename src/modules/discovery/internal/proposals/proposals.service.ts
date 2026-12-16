@@ -129,6 +129,7 @@ export class ProposalsService {
         ),
       ),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListProposalsResponseDto);
   }
 
@@ -174,6 +175,7 @@ export class ProposalsService {
         ),
       ),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListProposalsResponseDto);
   }
 
@@ -206,6 +208,7 @@ export class ProposalsService {
         ),
       ),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListProposalsResponseDto);
   }
 

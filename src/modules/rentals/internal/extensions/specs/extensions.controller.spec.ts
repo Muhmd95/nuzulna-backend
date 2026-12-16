@@ -70,7 +70,7 @@ describe('ExtensionsController', () => {
     const createDto = {
       requested_end: '2027-09-01T00:00:00.000Z',
     } as CreateExtensionDto;
-    const myQuery = { limit: 25 } as ListMyExtensionsQueryDto;
+    const myQuery = { limit: 20 } as ListMyExtensionsQueryDto;
     const noteDto = { note: 'Cancelled' } as ExtensionDecisionNoteDto;
 
     await controller.submitExtension(TENANT, { contractId: '100' }, createDto);
@@ -94,8 +94,8 @@ describe('ExtensionsController', () => {
 
   it('delegates landlord and moderation extension endpoints to ExtensionsService', async () => {
     const { controller, serviceMock } = createSut();
-    const landlordQuery = { limit: 25 } as ListLandlordExtensionsQueryDto;
-    const modQuery = { limit: 25 } as ListModerationExtensionsQueryDto;
+    const landlordQuery = { limit: 20 } as ListLandlordExtensionsQueryDto;
+    const modQuery = { limit: 20 } as ListModerationExtensionsQueryDto;
     const noteDto = { note: 'Approved' } as ExtensionDecisionNoteDto;
     const assignDto = {
       staff_id: '30',
@@ -136,7 +136,7 @@ describe('ExtensionsController', () => {
 
   it('delegates staff queue and final decision extension endpoints to ExtensionsService', async () => {
     const { controller, serviceMock } = createSut();
-    const staffQuery = { limit: 25 } as ListStaffExtensionsQueryDto;
+    const staffQuery = { limit: 20 } as ListStaffExtensionsQueryDto;
     const noteDto = { note: 'Verified' } as ExtensionDecisionNoteDto;
 
     await controller.listStaffExtensions(STAFF, staffQuery);

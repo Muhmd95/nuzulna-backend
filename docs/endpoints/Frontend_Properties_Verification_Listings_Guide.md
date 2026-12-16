@@ -82,6 +82,7 @@ export interface KeysetCursor {
 export interface KeysetPage<T> {
   items: T[];
   next_cursor: KeysetCursor | null;
+  has_more: boolean;
 }
 
 export interface ApartmentVerificationItem {
@@ -230,7 +231,7 @@ export interface ListingDetailResponse extends ListingSummary {
 | Method | Path | Allowed Roles | Query / Body | Response |
 | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/apartments/:apartmentId/verification-requests` | `landlord` (owner) | `{ requested_date?, notes? }` | `201 VerificationRequestItem` |
-| `GET` | `/apartments/:apartmentId/verification-requests` | Owner, `moderator`, `admin` | `after_created_at`, `after_id`, `limit` (`1–100`, default `25`) | `200 KeysetPage<VerificationRequestItem>` |
+| `GET` | `/apartments/:apartmentId/verification-requests` | Owner, `moderator`, `admin` | `after_created_at`, `after_id`, `limit` (`1–100`, default `20`) | `200 KeysetPage<VerificationRequestItem>` |
 | `GET` | `/verification-requests/:requestId` | `landlord` (owner) | — | `200 VerificationRequestItem` |
 | `POST` | `/verification-requests/:requestId/cancel` | Owner, `moderator`, `admin` | `{ cancel_reason? }` | `200 VerificationRequestItem` |
 | `GET` | `/moderation/verification-requests` | `moderator`, `admin` | `status?`, `apartment_id?`, `created_from?`, `created_to?`, cursor, `limit` | `200 KeysetPage<VerificationRequestItem>` |

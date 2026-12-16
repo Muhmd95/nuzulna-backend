@@ -73,9 +73,9 @@ describe('ExtensionsRepository', () => {
     expect(page.items).toHaveLength(2);
     expect(page.nextCursor).toEqual({ afterCreatedAt: t2, afterId: 2n });
 
-    await repo.findStaffExtensionsKeyset({
-      staffId: 30n,
-      limit: 25,
+    const staffEmpty = await repo.findStaffExtensionsKeyset({
+      assignmentIds: [],
+      limit: 20,
     });
     expect(findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({

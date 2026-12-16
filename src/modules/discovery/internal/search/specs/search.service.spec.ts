@@ -136,6 +136,7 @@ describe('SearchService', () => {
         after_published_at: '2026-12-01T10:00:00.000Z',
         after_id: '88',
       },
+      has_more: true,
     });
     expect(log).toHaveBeenCalledWith(
       { returnedCount: 1, hasMore: true },
@@ -156,6 +157,7 @@ describe('SearchService', () => {
       limit: 20,
     });
     expect(result.next_cursor).toBeNull();
+    expect(result.has_more).toBe(false);
     expect(result.items[0]?.room).toBeNull();
   });
 });

@@ -52,7 +52,7 @@ describe('Contracts DTO schemas', () => {
 
   it('validates keyset cursor pairs, status scopes, and bounds on contract queries', () => {
     expect(ListMyContractsQuerySchema.safeParse({}).data).toMatchObject({
-      limit: 25,
+      limit: 20,
     });
 
     expect(

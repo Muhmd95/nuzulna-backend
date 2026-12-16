@@ -75,6 +75,7 @@ export class SearchService {
             after_id: page.nextCursor.afterId,
           }
         : null,
+      has_more: page.nextCursor !== null,
     } satisfies SearchListingsResponseDto);
   }
 }

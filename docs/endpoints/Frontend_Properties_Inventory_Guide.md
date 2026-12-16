@@ -71,6 +71,7 @@ export interface KeysetCursor {
 export interface KeysetPage<T> {
   items: T[];
   next_cursor: KeysetCursor | null;
+  has_more: boolean;
 }
 
 export interface AmenityItem {
