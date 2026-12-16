@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { parsePrismaError } from './prisma-error.mapper.js';
+import {
+  parsePgRaiseMessage,
+  parsePrismaError,
+} from './prisma-error.mapper.js';
 
 describe('parsePrismaError', () => {
   it('extracts UNIQUE kind and lowercased target from Prisma P2002 errors', () => {
@@ -80,5 +83,31 @@ describe('parsePrismaError', () => {
     expect(parsePrismaError(null)).toBeNull();
     expect(parsePrismaError('boom')).toBeNull();
     expect(parsePrismaError(new Error('Connection refused'))).toBeNull();
+  });
+});
+
+describe('parsePgRaiseMessage', () => {
+  it('extracts message from PostgreSQL P0001 RAISE EXCEPTION errors', () => {
+    expect(
+      parsePgRaiseMessage({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'STAFF_INACTIVE:18',
+            },
+          },
+        },
+      }),
+    ).toBe('STAFF_INACTIVE:18');
+  });
+
+  it('returns null for non-P0001 or non-object errors', () => {
+    expect(parsePgRaiseMessage(null)).toBeNull();
+    expect(
+      parsePgRaiseMessage({
+        meta: { driverAdapterError: { cause: { originalCode: '23505' } } },
+      }),
+    ).toBeNull();
   });
 });

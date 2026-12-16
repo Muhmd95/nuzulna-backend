@@ -1,8 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../../generated/prisma/client.js';
-import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
+import type { verification_request_status } from '../../../../generated/prisma/enums.js';
+import {
+  parsePgRaiseMessage,
+  parsePrismaError,
+} from '../../../../platform/database/prisma-error.mapper.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import { throwIfOperationsPgRaiseError } from '../../../operations/public/operations-pg-error.js';
 import type {
   ApartmentAccessRecord,
   ApartmentVerificationRecord,
@@ -21,6 +26,19 @@ import type {
 } from './verification.types.js';
 
 type DbClient = PrismaService | Prisma.TransactionClient;
+
+interface AssignedVerificationRawRow {
+  readonly id: bigint | string;
+  readonly apartment_id: bigint | string;
+  readonly assignment_id: bigint | string | null;
+  readonly status: verification_request_status;
+  readonly requested_date: Date | string | null;
+  readonly notes: string | null;
+  readonly cancelled_at: Date | string | null;
+  readonly cancel_reason: string | null;
+  readonly created_at: Date | string;
+  readonly updated_at: Date | string;
+}
 
 const APARTMENT_VERIFICATION_SELECT = {
   request_id: true,
@@ -209,14 +227,55 @@ export class VerificationRepository {
   ): Promise<VerificationRequestRecord> {
     const db: DbClient = tx ?? this.prisma;
     try {
-      return await db.verification_requests.update({
-        where: { id: input.requestId },
-        data: {
-          assignment_id: input.assignmentId,
-          status: 'assigned',
-        },
-        select: VERIFICATION_REQUEST_SELECT,
-      });
+      const rows = await db.$queryRaw<AssignedVerificationRawRow[]>`
+        SELECT
+          id,
+          apartment_id,
+          assignment_id,
+          status,
+          requested_date,
+          notes,
+          cancelled_at,
+          cancel_reason,
+          created_at,
+          updated_at
+        FROM assign_verification_request(
+          ${input.requestId}::bigint,
+          ${input.staffId}::bigint,
+          ${input.assignedByModId ?? null}::bigint,
+          ${input.actorUserId ?? null}::bigint,
+          ${input.priority}::assignment_priority,
+          ${input.scheduledStart ?? null}::timestamptz,
+          ${input.scheduledEnd ?? null}::timestamptz,
+          ${input.dueAt ?? null}::timestamptz,
+          ${input.notes ?? null}::text
+        )
+      `;
+
+      const row = rows[0];
+      if (!row) {
+        throw DomainError.notFound(
+          'VERIFICATION_REQUEST_NOT_FOUND',
+          'Verification request not found.',
+        );
+      }
+
+      return {
+        id: BigInt(row.id),
+        apartment_id: BigInt(row.apartment_id),
+        assignment_id:
+          row.assignment_id !== null ? BigInt(row.assignment_id) : null,
+        status: row.status,
+        requested_date:
+          row.requested_date !== null ? toDate(row.requested_date) : null,
+        notes: row.notes,
+        cancelled_at:
+          row.cancelled_at !== null ? toDate(row.cancelled_at) : null,
+        cancel_reason: row.cancel_reason,
+        created_at: toDate(row.created_at),
+        updated_at: toDate(row.updated_at),
+        apartment_verifications: null,
+      };
     } catch (error: unknown) {
       mapVerificationPersistenceError(error);
     }
@@ -359,10 +418,46 @@ function toCreatedAtKeysetPageResult<
   };
 }
 
+function toDate(value: Date | string): Date {
+  return value instanceof Date ? value : new Date(value);
+}
+
+function mapAssignFunctionError(error: unknown): void {
+  throwIfOperationsPgRaiseError(error);
+
+  const rawMessage = parsePgRaiseMessage(error);
+  if (!rawMessage) {
+    return;
+  }
+
+  const tokenMatch = /([A-Z_]+(?::[a-z0-9_]+)*)/.exec(rawMessage);
+  const [code, arg1] = (tokenMatch?.[1] ?? rawMessage).split(':');
+
+  switch (code) {
+    case 'VERIFICATION_REQUEST_NOT_FOUND':
+      throw DomainError.notFound(
+        'VERIFICATION_REQUEST_NOT_FOUND',
+        'Verification request not found.',
+      );
+    case 'INVALID_VERIFICATION_TRANSITION':
+      if (arg1) {
+        throw DomainError.unprocessable(
+          'INVALID_VERIFICATION_TRANSITION',
+          `Cannot assign verification request in '${arg1}' status.`,
+        );
+      }
+      return;
+    default:
+      return;
+  }
+}
+
 function mapVerificationPersistenceError(error: unknown): never {
   if (error instanceof DomainError) {
     throw error;
   }
+
+  mapAssignFunctionError(error);
 
   const dbError = parsePrismaError(error);
   if (!dbError) {
@@ -404,6 +499,12 @@ function mapVerificationPersistenceError(error: unknown): never {
       throw DomainError.notFound(
         'ASSIGNMENT_NOT_FOUND',
         'Staff assignment not found.',
+      );
+    }
+    if (dbError.target.includes('fk_staff_assignments_assigned_by')) {
+      throw DomainError.forbidden(
+        'MODERATOR_NOT_FOUND',
+        'Moderator record not found.',
       );
     }
     if (dbError.target.includes('fk_apartment_verifications_request')) {

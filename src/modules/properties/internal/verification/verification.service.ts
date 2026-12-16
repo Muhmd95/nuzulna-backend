@@ -214,51 +214,20 @@ export class VerificationService {
     const staffId = parseBigIntId(dto.staff_id, 'staff_id');
     const isModerator = hasAnyRole(user, ['moderator']);
 
-    const assigned = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findVerificationRequestAccessInfo(
-        requestId,
-        tx,
-      );
-      if (!access) {
-        throw DomainError.notFound(
-          'VERIFICATION_REQUEST_NOT_FOUND',
-          'Verification request not found.',
-        );
-      }
-
-      if (access.status !== 'pending') {
-        throw DomainError.unprocessable(
-          'INVALID_VERIFICATION_TRANSITION',
-          `Cannot assign verification request in '${access.status}' status.`,
-        );
-      }
-
-      const assignment = await this.operationsFacade.createAssignment(
-        {
-          staffId,
-          concernCode: 'verification',
-          actorUserId: callerId,
-          ...(isModerator ? { assignedByModId: callerId } : {}),
-          priority: dto.priority,
-          ...(dto.scheduled_start !== undefined
-            ? { scheduledStart: new Date(dto.scheduled_start) }
-            : {}),
-          ...(dto.scheduled_end !== undefined
-            ? { scheduledEnd: new Date(dto.scheduled_end) }
-            : {}),
-          ...(dto.due_at !== undefined ? { dueAt: new Date(dto.due_at) } : {}),
-          ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
-        },
-        tx,
-      );
-
-      return this.repository.assignVerificationRequest(
-        {
-          requestId,
-          assignmentId: assignment.assignmentId,
-        },
-        tx,
-      );
+    const assigned = await this.repository.assignVerificationRequest({
+      requestId,
+      staffId,
+      actorUserId: callerId,
+      ...(isModerator ? { assignedByModId: callerId } : {}),
+      priority: dto.priority,
+      ...(dto.scheduled_start !== undefined
+        ? { scheduledStart: new Date(dto.scheduled_start) }
+        : {}),
+      ...(dto.scheduled_end !== undefined
+        ? { scheduledEnd: new Date(dto.scheduled_end) }
+        : {}),
+      ...(dto.due_at !== undefined ? { dueAt: new Date(dto.due_at) } : {}),
+      ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
     });
 
     this.logger.log(

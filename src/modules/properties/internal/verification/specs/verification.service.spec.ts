@@ -326,37 +326,9 @@ describe('VerificationService (landlord & request lifecycle)', () => {
     });
   });
 
-  it('assigns pending requests via OperationsFacade in transaction and omits assignedByModId for admin callers', async () => {
-    const { service, repositoryMock, operationsFacadeMock, fakeTx } =
-      createSut();
+  it('assigns pending requests atomically via repository function and omits assignedByModId for admin callers', async () => {
+    const { service, repositoryMock, operationsFacadeMock } = createSut();
 
-    repositoryMock.findVerificationRequestAccessInfo.mockResolvedValueOnce({
-      id: 101n,
-      apartment_id: 50n,
-      assignment_id: 45n,
-      status: 'assigned',
-      apartments: { id: 50n, landlord_id: 10n },
-    });
-    await expect(
-      service.assignVerificationRequest(MODERATOR, '101', {
-        staff_id: '18',
-        priority: 'high',
-      }),
-    ).rejects.toMatchObject({
-      code: 'INVALID_VERIFICATION_TRANSITION',
-      category: 'UNPROCESSABLE',
-    });
-
-    repositoryMock.findVerificationRequestAccessInfo.mockResolvedValueOnce({
-      id: 101n,
-      apartment_id: 50n,
-      assignment_id: null,
-      status: 'pending',
-      apartments: { id: 50n, landlord_id: 10n },
-    });
-    operationsFacadeMock.createAssignment.mockResolvedValueOnce({
-      assignmentId: 45n,
-    });
     repositoryMock.assignVerificationRequest.mockResolvedValueOnce(
       requestRecord({ status: 'assigned', assignment_id: 45n }),
     );
@@ -373,11 +345,13 @@ describe('VerificationService (landlord & request lifecycle)', () => {
       },
     );
 
-    expect(operationsFacadeMock.createAssignment).toHaveBeenNthCalledWith(
+    expect(repositoryMock.runInTransaction).not.toHaveBeenCalled();
+    expect(operationsFacadeMock.createAssignment).not.toHaveBeenCalled();
+    expect(repositoryMock.assignVerificationRequest).toHaveBeenNthCalledWith(
       1,
       {
+        requestId: 101n,
         staffId: 18n,
-        concernCode: 'verification',
         actorUserId: 2n,
         assignedByModId: 2n,
         priority: 'high',
@@ -385,25 +359,10 @@ describe('VerificationService (landlord & request lifecycle)', () => {
         scheduledEnd: new Date('2026-12-12T11:30:00.000Z'),
         notes: 'Verify room count',
       },
-      fakeTx,
-    );
-    expect(repositoryMock.assignVerificationRequest).toHaveBeenCalledWith(
-      { requestId: 101n, assignmentId: 45n },
-      fakeTx,
     );
     expect(modAssigned.status).toBe('assigned');
     expect(modAssigned.assignment_id).toBe('45');
 
-    repositoryMock.findVerificationRequestAccessInfo.mockResolvedValueOnce({
-      id: 102n,
-      apartment_id: 50n,
-      assignment_id: null,
-      status: 'pending',
-      apartments: { id: 50n, landlord_id: 10n },
-    });
-    operationsFacadeMock.createAssignment.mockResolvedValueOnce({
-      assignmentId: 46n,
-    });
     repositoryMock.assignVerificationRequest.mockResolvedValueOnce(
       requestRecord({ id: 102n, status: 'assigned', assignment_id: 46n }),
     );
@@ -412,15 +371,14 @@ describe('VerificationService (landlord & request lifecycle)', () => {
       staff_id: '18',
       priority: 'normal',
     });
-    expect(operationsFacadeMock.createAssignment).toHaveBeenNthCalledWith(
+    expect(repositoryMock.assignVerificationRequest).toHaveBeenNthCalledWith(
       2,
       {
+        requestId: 102n,
         staffId: 18n,
-        concernCode: 'verification',
         actorUserId: 1n,
         priority: 'normal',
       },
-      fakeTx,
     );
   });
 

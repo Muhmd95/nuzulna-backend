@@ -20,10 +20,6 @@ export interface StaffTargetRecord {
   readonly staff_type: staff_type;
   readonly users: {
     readonly account_status: account_status;
-    readonly user_name: string;
-    readonly profiles: {
-      readonly display_name: string;
-    } | null;
   };
 }
 

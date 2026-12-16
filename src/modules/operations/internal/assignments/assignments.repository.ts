@@ -11,6 +11,7 @@ import {
 import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import { throwIfOperationsPgRaiseError } from '../../public/operations-pg-error.js';
 import {
   ACTIVE_WORK_STATUSES,
   STAFF_TRANSITION_RULES,
@@ -43,6 +44,10 @@ import type {
 
 type DbClient = PrismaService | Prisma.TransactionClient;
 
+interface CreatedAssignmentIdRow {
+  readonly assignment_id: bigint | string;
+}
+
 const STAFF_TARGET_SELECT = {
   staff_id: true,
   status: true,
@@ -50,8 +55,6 @@ const STAFF_TARGET_SELECT = {
   users: {
     select: {
       account_status: true,
-      user_name: true,
-      profiles: { select: { display_name: true } },
     },
   },
 } satisfies Prisma.staffSelect;
@@ -174,6 +177,8 @@ function toKeysetPage<T>(items: readonly T[], limit: number): KeysetPage<T> {
 }
 
 function mapAssignmentsPersistenceError(error: unknown): never {
+  throwIfOperationsPgRaiseError(error);
+
   const parsed = parsePrismaError(error);
   if (parsed?.kind === 'NOT_FOUND') {
     throw DomainError.notFound('ASSIGNMENT_NOT_FOUND', 'Assignment not found.');
@@ -409,64 +414,35 @@ export class AssignmentsRepository {
     input: CreateAssignmentRepoInput,
     externalTx?: Prisma.TransactionClient,
   ): Promise<AssignmentRecord> {
-    const precheckDb: DbClient = externalTx ?? this.prisma;
-    const hasScheduleWindow =
-      input.scheduledStart !== undefined && input.scheduledEnd !== undefined;
+    const db: DbClient = externalTx ?? this.prisma;
 
     try {
-      const staff = await precheckDb.staff.findUnique({
-        where: { staff_id: input.staffId },
-        select: STAFF_TARGET_SELECT,
+      const rows = await db.$queryRaw<CreatedAssignmentIdRow[]>`
+        SELECT ops_create_staff_assignment(
+          ${input.staffId}::bigint,
+          ${input.assignedByModId ?? null}::bigint,
+          ${input.actorUserId ?? null}::bigint,
+          ${input.concernCode}::concern_type,
+          ${input.priority}::assignment_priority,
+          ${input.scheduledStart ?? null}::timestamptz,
+          ${input.scheduledEnd ?? null}::timestamptz,
+          ${input.dueAt ?? null}::timestamptz,
+          ${input.notes ?? null}::text
+        ) AS assignment_id
+      `;
+
+      const row = rows[0];
+      if (!row) {
+        throw DomainError.notFound(
+          'ASSIGNMENT_NOT_FOUND',
+          'Assignment not found.',
+        );
+      }
+
+      return await db.staff_assignments.findUniqueOrThrow({
+        where: { assignment_id: BigInt(row.assignment_id) },
+        select: ASSIGNMENT_SELECT,
       });
-      assertStaffEligibleForConcern(staff, input.concernCode);
-
-      const performWrite = async (db: DbClient): Promise<AssignmentRecord> => {
-        if (
-          input.scheduledStart !== undefined &&
-          input.scheduledEnd !== undefined
-        ) {
-          await this.assertNoScheduleConflict(
-            db,
-            input.staffId,
-            input.scheduledStart,
-            input.scheduledEnd,
-          );
-        }
-
-        return await db.staff_assignments.create({
-          data: {
-            staff_id: input.staffId,
-            assigned_by_mod_id: input.assignedByModId ?? null,
-            concern_code: input.concernCode,
-            work_status: assignment_work_status.assigned,
-            priority: input.priority,
-            scheduled_start: input.scheduledStart ?? null,
-            scheduled_end: input.scheduledEnd ?? null,
-            due_at: input.dueAt ?? null,
-            notes: input.notes ?? null,
-            assignment_events: {
-              create: {
-                event_type: assignment_event_type.created,
-                from_status: null,
-                to_status: assignment_work_status.assigned,
-                from_staff_id: null,
-                to_staff_id: input.staffId,
-                actor_user_id: input.actorUserId ?? null,
-                note: input.notes ?? null,
-              },
-            },
-          },
-          select: ASSIGNMENT_SELECT,
-        });
-      };
-
-      if (externalTx) {
-        return await performWrite(externalTx);
-      }
-      if (hasScheduleWindow) {
-        return await this.prisma.$transaction(async (tx) => performWrite(tx));
-      }
-      return await performWrite(this.prisma);
     } catch (error: unknown) {
       if (error instanceof DomainError) throw error;
       mapAssignmentsPersistenceError(error);
@@ -1076,7 +1052,7 @@ export class AssignmentsRepository {
     scheduledEnd: Date,
     excludeAssignmentId?: bigint,
   ): Promise<void> {
-    const conflicts = await db.staff_assignments.count({
+    const conflict = await db.staff_assignments.findFirst({
       where: {
         staff_id: staffId,
         work_status: { in: [...ACTIVE_WORK_STATUSES] },
@@ -1086,9 +1062,10 @@ export class AssignmentsRepository {
           ? { assignment_id: { not: excludeAssignmentId } }
           : {}),
       },
+      select: { assignment_id: true },
     });
 
-    if (conflicts > 0) {
+    if (conflict) {
       throw DomainError.conflict(
         'STAFF_SCHEDULE_CONFLICT',
         'Staff member already has an overlapping scheduled assignment.',

@@ -11,6 +11,7 @@ interface RawPrismaError {
   readonly meta?: {
     readonly target?: unknown;
     readonly code?: string;
+    readonly message?: string;
     readonly driverAdapterError?: {
       readonly cause?: {
         readonly code?: string;
@@ -21,6 +22,28 @@ interface RawPrismaError {
       };
     };
   };
+}
+
+/** Extracts the raw message of a PostgreSQL `RAISE EXCEPTION` (`P0001`), or null otherwise. */
+export function parsePgRaiseMessage(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null) {
+    return null;
+  }
+
+  const err = error as RawPrismaError;
+  const cause = err.meta?.driverAdapterError?.cause;
+  const pgCode = cause?.originalCode ?? cause?.code ?? err.meta?.code;
+  if (pgCode !== 'P0001') {
+    return null;
+  }
+
+  const message = (
+    cause?.originalMessage ??
+    err.meta?.message ??
+    err.message ??
+    ''
+  ).trim();
+  return message.length > 0 ? message : null;
 }
 
 /** Extracts normalized constraint kind and target text from Prisma or `@prisma/adapter-pg` errors. */
