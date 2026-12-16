@@ -108,6 +108,12 @@ describe('Rental Applications DTO schemas', () => {
 
     expect(
       ListModerationApplicationsQuerySchema.safeParse({
+        status: 'pending',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      ListModerationApplicationsQuerySchema.safeParse({
         status: 'landlord_approved',
         unassigned: 'true',
         listing_id: '50',

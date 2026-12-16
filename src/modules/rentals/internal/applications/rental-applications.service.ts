@@ -305,7 +305,6 @@ export class RentalApplicationsService {
     const cursor = parseKeysetCursor(query);
 
     const page = await this.repository.findModerationApplicationsKeyset({
-      ...(query.status !== undefined ? { status: query.status } : {}),
       ...(query.unassigned !== undefined
         ? { unassigned: query.unassigned }
         : {}),

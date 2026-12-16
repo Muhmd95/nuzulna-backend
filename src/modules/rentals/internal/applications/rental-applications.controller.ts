@@ -210,7 +210,8 @@ export class RentalApplicationsController {
   @Get('moderation/applications')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'List rental applications moderation queue (keyset paginated)',
+    summary:
+      'List landlord-approved rental applications moderation queue (keyset paginated)',
   })
   @ApiResponse({
     status: HttpStatus.OK,

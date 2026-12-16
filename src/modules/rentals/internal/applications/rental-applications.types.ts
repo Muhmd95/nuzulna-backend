@@ -50,7 +50,6 @@ export interface ListLandlordApplicationsInput {
 }
 
 export interface ListModerationApplicationsInput {
-  readonly status?: rental_application_status | undefined;
   readonly unassigned?: boolean | undefined;
   readonly listingId?: bigint | undefined;
   readonly createdFrom?: Date | undefined;

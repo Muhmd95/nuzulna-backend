@@ -234,9 +234,11 @@ export class ListLandlordApplicationsQueryDto extends createZodDto(
 export const ListModerationApplicationsQuerySchema = z
   .object({
     status: z
-      .enum(rental_application_status)
+      .enum([rental_application_status.landlord_approved])
       .optional()
-      .describe('Optional filter by application status'),
+      .describe(
+        'Optional status filter (moderation queue only exposes landlord_approved)',
+      ),
     unassigned: QueryBooleanSchema.optional().describe(
       'Filter applications by whether assignment_id is null (true/false)',
     ),

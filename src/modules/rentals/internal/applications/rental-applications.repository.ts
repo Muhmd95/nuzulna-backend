@@ -218,10 +218,9 @@ export class RentalApplicationsRepository {
       ...(input.createdTo !== undefined ? { lte: input.createdTo } : {}),
     };
 
-    const filters: Prisma.rental_applicationsWhereInput[] = [];
-    if (input.status !== undefined) {
-      filters.push({ status: input.status });
-    }
+    const filters: Prisma.rental_applicationsWhereInput[] = [
+      { status: 'landlord_approved' },
+    ];
     if (input.unassigned === true) {
       filters.push({ assignment_id: null });
     } else if (input.unassigned === false) {

@@ -82,7 +82,19 @@ describe('RentalApplicationsRepository', () => {
       limit: 25,
     });
     expect(staffEmpty).toEqual({ items: [], nextCursor: null });
-    expect(findMany).toHaveBeenCalledTimes(1);
+
+    await repo.findModerationApplicationsKeyset({
+      unassigned: true,
+      limit: 25,
+    });
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [{ status: 'landlord_approved' }, { assignment_id: null }],
+        },
+      }),
+    );
+    expect(findMany).toHaveBeenCalledTimes(2);
   });
 
   it('guards status transitions and assignment attachment atomically', async () => {
