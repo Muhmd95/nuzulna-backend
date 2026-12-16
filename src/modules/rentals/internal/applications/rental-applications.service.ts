@@ -10,6 +10,7 @@ import type { PublicUserSummary } from '../../../identity/public/identity.types.
 import { OperationsFacade } from '../../../operations/operations.facade.js';
 import { PropertiesFacade } from '../../../properties/properties.facade.js';
 import { ContractsService } from '../contracts/contracts.service.js';
+import { ViewingsService } from '../viewings/viewings.service.js';
 import {
   type ApplicationDecisionNoteDto,
   ApplicationResponseDto,
@@ -55,6 +56,8 @@ export class RentalApplicationsService {
     private readonly operationsFacade: OperationsFacade,
     @Inject(IdentityFacade)
     private readonly identityFacade: IdentityFacade,
+    @Inject(ViewingsService)
+    private readonly viewingsService: ViewingsService,
     @Inject(Logger)
     private readonly logger: Logger,
   ) {}
@@ -226,6 +229,15 @@ export class RentalApplicationsService {
           tx,
         );
       }
+
+      await this.viewingsService.cancelOpenViewingForApplication(
+        {
+          applicationId,
+          actorUserId: callerId,
+          closureReason: dto.note ?? 'Applicant withdrew rental application.',
+        },
+        tx,
+      );
 
       return updated;
     });
@@ -530,6 +542,16 @@ export class RentalApplicationsService {
           );
         }
 
+        await this.viewingsService.cancelOpenViewingForApplication(
+          {
+            applicationId,
+            actorUserId: callerId,
+            closureReason:
+              dto.note ?? 'Rental application approved and contract created.',
+          },
+          tx,
+        );
+
         return {
           application: {
             ...updatedApplication,
@@ -606,6 +628,16 @@ export class RentalApplicationsService {
           tx,
         );
       }
+
+      await this.viewingsService.cancelOpenViewingForApplication(
+        {
+          applicationId,
+          actorUserId: callerId,
+          closureReason:
+            dto.note ?? 'Rental application refused during final review.',
+        },
+        tx,
+      );
 
       return updated;
     });
@@ -687,12 +719,37 @@ export class RentalApplicationsService {
       );
     }
 
-    const updated = await this.repository.updateStatus({
-      applicationId,
-      expectedStatus: 'pending',
-      nextStatus,
-      ...(dto.note !== undefined ? { note: dto.note } : {}),
-    });
+    const updated =
+      nextStatus === 'refused'
+        ? await this.repository.runInTransaction(async (tx) => {
+            const refused = await this.repository.updateStatus(
+              {
+                applicationId,
+                expectedStatus: 'pending',
+                nextStatus,
+                ...(dto.note !== undefined ? { note: dto.note } : {}),
+              },
+              tx,
+            );
+
+            await this.viewingsService.cancelOpenViewingForApplication(
+              {
+                applicationId,
+                actorUserId: landlordId,
+                closureReason:
+                  dto.note ?? 'Landlord refused rental application.',
+              },
+              tx,
+            );
+
+            return refused;
+          })
+        : await this.repository.updateStatus({
+            applicationId,
+            expectedStatus: 'pending',
+            nextStatus,
+            ...(dto.note !== undefined ? { note: dto.note } : {}),
+          });
 
     const applicantsById = await this.loadApplicantSummaries([updated]);
 

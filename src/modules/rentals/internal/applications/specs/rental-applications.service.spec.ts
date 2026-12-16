@@ -7,6 +7,7 @@ import type { AuthenticatedUser } from '../../../../identity/public/auth.types.j
 import type { OperationsFacade } from '../../../../operations/operations.facade.js';
 import type { PropertiesFacade } from '../../../../properties/properties.facade.js';
 import type { ContractsService } from '../../contracts/contracts.service.js';
+import type { ViewingsService } from '../../viewings/viewings.service.js';
 import type { RentalApplicationsRepository } from '../rental-applications.repository.js';
 import { RentalApplicationsService } from '../rental-applications.service.js';
 import type {
@@ -156,6 +157,10 @@ function createSut() {
     ),
   };
 
+  const viewingsServiceMock = {
+    cancelOpenViewingForApplication: vi.fn().mockResolvedValue(undefined),
+  };
+
   const loggerMock = {
     log: vi.fn(),
     warn: vi.fn(),
@@ -168,6 +173,7 @@ function createSut() {
     propertiesFacadeMock as unknown as PropertiesFacade,
     operationsFacadeMock as unknown as OperationsFacade,
     identityFacadeMock as unknown as IdentityFacade,
+    viewingsServiceMock as unknown as ViewingsService,
     loggerMock as unknown as Logger,
   );
 
@@ -178,6 +184,7 @@ function createSut() {
     contractsServiceMock,
     propertiesFacadeMock,
     operationsFacadeMock,
+    viewingsServiceMock,
   };
 }
 
@@ -254,9 +261,14 @@ describe('RentalApplicationsService', () => {
     });
   });
 
-  it('enforces landlord ownership and withdraws with assignment cancellation', async () => {
-    const { service, fakeTx, repositoryMock, operationsFacadeMock } =
-      createSut();
+  it('enforces landlord ownership and withdraws with assignment and viewing cancellation', async () => {
+    const {
+      service,
+      fakeTx,
+      repositoryMock,
+      operationsFacadeMock,
+      viewingsServiceMock,
+    } = createSut();
 
     repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
       accessRecord({ status: 'pending' }),
@@ -269,6 +281,28 @@ describe('RentalApplicationsService', () => {
       note: 'Welcome',
     });
     expect(landlordApproved.status).toBe('landlord_approved');
+
+    repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
+      accessRecord({ status: 'pending' }),
+    );
+    repositoryMock.updateStatus.mockResolvedValueOnce(
+      applicationRecord({ status: 'refused' }),
+    );
+
+    const landlordRefused = await service.landlordRefuse(LANDLORD, '77', {
+      note: 'Not a fit',
+    });
+    expect(landlordRefused.status).toBe('refused');
+    expect(
+      viewingsServiceMock.cancelOpenViewingForApplication,
+    ).toHaveBeenCalledWith(
+      {
+        applicationId: 77n,
+        actorUserId: 20n,
+        closureReason: 'Not a fit',
+      },
+      fakeTx,
+    );
 
     repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
       accessRecord({ status: 'landlord_approved', assignment_id: 90n }),
@@ -284,6 +318,16 @@ describe('RentalApplicationsService', () => {
     expect(operationsFacadeMock.cancelAssignment).toHaveBeenCalledWith(
       {
         assignmentId: 90n,
+        actorUserId: 10n,
+        closureReason: 'Found another place',
+      },
+      fakeTx,
+    );
+    expect(
+      viewingsServiceMock.cancelOpenViewingForApplication,
+    ).toHaveBeenCalledWith(
+      {
+        applicationId: 77n,
         actorUserId: 10n,
         closureReason: 'Found another place',
       },
@@ -346,6 +390,7 @@ describe('RentalApplicationsService', () => {
       contractsServiceMock,
       propertiesFacadeMock,
       operationsFacadeMock,
+      viewingsServiceMock,
     } = createSut();
 
     repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
@@ -441,6 +486,16 @@ describe('RentalApplicationsService', () => {
       },
       fakeTx,
     );
+    expect(
+      viewingsServiceMock.cancelOpenViewingForApplication,
+    ).toHaveBeenCalledWith(
+      {
+        applicationId: 77n,
+        actorUserId: 30n,
+        closureReason: 'All checks passed',
+      },
+      fakeTx,
+    );
 
     // Propagates 409 LISTING_UNAVAILABLE when trigger rejects overlapping contract
     repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
@@ -467,9 +522,14 @@ describe('RentalApplicationsService', () => {
     });
   });
 
-  it('refuses landlord_approved application on staff refusal and cancels linked assignment', async () => {
-    const { service, fakeTx, repositoryMock, operationsFacadeMock } =
-      createSut();
+  it('refuses landlord_approved application on staff refusal and cancels linked assignment and viewing', async () => {
+    const {
+      service,
+      fakeTx,
+      repositoryMock,
+      operationsFacadeMock,
+      viewingsServiceMock,
+    } = createSut();
 
     repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
       accessRecord({
@@ -489,6 +549,16 @@ describe('RentalApplicationsService', () => {
     expect(operationsFacadeMock.cancelAssignment).toHaveBeenCalledWith(
       {
         assignmentId: 90n,
+        actorUserId: 30n,
+        closureReason: 'Incomplete documents',
+      },
+      fakeTx,
+    );
+    expect(
+      viewingsServiceMock.cancelOpenViewingForApplication,
+    ).toHaveBeenCalledWith(
+      {
+        applicationId: 77n,
         actorUserId: 30n,
         closureReason: 'Incomplete documents',
       },
