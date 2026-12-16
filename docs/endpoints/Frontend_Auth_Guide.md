@@ -120,6 +120,7 @@ Registers a standard user (`role_type: "standard"`, `account_status: "pending_ve
 - **Request Body:**
   - `user_name` (`string`, trimmed, `3–50` chars, no whitespace `/^\S+$/`, case-insensitive unique)
   - `email` (`string`, trimmed, lowercased, valid email, max `255`)
+  - `national_id` (`string`, trimmed, 14-digit Egyptian national ID matching `/^[23]\d{13}$/` with a valid non-future birth date, unique)
   - `password` (`string`, `8–128` chars)
 - **Response (`201 Created`):**
   ```json
@@ -132,7 +133,7 @@ Registers a standard user (`role_type: "standard"`, `account_status: "pending_ve
     "created_at": "2026-12-01T12:00:00.000Z"
   }
   ```
-- **Errors:** `400 VALIDATION_ERROR`, `409 EMAIL_ALREADY_EXISTS`, `409 USERNAME_ALREADY_EXISTS`
+- **Errors:** `400 VALIDATION_ERROR`, `409 EMAIL_ALREADY_EXISTS`, `409 USERNAME_ALREADY_EXISTS`, `409 NATIONAL_ID_ALREADY_EXISTS`
 
 ---
 
@@ -147,7 +148,7 @@ Registers a landlord user (`role_type: "landlord"`, `account_status: "pending_ve
   - `registration_no` (`string`, trimmed, `2–64` chars, optional)
   - `about` (`string`, trimmed, max `2000` chars, optional)
 - **Response (`201 Created`):** `RegisterResponseDto` fields + `landlord_id` (matches `user_id`) and `owner_type`.
-- **Errors:** `400 VALIDATION_ERROR`, `409 EMAIL_ALREADY_EXISTS`, `409 USERNAME_ALREADY_EXISTS`, `409 REGISTRATION_NO_ALREADY_EXISTS`
+- **Errors:** `400 VALIDATION_ERROR`, `409 EMAIL_ALREADY_EXISTS`, `409 USERNAME_ALREADY_EXISTS`, `409 NATIONAL_ID_ALREADY_EXISTS`, `409 REGISTRATION_NO_ALREADY_EXISTS`
 
 ---
 
@@ -279,6 +280,23 @@ Revokes **all** active sessions belonging to the authenticated user ("log out of
 
 ---
 
+### 4.13 Profile Onboarding & Self-Service (`/me/profile*`, `/users/:userId/profile`, `/me/landlord`)
+
+All profile endpoints require `Authorization: Bearer <access_token>`. After email verification (`account_status === "incomplete_profile"`), the first successful `PUT /api/v1/me/profile` creates the profile and a database trigger automatically transitions `account_status` from `incomplete_profile` to `active`.
+
+| Method | Path | Role / Auth | Request / Notes | Response |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/me/profile` | Authenticated | Fetches caller's own profile + `profile_languages` | `200 ProfileResponseDto` (`404 PROFILE_NOT_FOUND` if not created yet) |
+| `PUT` | `/api/v1/me/profile` | Authenticated | Creates or replaces profile (`display_name` required, `1–100` chars; optional `first_name`, `second_name`, `about`, `location`, `workplace`, `is_public`, `ok_with_smoking`, `ok_with_pets`, `ok_with_guests`, `ok_with_late_hours`, `phone_number`, `profile_languages` max 2 from `['english', 'arabic']`). Activates `incomplete_profile → active`. | `200 ProfileResponseDto` |
+| `PATCH` | `/api/v1/me/profile` | Authenticated | Partial update (at least 1 field required; nullable text/boolean fields accept `null` to clear) | `200 ProfileResponseDto` |
+| `PATCH` | `/api/v1/me/profile/picture` | Authenticated | `multipart/form-data` with `file` image field (**do not** set `Content-Type: application/json`) | `200 { profile_picture_url, updated_at }` (`413 PAYLOAD_TOO_LARGE` if oversized) |
+| `DELETE` | `/api/v1/me/profile/picture` | Authenticated | Clears `profile_picture_url` and removes Cloudinary asset | `204 No Content` |
+| `PATCH` | `/api/v1/me/profile/housemate` | Authenticated | Body: `{ "open_to_housemates": boolean }` | `200 ProfileResponseDto` |
+| `GET` | `/api/v1/users/:userId/profile` | Authenticated | Returns full `ProfileResponseDto` if `is_public === true` or caller is owner; otherwise reduced `{ user_id, display_name, is_public, profile_picture_url, rating_value }` | `200 ProfileResponseDto \| ReducedProfileResponseDto` |
+| `GET` | `/api/v1/me/landlord` | `landlord` | Returns verified landlord profile (`landlord_id`, `owner_type`, `business_name`, `business_phone`, `registration_no`, `about`, timestamps) | `200 LandlordProfileResponseDto` (`404 LANDLORD_NOT_FOUND`) |
+
+---
+
 ## 5. Standard Error Envelope & Error Codes
 
 All error responses from `GlobalExceptionFilter` follow this JSON structure:
@@ -325,9 +343,13 @@ For `400 VALIDATION_ERROR`, `details` is an array of field issues:
 | `403` | `PASSWORD_RESET_UNAVAILABLE` | `/reset-password` | Show password reset unavailable message |
 | `404` | `USER_NOT_FOUND` | `/verify-email`, `/resend-otp` | Prompt user to check their email or register |
 | `404` | `SESSION_NOT_FOUND` | `DELETE /me/sessions/:sessionId` | Refresh the sessions list (session already revoked/expired) |
+| `404` | `PROFILE_NOT_FOUND` | `/me/profile*`, `/users/:userId/profile` | Redirect to profile onboarding (`PUT /me/profile`) if calling `/me/profile` |
+| `404` | `LANDLORD_NOT_FOUND` | `GET /me/landlord` | Show landlord record missing state |
 | `409` | `EMAIL_ALREADY_EXISTS` | `/register`, `/register/landlord` | Highlight `email` field (`details.field === "email"`) |
 | `409` | `USERNAME_ALREADY_EXISTS` | `/register`, `/register/landlord` | Highlight `user_name` field (`details.field === "user_name"`) |
+| `409` | `NATIONAL_ID_ALREADY_EXISTS` | `/register`, `/register/landlord` | Highlight `national_id` field (`details.field === "national_id"`) |
 | `409` | `REGISTRATION_NO_ALREADY_EXISTS` | `/register/landlord` | Highlight `registration_no` field (`details.field === "registration_no"`) |
+| `409` | `PHONE_NUMBER_ALREADY_EXISTS` | `PUT/PATCH /me/profile` | Highlight `phone_number` field (`details.field === "phone_number"`) |
 | `409` | `ACCOUNT_ALREADY_VERIFIED` | `/verify-email`, `/resend-otp` | Prompt user to sign in instead |
 
 ---
@@ -394,5 +416,5 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
 Keep these current implementation boundaries in mind during integration:
 
 1. **Temporary Fixed OTP (`"123456"`) & Dev Email Delivery:** Until a real SMTP/email provider is wired behind `VERIFICATION_EMAIL_PORT`, registration (`/auth/register`, `/auth/register/landlord`) and OTP resend (`/auth/resend-otp`) use the fixed testing OTP `"123456"`. In `NODE_ENV=development`, `DevVerificationEmailAdapter` also prints password reset URLs (`resetUrl` from `/auth/forgot-password`) to the **backend server logs** instead of sending a real email.
-2. **Global JWT Auth, `RolesGuard` & Profile Endpoints Active:** Global `JwtAuthGuard`, `RolesGuard` (with live DB role/status checks), `/me/sessions` (`GET`, `DELETE /:sessionId`, `DELETE`), and `/me/profile*` endpoints are live on `trunk`.
+2. **Global JWT Auth, `RolesGuard` & Profile Endpoints Active:** Global `JwtAuthGuard`, `RolesGuard` (with live DB role/status checks for `admin`, `moderator`, `staff`), `/me/sessions` (`GET`, `DELETE /:sessionId`, `DELETE`), `/me/profile*`, `/users/:userId/profile`, and `/me/landlord` endpoints are live on `trunk`. Completing `PUT /me/profile` activates `incomplete_profile` accounts to `active`.
 3. **Remaining Pending Auth Endpoints:** Username/email availability (`GET /users/check`), `PATCH /auth/password`, `PATCH /auth/email`, and Google OAuth (`/auth/oauth/google`, `/me/oauth/*`) are not implemented yet.
