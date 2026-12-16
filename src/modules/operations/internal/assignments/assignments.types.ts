@@ -1,5 +1,4 @@
 import type {
-  account_status,
   assignment_event_type,
   assignment_priority,
   assignment_work_status,
@@ -12,15 +11,6 @@ import type { StaffTransitionAction } from './domain/assignment-rules.js';
 export interface KeysetPage<T> {
   readonly items: readonly T[];
   readonly hasMore: boolean;
-}
-
-export interface StaffTargetRecord {
-  readonly staff_id: bigint;
-  readonly status: staff_status;
-  readonly staff_type: staff_type;
-  readonly users: {
-    readonly account_status: account_status;
-  };
 }
 
 export interface AssignmentSummaryRecord {
@@ -119,18 +109,6 @@ export interface ModeratorDashboardDataRecord {
   readonly activeStaffPreview: readonly DashboardStaffPreviewRecord[];
 }
 
-export interface CreateAssignmentRepoInput {
-  readonly staffId: bigint;
-  readonly assignedByModId?: bigint | undefined;
-  readonly actorUserId?: bigint | undefined;
-  readonly concernCode: concern_type;
-  readonly priority: assignment_priority;
-  readonly scheduledStart?: Date | undefined;
-  readonly scheduledEnd?: Date | undefined;
-  readonly dueAt?: Date | undefined;
-  readonly notes?: string | undefined;
-}
-
 export interface ListAssignmentsRepoInput {
   readonly concernCode?: concern_type | undefined;
   readonly workStatuses?: readonly assignment_work_status[] | undefined;
@@ -176,29 +154,12 @@ export interface UpdateAssignmentRepoInput {
   readonly notes?: string | null | undefined;
 }
 
-export interface ReassignAssignmentRepoInput {
-  readonly assignmentId: bigint;
-  readonly actorUserId: bigint;
-  readonly toStaffId: bigint;
-  readonly reason: string;
-  readonly rowVersion: number;
-  readonly scheduledStart?: Date | null | undefined;
-  readonly scheduledEnd?: Date | null | undefined;
-  readonly dueAt?: Date | null | undefined;
-}
-
 export interface CancelAssignmentRepoInput {
   readonly assignmentId: bigint;
   readonly actorUserId?: bigint | undefined;
   readonly closureReason: string;
   readonly rowVersion?: number | undefined;
   readonly idempotentIfCancelled?: boolean | undefined;
-}
-
-export interface CompleteAssignmentFromFacadeRepoInput {
-  readonly assignmentId: bigint;
-  readonly actorUserId?: bigint | undefined;
-  readonly outcomeSummary?: string | undefined;
 }
 
 export interface ListStaffAssignmentsSummaryRepoInput {

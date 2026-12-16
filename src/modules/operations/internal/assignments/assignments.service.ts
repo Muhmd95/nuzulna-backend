@@ -1,16 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
-import type { Prisma } from '../../../../generated/prisma/client.js';
-import {
-  assignment_priority,
-  type assignment_work_status,
-} from '../../../../generated/prisma/enums.js';
+import { type assignment_work_status } from '../../../../generated/prisma/enums.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type { AuthenticatedUser } from '../../../identity/public/auth.types.js';
 import type {
-  CancelStaffAssignmentInput,
-  CompleteStaffAssignmentInput,
-  CreateStaffAssignmentInput,
   ListStaffAssignmentsQuery,
   StaffAssignmentSummary,
 } from '../../public/operations.types.js';
@@ -32,14 +25,12 @@ import {
   AssignmentEventItemDto,
   AssignmentItemDto,
   type CancelAssignmentDto,
-  type CreateAssignmentDto,
   type ListAssignmentEventsQueryDto,
   ListAssignmentEventsResponseDto,
   type ListAssignmentsQueryDto,
   ListAssignmentsResponseDto,
   type ListMyAssignmentsQueryDto,
   ModeratorDashboardResponseDto,
-  type ReassignAssignmentDto,
   type StaffCompleteAssignmentDto,
   StaffDashboardResponseDto,
   type StaffNoShowAssignmentDto,
@@ -104,113 +95,11 @@ export class AssignmentsService {
     } satisfies StaffDashboardResponseDto);
   }
 
-  async createAssignment(
-    actor: AuthenticatedUser,
-    dto: CreateAssignmentDto,
-  ): Promise<AssignmentItemDto> {
-    const modId = BigInt(actor.userId);
-    const created = await this.repository.createAssignment({
-      staffId: BigInt(dto.staff_id),
-      assignedByModId: modId,
-      actorUserId: modId,
-      concernCode: dto.concern_code,
-      priority: dto.priority,
-      ...(dto.scheduled_start !== undefined
-        ? { scheduledStart: new Date(dto.scheduled_start) }
-        : {}),
-      ...(dto.scheduled_end !== undefined
-        ? { scheduledEnd: new Date(dto.scheduled_end) }
-        : {}),
-      ...(dto.due_at !== undefined ? { dueAt: new Date(dto.due_at) } : {}),
-      ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
-    });
-
-    this.logger.log(
-      {
-        actorUserId: actor.userId,
-        assignmentId: created.assignment_id.toString(),
-        staffId: dto.staff_id,
-        concernCode: dto.concern_code,
-      },
-      'Moderator created staff assignment',
-    );
-    return toAssignmentItem(created);
-  }
-
-  async createAssignmentFromFacade(
-    input: CreateStaffAssignmentInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<StaffAssignmentSummary> {
-    const created = await this.repository.createAssignment(
-      {
-        staffId: input.staffId,
-        concernCode: input.concernCode,
-        priority: input.priority ?? assignment_priority.normal,
-        ...(input.assignedByModId !== undefined
-          ? { assignedByModId: input.assignedByModId }
-          : {}),
-        ...(input.actorUserId !== undefined
-          ? { actorUserId: input.actorUserId }
-          : {}),
-        ...(input.scheduledStart !== undefined
-          ? { scheduledStart: input.scheduledStart }
-          : {}),
-        ...(input.scheduledEnd !== undefined
-          ? { scheduledEnd: input.scheduledEnd }
-          : {}),
-        ...(input.dueAt !== undefined ? { dueAt: input.dueAt } : {}),
-        ...(input.notes !== undefined ? { notes: input.notes } : {}),
-      },
-      tx,
-    );
-
-    return toAssignmentSummary(created);
-  }
-
   async getAssignmentSummary(
     assignmentId: bigint,
   ): Promise<StaffAssignmentSummary | null> {
     const result = await this.repository.findAssignmentById(assignmentId);
     return result ? toAssignmentSummary(result.assignment) : null;
-  }
-
-  async cancelAssignmentFromFacade(
-    input: CancelStaffAssignmentInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<StaffAssignmentSummary> {
-    const updated = await this.repository.cancelAssignment(
-      {
-        assignmentId: input.assignmentId,
-        closureReason: input.closureReason,
-        idempotentIfCancelled: true,
-        ...(input.actorUserId !== undefined
-          ? { actorUserId: input.actorUserId }
-          : {}),
-      },
-      tx,
-    );
-
-    return toAssignmentSummary(updated);
-  }
-
-  async completeAssignmentFromFacade(
-    input: CompleteStaffAssignmentInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<StaffAssignmentSummary> {
-    const updated = await this.repository.completeAssignmentFromFacade(
-      {
-        assignmentId: input.assignmentId,
-        ...(input.actorUserId !== undefined
-          ? { actorUserId: input.actorUserId }
-          : {}),
-        ...(input.outcomeSummary !== undefined
-          ? { outcomeSummary: input.outcomeSummary }
-          : {}),
-      },
-      tx,
-    );
-
-    return toAssignmentSummary(updated);
   }
 
   async listStaffAssignmentsForFacade(
@@ -357,47 +246,6 @@ export class AssignmentsService {
     this.logger.log(
       { actorUserId: actor.userId, assignmentId },
       'Moderator updated assignment details',
-    );
-    return toAssignmentItem(updated);
-  }
-
-  async reassignAssignment(
-    actor: AuthenticatedUser,
-    assignmentId: string,
-    dto: ReassignAssignmentDto,
-  ): Promise<AssignmentItemDto> {
-    const updated = await this.repository.reassignAssignment({
-      assignmentId: BigInt(assignmentId),
-      actorUserId: BigInt(actor.userId),
-      toStaffId: BigInt(dto.to_staff_id),
-      reason: dto.reason,
-      rowVersion: dto.row_version,
-      ...(dto.scheduled_start !== undefined
-        ? {
-            scheduledStart:
-              dto.scheduled_start === null
-                ? null
-                : new Date(dto.scheduled_start),
-          }
-        : {}),
-      ...(dto.scheduled_end !== undefined
-        ? {
-            scheduledEnd:
-              dto.scheduled_end === null ? null : new Date(dto.scheduled_end),
-          }
-        : {}),
-      ...(dto.due_at !== undefined
-        ? { dueAt: dto.due_at === null ? null : new Date(dto.due_at) }
-        : {}),
-    });
-
-    this.logger.log(
-      {
-        actorUserId: actor.userId,
-        assignmentId,
-        toStaffId: dto.to_staff_id,
-      },
-      'Moderator reassigned staff assignment',
     );
     return toAssignmentItem(updated);
   }

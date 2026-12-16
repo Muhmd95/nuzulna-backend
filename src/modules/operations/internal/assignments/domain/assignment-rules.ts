@@ -27,14 +27,6 @@ export const NEEDS_REASSIGN_STATUSES: readonly assignment_work_status[] = [
   assignment_work_status.no_show,
 ];
 
-export const REASSIGNABLE_STATUSES: readonly assignment_work_status[] = [
-  assignment_work_status.assigned,
-  assignment_work_status.accepted,
-  assignment_work_status.in_progress,
-  assignment_work_status.declined,
-  assignment_work_status.no_show,
-];
-
 export const CANCELLABLE_STATUSES: readonly assignment_work_status[] = [
   assignment_work_status.assigned,
   assignment_work_status.accepted,
@@ -42,9 +34,6 @@ export const CANCELLABLE_STATUSES: readonly assignment_work_status[] = [
   assignment_work_status.declined,
   assignment_work_status.no_show,
 ];
-
-export const FACADE_COMPLETABLE_STATUSES: readonly assignment_work_status[] =
-  ACTIVE_WORK_STATUSES;
 
 export type StaffTransitionAction =
   'accept' | 'decline' | 'start' | 'complete' | 'no_show';
@@ -100,23 +89,9 @@ export function canStaffTransition(
   return STAFF_TRANSITION_RULES[action].from.includes(currentStatus);
 }
 
-/** Returns whether a moderator can reassign an assignment in its current status. */
-export function canReassignFromStatus(
-  currentStatus: assignment_work_status,
-): boolean {
-  return REASSIGNABLE_STATUSES.includes(currentStatus);
-}
-
 /** Returns whether a moderator can cancel an assignment in its current status. */
 export function canCancelFromStatus(
   currentStatus: assignment_work_status,
 ): boolean {
   return CANCELLABLE_STATUSES.includes(currentStatus);
-}
-
-/** Returns whether a facade caller can complete an assignment in its current status. */
-export function canCompleteFromFacadeStatus(
-  currentStatus: assignment_work_status,
-): boolean {
-  return FACADE_COMPLETABLE_STATUSES.includes(currentStatus);
 }

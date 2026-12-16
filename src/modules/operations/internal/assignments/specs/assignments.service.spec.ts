@@ -59,14 +59,11 @@ describe('AssignmentsService', () => {
   function createSut() {
     const repositoryMock = {
       getModeratorDashboardData: vi.fn(),
-      createAssignment: vi.fn(),
       findAssignments: vi.fn(),
       findAssignmentSummariesByStaff: vi.fn(),
       findAssignmentById: vi.fn(),
       updateAssignment: vi.fn(),
-      reassignAssignment: vi.fn(),
       cancelAssignment: vi.fn(),
-      completeAssignmentFromFacade: vi.fn(),
       transitionAssignmentByStaff: vi.fn(),
       findAssignmentEvents: vi.fn(),
     };
@@ -152,30 +149,6 @@ describe('AssignmentsService', () => {
     });
   });
 
-  it('creates an assignment and maps string IDs and ISO dates', async () => {
-    const { service, repositoryMock } = createSut();
-    repositoryMock.createAssignment.mockResolvedValue(makeAssignmentRecord());
-
-    const created = await service.createAssignment(MOD_ACTOR, {
-      staff_id: '18',
-      concern_code: 'verification',
-      priority: 'high',
-      notes: 'Check kitchen',
-    });
-
-    expect(repositoryMock.createAssignment).toHaveBeenCalledWith({
-      staffId: 18n,
-      assignedByModId: 10n,
-      actorUserId: 10n,
-      concernCode: 'verification',
-      priority: 'high',
-      notes: 'Check kitchen',
-    });
-    expect(created.assignment_id).toBe('45');
-    expect(created.staff_name).toBe('Karim Hassan');
-    expect(created.assigned_by_mod_id).toBe('10');
-  });
-
   it('blocks staff members from viewing assignments belonging to another staff member', async () => {
     const { service, repositoryMock } = createSut();
     repositoryMock.findAssignmentById.mockResolvedValue({
@@ -233,52 +206,8 @@ describe('AssignmentsService', () => {
     expect(completed.row_version).toBe(4);
   });
 
-  it('cancels, completes, and lists staff assignments for OperationsFacade', async () => {
+  it('lists staff assignments for OperationsFacade', async () => {
     const { service, repositoryMock } = createSut();
-    const fakeTx = {} as never;
-
-    repositoryMock.cancelAssignment.mockResolvedValue(
-      makeAssignmentRecord({ work_status: 'cancelled', row_version: 2 }),
-    );
-    const cancelled = await service.cancelAssignmentFromFacade(
-      {
-        assignmentId: 45n,
-        actorUserId: 10n,
-        closureReason: 'Verification request withdrawn',
-      },
-      fakeTx,
-    );
-    expect(repositoryMock.cancelAssignment).toHaveBeenCalledWith(
-      {
-        assignmentId: 45n,
-        actorUserId: 10n,
-        closureReason: 'Verification request withdrawn',
-        idempotentIfCancelled: true,
-      },
-      fakeTx,
-    );
-    expect(cancelled.workStatus).toBe('cancelled');
-
-    repositoryMock.completeAssignmentFromFacade.mockResolvedValue(
-      makeAssignmentRecord({ work_status: 'completed', row_version: 3 }),
-    );
-    const completed = await service.completeAssignmentFromFacade(
-      {
-        assignmentId: 45n,
-        actorUserId: 18n,
-        outcomeSummary: 'Verification passed',
-      },
-      fakeTx,
-    );
-    expect(repositoryMock.completeAssignmentFromFacade).toHaveBeenCalledWith(
-      {
-        assignmentId: 45n,
-        actorUserId: 18n,
-        outcomeSummary: 'Verification passed',
-      },
-      fakeTx,
-    );
-    expect(completed.workStatus).toBe('completed');
 
     repositoryMock.findAssignmentSummariesByStaff.mockResolvedValue([
       makeAssignmentRecord({ assignment_id: 45n, work_status: 'assigned' }),

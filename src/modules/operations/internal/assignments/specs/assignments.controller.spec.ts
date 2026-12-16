@@ -4,11 +4,9 @@ import { AssignmentsController } from '../assignments.controller.js';
 import type { AssignmentsService } from '../assignments.service.js';
 import type {
   CancelAssignmentDto,
-  CreateAssignmentDto,
   ListAssignmentEventsQueryDto,
   ListAssignmentsQueryDto,
   ListMyAssignmentsQueryDto,
-  ReassignAssignmentDto,
   StaffCompleteAssignmentDto,
   StaffNoShowAssignmentDto,
   StaffTransitionReasonDto,
@@ -36,11 +34,9 @@ describe('AssignmentsController', () => {
       getDashboard: vi.fn(),
       getStaffDashboard: vi.fn(),
       listMyAssignments: vi.fn(),
-      createAssignment: vi.fn(),
       listAssignments: vi.fn(),
       getAssignmentById: vi.fn(),
       updateAssignment: vi.fn(),
-      reassignAssignment: vi.fn(),
       cancelAssignment: vi.fn(),
       listAssignmentEvents: vi.fn(),
       acceptAssignment: vi.fn(),
@@ -57,21 +53,11 @@ describe('AssignmentsController', () => {
 
   it('delegates moderator dashboard and dispatch endpoints to AssignmentsService', async () => {
     const { controller, serviceMock } = createSut();
-    const createDto = {
-      staff_id: '18',
-      concern_code: 'verification',
-      priority: 'normal',
-    } as CreateAssignmentDto;
     const listQuery = { limit: 20 } as ListAssignmentsQueryDto;
     const updateDto = {
       row_version: 1,
       priority: 'high',
     } as UpdateAssignmentDto;
-    const reassignDto = {
-      to_staff_id: '22',
-      reason: 'Unavailable',
-      row_version: 1,
-    } as ReassignAssignmentDto;
     const cancelDto = {
       closure_reason: 'Withdrawn',
       row_version: 2,
@@ -80,18 +66,12 @@ describe('AssignmentsController', () => {
 
     await controller.getDashboard(MOD_ACTOR);
     await controller.getStaffDashboard(STAFF_ACTOR);
-    await controller.createAssignment(MOD_ACTOR, createDto);
     await controller.listAssignments(MOD_ACTOR, listQuery);
     await controller.getAssignmentById(MOD_ACTOR, { assignmentId: '45' });
     await controller.updateAssignment(
       MOD_ACTOR,
       { assignmentId: '45' },
       updateDto,
-    );
-    await controller.reassignAssignment(
-      MOD_ACTOR,
-      { assignmentId: '45' },
-      reassignDto,
     );
     await controller.cancelAssignment(
       MOD_ACTOR,
@@ -105,10 +85,6 @@ describe('AssignmentsController', () => {
     );
 
     expect(serviceMock.getDashboard).toHaveBeenCalledWith(MOD_ACTOR);
-    expect(serviceMock.createAssignment).toHaveBeenCalledWith(
-      MOD_ACTOR,
-      createDto,
-    );
     expect(serviceMock.listAssignments).toHaveBeenCalledWith(
       MOD_ACTOR,
       listQuery,
@@ -118,11 +94,6 @@ describe('AssignmentsController', () => {
       MOD_ACTOR,
       '45',
       updateDto,
-    );
-    expect(serviceMock.reassignAssignment).toHaveBeenCalledWith(
-      MOD_ACTOR,
-      '45',
-      reassignDto,
     );
     expect(serviceMock.cancelAssignment).toHaveBeenCalledWith(
       MOD_ACTOR,
