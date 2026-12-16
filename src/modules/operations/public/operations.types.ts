@@ -12,30 +12,6 @@ export type AssignmentPriority = assignment_priority;
 export type StaffSpecialization = staff_type;
 export type StaffStatus = staff_status;
 
-export interface CreateStaffAssignmentInput {
-  readonly staffId: bigint;
-  readonly concernCode: ConcernCode;
-  readonly assignedByModId?: bigint | undefined;
-  readonly actorUserId?: bigint | undefined;
-  readonly priority?: AssignmentPriority | undefined;
-  readonly scheduledStart?: Date | undefined;
-  readonly scheduledEnd?: Date | undefined;
-  readonly dueAt?: Date | undefined;
-  readonly notes?: string | undefined;
-}
-
-export interface CancelStaffAssignmentInput {
-  readonly assignmentId: bigint;
-  readonly actorUserId?: bigint | undefined;
-  readonly closureReason: string;
-}
-
-export interface CompleteStaffAssignmentInput {
-  readonly assignmentId: bigint;
-  readonly actorUserId?: bigint | undefined;
-  readonly outcomeSummary?: string | undefined;
-}
-
 export interface ListStaffAssignmentsQuery {
   readonly staffId: bigint;
   readonly concernCode?: ConcernCode | undefined;

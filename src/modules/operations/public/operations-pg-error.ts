@@ -50,6 +50,24 @@ export function throwIfOperationsPgRaiseError(error: unknown): void {
         'INVALID_SCHEDULE_WINDOW',
         'scheduled_end must be after scheduled_start.',
       );
+    case 'ASSIGNMENT_NOT_FOUND':
+      throw DomainError.notFound(
+        'ASSIGNMENT_NOT_FOUND',
+        'Assignment not found.',
+      );
+    case 'ASSIGNMENT_VERSION_CONFLICT':
+      throw DomainError.conflict(
+        'ASSIGNMENT_VERSION_CONFLICT',
+        'Assignment has been modified; refresh and retry.',
+      );
+    case 'INVALID_ASSIGNMENT_TRANSITION':
+      if (arg1 && arg2) {
+        throw DomainError.conflict(
+          'INVALID_ASSIGNMENT_TRANSITION',
+          `Cannot ${arg1} assignment in '${arg2}' status.`,
+        );
+      }
+      return;
     default:
       return;
   }

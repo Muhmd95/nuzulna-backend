@@ -6,9 +6,6 @@ import { OperationsFacade } from './operations.facade.js';
 describe('OperationsFacade', () => {
   function createSut() {
     const assignmentsMock = {
-      createAssignmentFromFacade: vi.fn(),
-      cancelAssignmentFromFacade: vi.fn(),
-      completeAssignmentFromFacade: vi.fn(),
       getAssignmentSummary: vi.fn(),
       listStaffAssignmentsForFacade: vi.fn(),
     };
@@ -24,9 +21,8 @@ describe('OperationsFacade', () => {
     return { facade, assignmentsMock, schedulesMock };
   }
 
-  it('delegates create, cancel, complete, summary, staff list, and availability calls', async () => {
+  it('delegates summary, staff assignment list, and availability calls', async () => {
     const { facade, assignmentsMock, schedulesMock } = createSut();
-    const fakeTx = {} as never;
     const summary = {
       assignmentId: 45n,
       concernCode: 'verification' as const,
@@ -40,53 +36,9 @@ describe('OperationsFacade', () => {
       rowVersion: 1,
     };
 
-    assignmentsMock.createAssignmentFromFacade.mockResolvedValue(summary);
-    assignmentsMock.cancelAssignmentFromFacade.mockResolvedValue({
-      ...summary,
-      workStatus: 'cancelled',
-      rowVersion: 2,
-    });
-    assignmentsMock.completeAssignmentFromFacade.mockResolvedValue({
-      ...summary,
-      workStatus: 'completed',
-      rowVersion: 2,
-    });
     assignmentsMock.getAssignmentSummary.mockResolvedValue(summary);
     assignmentsMock.listStaffAssignmentsForFacade.mockResolvedValue([summary]);
     schedulesMock.getStaffAvailability.mockResolvedValue([]);
-
-    await expect(
-      facade.createAssignment(
-        { staffId: 18n, concernCode: 'verification', assignedByModId: 10n },
-        fakeTx,
-      ),
-    ).resolves.toEqual(summary);
-    expect(assignmentsMock.createAssignmentFromFacade).toHaveBeenCalledWith(
-      { staffId: 18n, concernCode: 'verification', assignedByModId: 10n },
-      fakeTx,
-    );
-
-    await expect(
-      facade.cancelAssignment(
-        { assignmentId: 45n, actorUserId: 10n, closureReason: 'Withdrawn' },
-        fakeTx,
-      ),
-    ).resolves.toMatchObject({ workStatus: 'cancelled' });
-    expect(assignmentsMock.cancelAssignmentFromFacade).toHaveBeenCalledWith(
-      { assignmentId: 45n, actorUserId: 10n, closureReason: 'Withdrawn' },
-      fakeTx,
-    );
-
-    await expect(
-      facade.completeAssignment(
-        { assignmentId: 45n, actorUserId: 18n, outcomeSummary: 'Passed' },
-        fakeTx,
-      ),
-    ).resolves.toMatchObject({ workStatus: 'completed' });
-    expect(assignmentsMock.completeAssignmentFromFacade).toHaveBeenCalledWith(
-      { assignmentId: 45n, actorUserId: 18n, outcomeSummary: 'Passed' },
-      fakeTx,
-    );
 
     await expect(facade.getAssignmentSummary(45n)).resolves.toEqual(summary);
     expect(assignmentsMock.getAssignmentSummary).toHaveBeenCalledWith(45n);
