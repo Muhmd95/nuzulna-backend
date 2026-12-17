@@ -11,6 +11,9 @@ import { UsersRepository } from '../src/modules/identity/internal/users/users.re
 import { AssignmentsRepository } from '../src/modules/operations/internal/assignments/assignments.repository.js';
 import { SchedulesRepository } from '../src/modules/operations/internal/schedules/schedules.repository.js';
 import { InventoryRepository } from '../src/modules/properties/internal/inventory/inventory.repository.js';
+import { ContractsRepository } from '../src/modules/rentals/internal/contracts/contracts.repository.js';
+import { PeopleReviewsRepository } from '../src/modules/reviews/internal/people-reviews/people-reviews.repository.js';
+import { PropertyReviewsRepository } from '../src/modules/reviews/internal/property-reviews/property-reviews.repository.js';
 import {
   CurrentUser,
   Public,
@@ -1614,5 +1617,667 @@ describe('Properties Inventory (e2e)', () => {
         },
       ],
     });
+  });
+});
+
+describe('Reviews API (e2e)', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+
+  const prismaFindUserMock = vi.fn();
+  const apartmentExistsMock = vi.fn();
+  const findPublicUserSummariesMock = vi.fn();
+  const getContractReviewContextMock = vi.fn();
+  const hasOverlappingCompletedContractMock = vi.fn();
+
+  const createPropertyReviewMock = vi.fn();
+  const findPropertyReviewByIdMock = vi.fn();
+  const findApartmentPropertyReviewsKeysetMock = vi.fn();
+  const findMyPropertyReviewsKeysetMock = vi.fn();
+  const findModerationPropertyReviewsKeysetMock = vi.fn();
+  const updatePropertyReviewMock = vi.fn();
+  const deletePropertyReviewMock = vi.fn();
+  const getApartmentRatingSummaryMock = vi.fn();
+
+  const createPersonReviewMock = vi.fn();
+  const findPersonReviewByIdMock = vi.fn();
+  const findUserPersonReviewsKeysetMock = vi.fn();
+  const findMyPersonReviewsKeysetMock = vi.fn();
+  const findModerationPersonReviewsKeysetMock = vi.fn();
+  const updatePersonReviewMock = vi.fn();
+  const deletePersonReviewMock = vi.fn();
+  const getUserRatingSummaryMock = vi.fn();
+
+  const ts = new Date('2026-12-15T10:00:00.000Z');
+  const samplePropertyReview = {
+    review_id: 101n,
+    contract_id: 500n,
+    rating: new Prisma.Decimal('4.5'),
+    comment: 'Clean and quiet apartment',
+    condition_rating: 5,
+    accuracy_rating: 4,
+    cleanliness_rating: 5,
+    noise_rating: 4,
+    created_at: ts,
+    updated_at: ts,
+    contracts: {
+      rental_applications: {
+        user_id: 42n,
+        listing_id: 77n,
+        listings: {
+          apartment_id: 50n,
+        },
+      },
+    },
+  };
+
+  const samplePersonReview = {
+    review_id: 201n,
+    reviewed_user_id: 88n,
+    contract_id: 500n,
+    rating: new Prisma.Decimal('4.5'),
+    comment: 'Respectful housemate',
+    communication_rating: 5,
+    respect_rating: 5,
+    cleanliness_rating: 4,
+    rules_adherence_rating: 4,
+    created_at: ts,
+    updated_at: ts,
+    contracts: {
+      rental_applications: {
+        user_id: 42n,
+        listings: {
+          apartment_id: 50n,
+        },
+      },
+    },
+  };
+
+  const sampleContractContext = {
+    id: 500n,
+    status: 'completed' as const,
+    planned_start: new Date('2026-09-01T00:00:00.000Z'),
+    planned_end: new Date('2026-12-01T00:00:00.000Z'),
+    rental_applications: {
+      user_id: 42n,
+      listing_id: 77n,
+      listings: {
+        apartment_id: 50n,
+        apartments: {
+          landlord_id: 10n,
+        },
+      },
+    },
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+
+    prismaFindUserMock.mockImplementation(
+      ({ where }: { where: { user_id: bigint } }) => {
+        if (where.user_id === 20n) {
+          return Promise.resolve({
+            role_type: 'moderator',
+            account_status: 'active',
+            admins: null,
+            moderators: { moderator_id: 20n },
+            staff: null,
+          });
+        }
+        return Promise.resolve({
+          role_type: 'admin',
+          account_status: 'active',
+          admins: { admin_id: where.user_id },
+          moderators: null,
+          staff: null,
+        });
+      },
+    );
+
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(PrismaService)
+      .useValue({
+        users: { findUnique: prismaFindUserMock },
+      })
+      .overrideProvider(InventoryRepository)
+      .useValue({
+        apartmentExists: apartmentExistsMock,
+      })
+      .overrideProvider(UsersRepository)
+      .useValue({
+        findPublicUserSummaries: findPublicUserSummariesMock,
+      })
+      .overrideProvider(ContractsRepository)
+      .useValue({
+        getContractReviewContext: getContractReviewContextMock,
+        hasOverlappingCompletedContract: hasOverlappingCompletedContractMock,
+      })
+      .overrideProvider(PropertyReviewsRepository)
+      .useValue({
+        createPropertyReview: createPropertyReviewMock,
+        findPropertyReviewById: findPropertyReviewByIdMock,
+        findApartmentPropertyReviewsKeyset:
+          findApartmentPropertyReviewsKeysetMock,
+        findMyPropertyReviewsKeyset: findMyPropertyReviewsKeysetMock,
+        findModerationPropertyReviewsKeyset:
+          findModerationPropertyReviewsKeysetMock,
+        updatePropertyReview: updatePropertyReviewMock,
+        deletePropertyReview: deletePropertyReviewMock,
+        getApartmentRatingSummary: getApartmentRatingSummaryMock,
+      })
+      .overrideProvider(PeopleReviewsRepository)
+      .useValue({
+        createPersonReview: createPersonReviewMock,
+        findPersonReviewById: findPersonReviewByIdMock,
+        findUserPersonReviewsKeyset: findUserPersonReviewsKeysetMock,
+        findMyPersonReviewsKeyset: findMyPersonReviewsKeysetMock,
+        findModerationPersonReviewsKeyset:
+          findModerationPersonReviewsKeysetMock,
+        updatePersonReview: updatePersonReviewMock,
+        deletePersonReview: deletePersonReviewMock,
+        getUserRatingSummary: getUserRatingSummaryMock,
+      })
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    configureHttp(app);
+    await app.init();
+    jwtService = app.get(JwtService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  async function tokenFor(
+    role: 'standard' | 'landlord' | 'moderator' | 'admin',
+    userId: string,
+  ): Promise<string> {
+    return jwtService.signAsync({
+      sub: userId,
+      user_id: userId,
+      session_id: '11111111-1111-4111-8111-111111111111',
+      roles: [role],
+    });
+  }
+
+  it('serves @Public() property and people review reads and maps missing targets to 404', async () => {
+    apartmentExistsMock.mockResolvedValueOnce(true);
+    findApartmentPropertyReviewsKeysetMock.mockResolvedValueOnce({
+      items: [samplePropertyReview],
+      nextCursor: null,
+    });
+    findPublicUserSummariesMock.mockResolvedValueOnce([
+      {
+        user_id: 42n,
+        user_name: 'nour',
+        profiles: {
+          display_name: 'Nour',
+          profile_picture_url: null,
+          rating_value: null,
+        },
+      },
+    ]);
+
+    const propListRes = await request(app.getHttpServer())
+      .get('/api/v1/reviews/property-reviews/apartments/50')
+      .expect(200);
+    expect(propListRes.body).toMatchObject({
+      items: [
+        {
+          review_id: '101',
+          apartment_id: '50',
+          rating: 4.5,
+          author: { user_id: '42', display_name: 'Nour' },
+        },
+      ],
+      next_cursor: null,
+      has_more: false,
+    });
+
+    apartmentExistsMock.mockResolvedValueOnce(false);
+    const missingAptRes = await request(app.getHttpServer())
+      .get('/api/v1/reviews/property-reviews/apartments/999/summary')
+      .expect(404);
+    expect(missingAptRes.body.errorCode).toBe('APARTMENT_NOT_FOUND');
+
+    apartmentExistsMock.mockResolvedValueOnce(true);
+    getApartmentRatingSummaryMock.mockResolvedValueOnce({
+      average_rating: 4.5,
+      review_count: 1,
+      averages: { condition: 5, accuracy: 4, cleanliness: 5, noise: 4 },
+    });
+    const aptSummaryRes = await request(app.getHttpServer())
+      .get('/api/v1/reviews/property-reviews/apartments/50/summary')
+      .expect(200);
+    expect(aptSummaryRes.body).toEqual({
+      apartment_id: '50',
+      average_rating: 4.5,
+      review_count: 1,
+      averages: { condition: 5, accuracy: 4, cleanliness: 5, noise: 4 },
+    });
+
+    findPropertyReviewByIdMock.mockResolvedValueOnce(null);
+    const missingPropReviewRes = await request(app.getHttpServer())
+      .get('/api/v1/reviews/property-reviews/999')
+      .expect(404);
+    expect(missingPropReviewRes.body.errorCode).toBe(
+      'PROPERTY_REVIEW_NOT_FOUND',
+    );
+
+    findPublicUserSummariesMock.mockResolvedValueOnce([
+      {
+        user_id: 88n,
+        user_name: 'salma',
+        profiles: {
+          display_name: 'Salma',
+          profile_picture_url: null,
+          rating_value: null,
+        },
+      },
+    ]);
+    getUserRatingSummaryMock.mockResolvedValueOnce({
+      user_id: 88n,
+      average_rating: new Prisma.Decimal('4.50'),
+      review_count: 1,
+      communication: 5,
+      respect: 5,
+      cleanliness: 4,
+      rules_adherence: 4,
+    });
+    const userSummaryRes = await request(app.getHttpServer())
+      .get('/api/v1/reviews/people-reviews/users/88/summary')
+      .expect(200);
+    expect(userSummaryRes.body).toEqual({
+      user_id: '88',
+      average_rating: 4.5,
+      review_count: 1,
+      averages: {
+        communication: 5,
+        respect: 5,
+        cleanliness: 4,
+        rules_adherence: 4,
+      },
+    });
+
+    findPublicUserSummariesMock.mockResolvedValueOnce([]);
+    const missingUserRes = await request(app.getHttpServer())
+      .get('/api/v1/reviews/people-reviews/users/999')
+      .expect(404);
+    expect(missingUserRes.body.errorCode).toBe('USER_NOT_FOUND');
+
+    findPersonReviewByIdMock.mockResolvedValueOnce(samplePersonReview);
+    findPublicUserSummariesMock.mockResolvedValueOnce([
+      {
+        user_id: 42n,
+        user_name: 'nour',
+        profiles: {
+          display_name: 'Nour',
+          profile_picture_url: null,
+          rating_value: null,
+        },
+      },
+      {
+        user_id: 88n,
+        user_name: 'salma',
+        profiles: {
+          display_name: 'Salma',
+          profile_picture_url: null,
+          rating_value: null,
+        },
+      },
+    ]);
+    const personDetailRes = await request(app.getHttpServer())
+      .get('/api/v1/reviews/people-reviews/201')
+      .expect(200);
+    expect(personDetailRes.body).toMatchObject({
+      review_id: '201',
+      reviewed_user_id: '88',
+      author: { user_id: '42', display_name: 'Nour' },
+      reviewed_user: { user_id: '88', display_name: 'Salma' },
+    });
+  });
+
+  it('enforces JwtAuthGuard, RolesGuard, static route precedence, and Zod validation on review routes', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/reviews/property-reviews')
+      .send({})
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/api/v1/reviews/property-reviews/me')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/api/v1/reviews/property-reviews/moderation')
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/reviews/people-reviews')
+      .send({})
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/api/v1/reviews/people-reviews/me')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/api/v1/reviews/people-reviews/moderation')
+      .expect(401);
+
+    const standardToken = await tokenFor('standard', '42');
+    const landlordToken = await tokenFor('landlord', '10');
+    const modToken = await tokenFor('moderator', '20');
+
+    await request(app.getHttpServer())
+      .post('/api/v1/reviews/property-reviews')
+      .set('Authorization', `Bearer ${landlordToken}`)
+      .send({})
+      .expect(403);
+    await request(app.getHttpServer())
+      .post('/api/v1/reviews/people-reviews')
+      .set('Authorization', `Bearer ${landlordToken}`)
+      .send({})
+      .expect(403);
+    await request(app.getHttpServer())
+      .get('/api/v1/reviews/property-reviews/moderation')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .expect(403);
+    await request(app.getHttpServer())
+      .get('/api/v1/reviews/people-reviews/moderation')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .expect(403);
+
+    findMyPropertyReviewsKeysetMock.mockResolvedValueOnce({
+      items: [],
+      nextCursor: null,
+    });
+    await request(app.getHttpServer())
+      .get('/api/v1/reviews/property-reviews/me')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .expect(200);
+
+    findMyPersonReviewsKeysetMock.mockResolvedValueOnce({
+      items: [],
+      nextCursor: null,
+    });
+    await request(app.getHttpServer())
+      .get('/api/v1/reviews/people-reviews/me')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .expect(200);
+
+    findModerationPropertyReviewsKeysetMock.mockResolvedValueOnce({
+      items: [],
+      nextCursor: null,
+    });
+    await request(app.getHttpServer())
+      .get('/api/v1/reviews/property-reviews/moderation')
+      .set('Authorization', `Bearer ${modToken}`)
+      .expect(200);
+
+    findModerationPersonReviewsKeysetMock.mockResolvedValueOnce({
+      items: [],
+      nextCursor: null,
+    });
+    await request(app.getHttpServer())
+      .get('/api/v1/reviews/people-reviews/moderation')
+      .set('Authorization', `Bearer ${modToken}`)
+      .expect(200);
+
+    const invalidPropCreateRes = await request(app.getHttpServer())
+      .post('/api/v1/reviews/property-reviews')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({
+        contract_id: '500',
+        condition_rating: 6,
+        accuracy_rating: 4,
+        cleanliness_rating: 4,
+        noise_rating: 4,
+      })
+      .expect(400);
+    expect(invalidPropCreateRes.body.errorCode).toBe('VALIDATION_ERROR');
+
+    const invalidCursorRes = await request(app.getHttpServer())
+      .get(
+        '/api/v1/reviews/property-reviews/apartments/50?after_created_at=2026-12-01T00:00:00.000Z',
+      )
+      .expect(400);
+    expect(invalidCursorRes.body.errorCode).toBe('VALIDATION_ERROR');
+
+    const invalidModRangeRes = await request(app.getHttpServer())
+      .get(
+        '/api/v1/reviews/property-reviews/moderation?min_rating=4&max_rating=2',
+      )
+      .set('Authorization', `Bearer ${modToken}`)
+      .expect(400);
+    expect(invalidModRangeRes.body.errorCode).toBe('VALIDATION_ERROR');
+
+    const invalidEmptyPatchRes = await request(app.getHttpServer())
+      .patch('/api/v1/reviews/people-reviews/201')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({})
+      .expect(400);
+    expect(invalidEmptyPatchRes.body.errorCode).toBe('VALIDATION_ERROR');
+
+    const invalidParamRes = await request(app.getHttpServer())
+      .get('/api/v1/reviews/people-reviews/users/not-an-id')
+      .expect(400);
+    expect(invalidParamRes.body.errorCode).toBe('VALIDATION_ERROR');
+  });
+
+  it('handles property review create, DomainError mapping, update, and 204 delete', async () => {
+    const standardToken = await tokenFor('standard', '42');
+    const otherStandardToken = await tokenFor('standard', '99');
+    const modToken = await tokenFor('moderator', '20');
+
+    getContractReviewContextMock.mockResolvedValueOnce(null);
+    const missingContractRes = await request(app.getHttpServer())
+      .post('/api/v1/reviews/property-reviews')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({
+        contract_id: '500',
+        condition_rating: 5,
+        accuracy_rating: 4,
+        cleanliness_rating: 5,
+        noise_rating: 4,
+      })
+      .expect(404);
+    expect(missingContractRes.body.errorCode).toBe('CONTRACT_NOT_FOUND');
+
+    getContractReviewContextMock.mockResolvedValueOnce({
+      ...sampleContractContext,
+      status: 'active' as const,
+    });
+    const activeContractRes = await request(app.getHttpServer())
+      .post('/api/v1/reviews/property-reviews')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({
+        contract_id: '500',
+        condition_rating: 5,
+        accuracy_rating: 4,
+        cleanliness_rating: 5,
+        noise_rating: 4,
+      })
+      .expect(422);
+    expect(activeContractRes.body.errorCode).toBe('CONTRACT_NOT_COMPLETED');
+
+    getContractReviewContextMock.mockResolvedValueOnce(sampleContractContext);
+    createPropertyReviewMock.mockRejectedValueOnce(
+      DomainError.conflict(
+        'PROPERTY_REVIEW_ALREADY_EXISTS',
+        'A property review already exists for this contract.',
+      ),
+    );
+    const dupRes = await request(app.getHttpServer())
+      .post('/api/v1/reviews/property-reviews')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({
+        contract_id: '500',
+        condition_rating: 5,
+        accuracy_rating: 4,
+        cleanliness_rating: 5,
+        noise_rating: 4,
+      })
+      .expect(409);
+    expect(dupRes.body.errorCode).toBe('PROPERTY_REVIEW_ALREADY_EXISTS');
+
+    getContractReviewContextMock.mockResolvedValueOnce(sampleContractContext);
+    createPropertyReviewMock.mockResolvedValueOnce(samplePropertyReview);
+    findPublicUserSummariesMock.mockResolvedValueOnce([]);
+    const createdRes = await request(app.getHttpServer())
+      .post('/api/v1/reviews/property-reviews')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({
+        contract_id: '500',
+        condition_rating: 5,
+        accuracy_rating: 4,
+        cleanliness_rating: 5,
+        noise_rating: 4,
+        comment: 'Clean and quiet apartment',
+      })
+      .expect(201);
+    expect(createdRes.body).toMatchObject({
+      review_id: '101',
+      contract_id: '500',
+      rating: 4.5,
+    });
+
+    findPropertyReviewByIdMock.mockResolvedValueOnce(samplePropertyReview);
+    const forbiddenPatchRes = await request(app.getHttpServer())
+      .patch('/api/v1/reviews/property-reviews/101')
+      .set('Authorization', `Bearer ${otherStandardToken}`)
+      .send({ comment: 'Trying to hijack' })
+      .expect(403);
+    expect(forbiddenPatchRes.body.errorCode).toBe('REVIEW_ACCESS_DENIED');
+
+    findPropertyReviewByIdMock.mockResolvedValueOnce(samplePropertyReview);
+    updatePropertyReviewMock.mockResolvedValueOnce({
+      ...samplePropertyReview,
+      noise_rating: 5,
+      rating: new Prisma.Decimal('4.8'),
+    });
+    findPublicUserSummariesMock.mockResolvedValueOnce([]);
+    const patchedRes = await request(app.getHttpServer())
+      .patch('/api/v1/reviews/property-reviews/101')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({ noise_rating: 5 })
+      .expect(200);
+    expect(patchedRes.body).toMatchObject({
+      review_id: '101',
+      noise_rating: 5,
+      rating: 4.8,
+    });
+
+    findPropertyReviewByIdMock.mockResolvedValueOnce(samplePropertyReview);
+    deletePropertyReviewMock.mockResolvedValueOnce(undefined);
+    await request(app.getHttpServer())
+      .delete('/api/v1/reviews/property-reviews/101')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .expect(204);
+
+    findPropertyReviewByIdMock.mockResolvedValueOnce(samplePropertyReview);
+    deletePropertyReviewMock.mockResolvedValueOnce(undefined);
+    await request(app.getHttpServer())
+      .delete('/api/v1/reviews/property-reviews/101')
+      .set('Authorization', `Bearer ${modToken}`)
+      .expect(204);
+  });
+
+  it('handles person review create (self-review & overlap gates), DomainError mapping, update, and 204 delete', async () => {
+    const standardToken = await tokenFor('standard', '42');
+    const adminToken = await tokenFor('admin', '1');
+
+    const selfReviewRes = await request(app.getHttpServer())
+      .post('/api/v1/reviews/people-reviews')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({
+        contract_id: '500',
+        reviewed_user_id: '42',
+        communication_rating: 5,
+        respect_rating: 5,
+        cleanliness_rating: 5,
+        rules_adherence_rating: 5,
+      })
+      .expect(422);
+    expect(selfReviewRes.body.errorCode).toBe('SELF_REVIEW_FORBIDDEN');
+
+    getContractReviewContextMock.mockResolvedValue(sampleContractContext);
+    hasOverlappingCompletedContractMock.mockResolvedValueOnce(false);
+    const noOverlapRes = await request(app.getHttpServer())
+      .post('/api/v1/reviews/people-reviews')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({
+        contract_id: '500',
+        reviewed_user_id: '88',
+        communication_rating: 5,
+        respect_rating: 5,
+        cleanliness_rating: 4,
+        rules_adherence_rating: 4,
+      })
+      .expect(422);
+    expect(noOverlapRes.body.errorCode).toBe('NO_OVERLAPPING_COMPLETED_STAY');
+
+    hasOverlappingCompletedContractMock.mockResolvedValueOnce(true);
+    createPersonReviewMock.mockRejectedValueOnce(
+      DomainError.conflict(
+        'PERSON_REVIEW_ALREADY_EXISTS',
+        'A review for this co-tenant and contract already exists.',
+      ),
+    );
+    const dupPersonRes = await request(app.getHttpServer())
+      .post('/api/v1/reviews/people-reviews')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({
+        contract_id: '500',
+        reviewed_user_id: '88',
+        communication_rating: 5,
+        respect_rating: 5,
+        cleanliness_rating: 4,
+        rules_adherence_rating: 4,
+      })
+      .expect(409);
+    expect(dupPersonRes.body.errorCode).toBe('PERSON_REVIEW_ALREADY_EXISTS');
+
+    hasOverlappingCompletedContractMock.mockResolvedValueOnce(true);
+    createPersonReviewMock.mockResolvedValueOnce(samplePersonReview);
+    findPublicUserSummariesMock.mockResolvedValueOnce([]);
+    const createdPersonRes = await request(app.getHttpServer())
+      .post('/api/v1/reviews/people-reviews')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({
+        contract_id: '500',
+        reviewed_user_id: '88',
+        communication_rating: 5,
+        respect_rating: 5,
+        cleanliness_rating: 4,
+        rules_adherence_rating: 4,
+        comment: 'Respectful housemate',
+      })
+      .expect(201);
+    expect(createdPersonRes.body).toMatchObject({
+      review_id: '201',
+      reviewed_user_id: '88',
+      rating: 4.5,
+    });
+
+    findPersonReviewByIdMock.mockResolvedValueOnce(samplePersonReview);
+    updatePersonReviewMock.mockResolvedValueOnce({
+      ...samplePersonReview,
+      comment: null,
+    });
+    findPublicUserSummariesMock.mockResolvedValueOnce([]);
+    const patchedPersonRes = await request(app.getHttpServer())
+      .patch('/api/v1/reviews/people-reviews/201')
+      .set('Authorization', `Bearer ${standardToken}`)
+      .send({ comment: null })
+      .expect(200);
+    expect(patchedPersonRes.body).toMatchObject({
+      review_id: '201',
+      comment: null,
+    });
+
+    findPersonReviewByIdMock.mockResolvedValueOnce(samplePersonReview);
+    deletePersonReviewMock.mockResolvedValueOnce(undefined);
+    await request(app.getHttpServer())
+      .delete('/api/v1/reviews/people-reviews/201')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(204);
   });
 });

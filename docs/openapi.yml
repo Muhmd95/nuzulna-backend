@@ -5746,6 +5746,673 @@ paths:
       summary: Withdraw own submitted accommodation proposal
       tags:
         - Discovery - Proposals
+  /api/v1/reviews/property-reviews:
+    post:
+      operationId: PropertyReviewsController_createPropertyReview
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePropertyReviewDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PropertyReviewResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Standard role required or caller does not own contract
+        "404":
+          description: Contract not found
+        "409":
+          description: A property review already exists for this contract
+        "422":
+          description: Only completed contracts can be reviewed
+      security:
+        - JWT-auth: []
+      summary: Submit a property review for an owned completed contract
+      tags:
+        - Reviews - Property
+  /api/v1/reviews/property-reviews/me:
+    get:
+      operationId: PropertyReviewsController_listMyPropertyReviews
+      parameters:
+        - name: apartment_id
+          required: false
+          in: query
+          description: Optional filter by reviewed apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor created_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_review_id
+          required: false
+          in: query
+          description: Cursor review ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of reviews to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListPropertyReviewsResponseDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Standard role required
+      security:
+        - JWT-auth: []
+      summary: List property reviews authored by the authenticated user
+      tags:
+        - Reviews - Property
+  /api/v1/reviews/property-reviews/apartments/{apartmentId}/summary:
+    get:
+      operationId: PropertyReviewsController_getApartmentRatingSummary
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PropertyRatingSummaryResponseDto"
+        "400":
+          description: Invalid apartmentId format
+        "404":
+          description: Apartment not found
+      summary: Get aggregate rating summary and per-criterion averages for an
+        apartment (public)
+      tags:
+        - Reviews - Property
+  /api/v1/reviews/property-reviews/apartments/{apartmentId}:
+    get:
+      operationId: PropertyReviewsController_listApartmentPropertyReviews
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor created_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_review_id
+          required: false
+          in: query
+          description: Cursor review ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of reviews to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListPropertyReviewsResponseDto"
+        "400":
+          description: Invalid apartmentId or query parameters
+        "404":
+          description: Apartment not found
+      summary: List property reviews for an apartment (public)
+      tags:
+        - Reviews - Property
+  /api/v1/reviews/property-reviews/moderation:
+    get:
+      operationId: PropertyReviewsController_listModerationPropertyReviews
+      parameters:
+        - name: apartment_id
+          required: false
+          in: query
+          description: Optional filter by reviewed apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: reviewer_user_id
+          required: false
+          in: query
+          description: Optional filter by reviewer user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: contract_id
+          required: false
+          in: query
+          description: Optional filter by rental contract ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: min_rating
+          required: false
+          in: query
+          description: Optional minimum overall rating filter (1.0-5.0)
+          schema:
+            minimum: 1
+            maximum: 5
+            type: number
+        - name: max_rating
+          required: false
+          in: query
+          description: Optional maximum overall rating filter (1.0-5.0)
+          schema:
+            minimum: 1
+            maximum: 5
+            type: number
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor created_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_review_id
+          required: false
+          in: query
+          description: Cursor review ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of reviews to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListPropertyReviewsResponseDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Moderator or admin role required
+      security:
+        - JWT-auth: []
+      summary: List platform-wide property reviews for moderation with optional filters
+      tags:
+        - Reviews - Property
+  /api/v1/reviews/property-reviews/{reviewId}:
+    get:
+      operationId: PropertyReviewsController_getPropertyReviewById
+      parameters:
+        - name: reviewId
+          required: true
+          in: path
+          description: Property review ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PropertyReviewResponseDto"
+        "400":
+          description: Invalid reviewId format
+        "404":
+          description: Property review not found
+      summary: Get a single property review with privacy-safe author summary
+      tags:
+        - Reviews - Property
+    patch:
+      operationId: PropertyReviewsController_updatePropertyReview
+      parameters:
+        - name: reviewId
+          required: true
+          in: path
+          description: Property review ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePropertyReviewDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PropertyReviewResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Review author access required
+        "404":
+          description: Property review not found
+      security:
+        - JWT-auth: []
+      summary: Update own property review comment or sub-ratings (recomputes overall
+        rating)
+      tags:
+        - Reviews - Property
+    delete:
+      operationId: PropertyReviewsController_deletePropertyReview
+      parameters:
+        - name: reviewId
+          required: true
+          in: path
+          description: Property review ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Property review deleted
+        "400":
+          description: Invalid reviewId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Author, moderator, or admin access required
+        "404":
+          description: Property review not found
+      security:
+        - JWT-auth: []
+      summary: Delete a property review (author, moderator, or admin)
+      tags:
+        - Reviews - Property
+  /api/v1/reviews/people-reviews:
+    post:
+      operationId: PeopleReviewsController_createPersonReview
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePersonReviewDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonReviewResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Standard role or contract ownership required
+        "404":
+          description: Contract not found
+        "409":
+          description: A person review for this user and contract already exists
+        "422":
+          description: Self-review forbidden, contract not completed, or no overlapping
+            completed stay
+      security:
+        - JWT-auth: []
+      summary: Submit a co-tenant review for an owned completed contract with
+        overlapping stay
+      tags:
+        - Reviews - People
+  /api/v1/reviews/people-reviews/me:
+    get:
+      operationId: PeopleReviewsController_listMyPersonReviews
+      parameters:
+        - name: reviewed_user_id
+          required: false
+          in: query
+          description: Optional filter by reviewed co-tenant user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor created_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_review_id
+          required: false
+          in: query
+          description: Cursor review ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of person reviews to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListPersonReviewsResponseDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Standard role required
+      security:
+        - JWT-auth: []
+      summary: List person reviews authored by the authenticated caller
+      tags:
+        - Reviews - People
+  /api/v1/reviews/people-reviews/users/{userId}/summary:
+    get:
+      operationId: PeopleReviewsController_getUserRatingSummary
+      parameters:
+        - name: userId
+          required: true
+          in: path
+          description: Reviewed user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserRatingSummaryResponseDto"
+        "400":
+          description: Invalid userId format
+        "404":
+          description: User not found
+      summary: Get aggregate rating summary and per-criterion averages for a user
+        (public)
+      tags:
+        - Reviews - People
+  /api/v1/reviews/people-reviews/users/{userId}:
+    get:
+      operationId: PeopleReviewsController_listUserPersonReviews
+      parameters:
+        - name: userId
+          required: true
+          in: path
+          description: Reviewed user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor created_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_review_id
+          required: false
+          in: query
+          description: Cursor review ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of person reviews to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListPersonReviewsResponseDto"
+        "400":
+          description: Invalid userId or query parameters
+        "404":
+          description: User not found
+      summary: List person reviews received by a user (public)
+      tags:
+        - Reviews - People
+  /api/v1/reviews/people-reviews/moderation:
+    get:
+      operationId: PeopleReviewsController_listModerationPersonReviews
+      parameters:
+        - name: reviewed_user_id
+          required: false
+          in: query
+          description: Optional filter by reviewed user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: reviewer_user_id
+          required: false
+          in: query
+          description: Optional filter by reviewer (author) user ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: contract_id
+          required: false
+          in: query
+          description: Optional filter by contract ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: min_rating
+          required: false
+          in: query
+          description: Optional minimum overall rating (1.0-5.0, inclusive)
+          schema:
+            minimum: 1
+            maximum: 5
+            type: number
+        - name: max_rating
+          required: false
+          in: query
+          description: Optional maximum overall rating (1.0-5.0, inclusive)
+          schema:
+            minimum: 1
+            maximum: 5
+            type: number
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor created_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_review_id
+          required: false
+          in: query
+          description: Cursor review ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of person reviews to return (1-50, default 20)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListPersonReviewsResponseDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Moderator or admin role required
+      security:
+        - JWT-auth: []
+      summary: List person reviews in platform moderation queue
+      tags:
+        - Reviews - People
+  /api/v1/reviews/people-reviews/{reviewId}:
+    get:
+      operationId: PeopleReviewsController_getPersonReviewById
+      parameters:
+        - name: reviewId
+          required: true
+          in: path
+          description: Person review ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonReviewResponseDto"
+        "400":
+          description: Invalid reviewId format
+        "404":
+          description: Person review not found
+      summary: Get single person review details (public)
+      tags:
+        - Reviews - People
+    patch:
+      operationId: PeopleReviewsController_updatePersonReview
+      parameters:
+        - name: reviewId
+          required: true
+          in: path
+          description: Person review ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePersonReviewDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonReviewResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Review author access required
+        "404":
+          description: Person review not found
+      security:
+        - JWT-auth: []
+      summary: Update own person review comment and/or sub-ratings
+      tags:
+        - Reviews - People
+    delete:
+      operationId: PeopleReviewsController_deletePersonReview
+      parameters:
+        - name: reviewId
+          required: true
+          in: path
+          description: Person review ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "204":
+          description: Person review deleted
+        "400":
+          description: Invalid reviewId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Review author, moderator, or admin access required
+        "404":
+          description: Person review not found
+      security:
+        - JWT-auth: []
+      summary: Delete own person review (author) or any review (moderator/admin)
+      tags:
+        - Reviews - People
   /api/v1/admin/users:
     get:
       operationId: ManagementController_listUsers
@@ -13812,6 +14479,719 @@ components:
         - items
         - next_cursor
         - has_more
+    CreatePropertyReviewDto:
+      type: object
+      properties:
+        contract_id:
+          type: string
+          pattern: ^[1-9]\d*$
+          description: Completed rental contract ID
+        condition_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Apartment condition rating (1-5 integer)
+        accuracy_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Listing accuracy rating (1-5 integer)
+        cleanliness_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Apartment cleanliness rating (1-5 integer)
+        noise_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Quietness / noise rating (1-5 integer)
+        comment:
+          description: Optional written review comment (1-2000 characters)
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+        - contract_id
+        - condition_rating
+        - accuracy_rating
+        - cleanliness_rating
+        - noise_rating
+    PropertyReviewResponseDto:
+      type: object
+      properties:
+        review_id:
+          type: string
+          description: Property review ID
+        contract_id:
+          type: string
+          description: Associated rental contract ID
+        apartment_id:
+          type: string
+          description: Reviewed apartment ID
+        listing_id:
+          type: string
+          description: Reviewed listing ID
+        rating:
+          type: number
+          minimum: 1
+          maximum: 5
+          description: Server-computed overall rating
+        comment:
+          description: Written review comment, or null
+          type: string
+          nullable: true
+        condition_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Condition sub-rating (1-5)
+          nullable: true
+        accuracy_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Accuracy sub-rating (1-5)
+          nullable: true
+        cleanliness_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Cleanliness sub-rating (1-5)
+          nullable: true
+        noise_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Noise sub-rating (1-5)
+          nullable: true
+        author:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: Author user ID
+            display_name:
+              type: string
+              description: Author public display name
+            profile_picture_url:
+              description: Author profile picture URL, or null
+              type: string
+              nullable: true
+          required:
+            - user_id
+            - display_name
+            - profile_picture_url
+          description: Privacy-safe author summary (excludes private contact details)
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+      required:
+        - review_id
+        - contract_id
+        - apartment_id
+        - listing_id
+        - rating
+        - comment
+        - condition_rating
+        - accuracy_rating
+        - cleanliness_rating
+        - noise_rating
+        - author
+        - created_at
+        - updated_at
+    ListPropertyReviewsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              review_id:
+                type: string
+                description: Property review ID
+              contract_id:
+                type: string
+                description: Associated rental contract ID
+              apartment_id:
+                type: string
+                description: Reviewed apartment ID
+              listing_id:
+                type: string
+                description: Reviewed listing ID
+              rating:
+                type: number
+                minimum: 1
+                maximum: 5
+                description: Server-computed overall rating
+              comment:
+                description: Written review comment, or null
+                type: string
+                nullable: true
+              condition_rating:
+                type: integer
+                minimum: 1
+                maximum: 5
+                description: Condition sub-rating (1-5)
+                nullable: true
+              accuracy_rating:
+                type: integer
+                minimum: 1
+                maximum: 5
+                description: Accuracy sub-rating (1-5)
+                nullable: true
+              cleanliness_rating:
+                type: integer
+                minimum: 1
+                maximum: 5
+                description: Cleanliness sub-rating (1-5)
+                nullable: true
+              noise_rating:
+                type: integer
+                minimum: 1
+                maximum: 5
+                description: Noise sub-rating (1-5)
+                nullable: true
+              author:
+                type: object
+                properties:
+                  user_id:
+                    type: string
+                    description: Author user ID
+                  display_name:
+                    type: string
+                    description: Author public display name
+                  profile_picture_url:
+                    description: Author profile picture URL, or null
+                    type: string
+                    nullable: true
+                required:
+                  - user_id
+                  - display_name
+                  - profile_picture_url
+                description: Privacy-safe author summary (excludes private contact details)
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+            required:
+              - review_id
+              - contract_id
+              - apartment_id
+              - listing_id
+              - rating
+              - comment
+              - condition_rating
+              - accuracy_rating
+              - cleanliness_rating
+              - noise_rating
+              - author
+              - created_at
+              - updated_at
+          description: Property reviews page
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor created_at timestamp for fetching the next page
+            after_review_id:
+              type: string
+              description: Cursor review ID tie-breaker for fetching the next page
+          required:
+            - after_created_at
+            - after_review_id
+          description: Cursor for the next page, or null when no more items exist
+          nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
+      required:
+        - items
+        - next_cursor
+        - has_more
+    PropertyRatingSummaryResponseDto:
+      type: object
+      properties:
+        apartment_id:
+          type: string
+          description: Apartment ID
+        average_rating:
+          type: number
+          minimum: 1
+          maximum: 5
+          description: Average overall rating, or null when no reviews exist
+          nullable: true
+        review_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Total number of property reviews for the apartment
+        averages:
+          type: object
+          properties:
+            condition:
+              type: number
+              minimum: 1
+              maximum: 5
+              description: Mean condition sub-rating, or null
+              nullable: true
+            accuracy:
+              type: number
+              minimum: 1
+              maximum: 5
+              description: Mean accuracy sub-rating, or null
+              nullable: true
+            cleanliness:
+              type: number
+              minimum: 1
+              maximum: 5
+              description: Mean cleanliness sub-rating, or null
+              nullable: true
+            noise:
+              type: number
+              minimum: 1
+              maximum: 5
+              description: Mean noise sub-rating, or null
+              nullable: true
+          required:
+            - condition
+            - accuracy
+            - cleanliness
+            - noise
+          description: Per-criterion average sub-ratings
+      required:
+        - apartment_id
+        - average_rating
+        - review_count
+        - averages
+    UpdatePropertyReviewDto:
+      type: object
+      properties:
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Updated written review comment, or null to clear
+          nullable: true
+        condition_rating:
+          description: Updated apartment condition rating (1-5 integer)
+          type: integer
+          minimum: 1
+          maximum: 5
+        accuracy_rating:
+          description: Updated listing accuracy rating (1-5 integer)
+          type: integer
+          minimum: 1
+          maximum: 5
+        cleanliness_rating:
+          description: Updated apartment cleanliness rating (1-5 integer)
+          type: integer
+          minimum: 1
+          maximum: 5
+        noise_rating:
+          description: Updated quietness / noise rating (1-5 integer)
+          type: integer
+          minimum: 1
+          maximum: 5
+      additionalProperties: false
+    CreatePersonReviewDto:
+      type: object
+      properties:
+        contract_id:
+          type: string
+          pattern: ^[1-9]\d*$
+          description: Completed contract ID belonging to the reviewer
+        reviewed_user_id:
+          type: string
+          pattern: ^[1-9]\d*$
+          description: Co-tenant user ID being reviewed
+        communication_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Communication sub-rating (1-5)
+        respect_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Respect sub-rating (1-5)
+        cleanliness_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Cleanliness sub-rating (1-5)
+        rules_adherence_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Rules adherence sub-rating (1-5)
+        comment:
+          description: Optional review comment (1-2000 characters)
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+        - contract_id
+        - reviewed_user_id
+        - communication_rating
+        - respect_rating
+        - cleanliness_rating
+        - rules_adherence_rating
+    PersonReviewResponseDto:
+      type: object
+      properties:
+        review_id:
+          type: string
+          description: Person review ID
+        contract_id:
+          type: string
+          description: Reviewer completed contract ID
+        reviewed_user_id:
+          type: string
+          description: Reviewed co-tenant user ID
+        apartment_id:
+          type: string
+          description: Apartment ID where both co-tenants stayed
+        rating:
+          type: number
+          minimum: 1
+          maximum: 5
+          description: Server-computed overall rating (1.0-5.0)
+        comment:
+          description: Optional review comment, or null
+          type: string
+          nullable: true
+        communication_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Communication sub-rating (1-5)
+          nullable: true
+        respect_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Respect sub-rating (1-5)
+          nullable: true
+        cleanliness_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Cleanliness sub-rating (1-5)
+          nullable: true
+        rules_adherence_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Rules adherence sub-rating (1-5)
+          nullable: true
+        author:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: User ID
+            display_name:
+              type: string
+              description: Public display name
+            profile_picture_url:
+              description: Profile picture URL, or null
+              type: string
+              nullable: true
+          required:
+            - user_id
+            - display_name
+            - profile_picture_url
+          description: Privacy-safe reviewer summary (excludes contact details)
+          nullable: true
+        reviewed_user:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: User ID
+            display_name:
+              type: string
+              description: Public display name
+            profile_picture_url:
+              description: Profile picture URL, or null
+              type: string
+              nullable: true
+          required:
+            - user_id
+            - display_name
+            - profile_picture_url
+          description: Privacy-safe reviewed user summary (excludes contact details)
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC last update timestamp
+      required:
+        - review_id
+        - contract_id
+        - reviewed_user_id
+        - apartment_id
+        - rating
+        - comment
+        - communication_rating
+        - respect_rating
+        - cleanliness_rating
+        - rules_adherence_rating
+        - author
+        - reviewed_user
+        - created_at
+        - updated_at
+    ListPersonReviewsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              review_id:
+                type: string
+                description: Person review ID
+              contract_id:
+                type: string
+                description: Reviewer completed contract ID
+              reviewed_user_id:
+                type: string
+                description: Reviewed co-tenant user ID
+              apartment_id:
+                type: string
+                description: Apartment ID where both co-tenants stayed
+              rating:
+                type: number
+                minimum: 1
+                maximum: 5
+                description: Server-computed overall rating (1.0-5.0)
+              comment:
+                description: Optional review comment, or null
+                type: string
+                nullable: true
+              communication_rating:
+                type: integer
+                minimum: 1
+                maximum: 5
+                description: Communication sub-rating (1-5)
+                nullable: true
+              respect_rating:
+                type: integer
+                minimum: 1
+                maximum: 5
+                description: Respect sub-rating (1-5)
+                nullable: true
+              cleanliness_rating:
+                type: integer
+                minimum: 1
+                maximum: 5
+                description: Cleanliness sub-rating (1-5)
+                nullable: true
+              rules_adherence_rating:
+                type: integer
+                minimum: 1
+                maximum: 5
+                description: Rules adherence sub-rating (1-5)
+                nullable: true
+              author:
+                type: object
+                properties:
+                  user_id:
+                    type: string
+                    description: User ID
+                  display_name:
+                    type: string
+                    description: Public display name
+                  profile_picture_url:
+                    description: Profile picture URL, or null
+                    type: string
+                    nullable: true
+                required:
+                  - user_id
+                  - display_name
+                  - profile_picture_url
+                description: Privacy-safe reviewer summary (excludes contact details)
+                nullable: true
+              reviewed_user:
+                type: object
+                properties:
+                  user_id:
+                    type: string
+                    description: User ID
+                  display_name:
+                    type: string
+                    description: Public display name
+                  profile_picture_url:
+                    description: Profile picture URL, or null
+                    type: string
+                    nullable: true
+                required:
+                  - user_id
+                  - display_name
+                  - profile_picture_url
+                description: Privacy-safe reviewed user summary (excludes contact details)
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC creation timestamp
+              updated_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC last update timestamp
+            required:
+              - review_id
+              - contract_id
+              - reviewed_user_id
+              - apartment_id
+              - rating
+              - comment
+              - communication_rating
+              - respect_rating
+              - cleanliness_rating
+              - rules_adherence_rating
+              - author
+              - reviewed_user
+              - created_at
+              - updated_at
+          description: Person reviews page
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor created_at timestamp for fetching the next page
+            after_review_id:
+              type: string
+              description: Cursor review ID tie-breaker for fetching the next page
+          required:
+            - after_created_at
+            - after_review_id
+          description: Cursor for the next page, or null when no more items exist
+          nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
+      required:
+        - items
+        - next_cursor
+        - has_more
+    UserRatingSummaryResponseDto:
+      type: object
+      properties:
+        user_id:
+          type: string
+          description: Reviewed user ID
+        average_rating:
+          type: number
+          minimum: 1
+          maximum: 5
+          description: Overall average rating across all received reviews, or null
+          nullable: true
+        review_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Total number of person reviews received
+        averages:
+          type: object
+          properties:
+            communication:
+              type: number
+              minimum: 1
+              maximum: 5
+              description: Average communication rating (1.0-5.0), or null
+              nullable: true
+            respect:
+              type: number
+              minimum: 1
+              maximum: 5
+              description: Average respect rating (1.0-5.0), or null
+              nullable: true
+            cleanliness:
+              type: number
+              minimum: 1
+              maximum: 5
+              description: Average cleanliness rating (1.0-5.0), or null
+              nullable: true
+            rules_adherence:
+              type: number
+              minimum: 1
+              maximum: 5
+              description: Average rules adherence rating (1.0-5.0), or null
+              nullable: true
+          required:
+            - communication
+            - respect
+            - cleanliness
+            - rules_adherence
+          description: Per-criterion average ratings
+      required:
+        - user_id
+        - average_rating
+        - review_count
+        - averages
+    UpdatePersonReviewDto:
+      type: object
+      properties:
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Updated comment (1-2000 characters), or null to clear
+          nullable: true
+        communication_rating:
+          description: Updated communication sub-rating (1-5)
+          type: integer
+          minimum: 1
+          maximum: 5
+        respect_rating:
+          description: Updated respect sub-rating (1-5)
+          type: integer
+          minimum: 1
+          maximum: 5
+        cleanliness_rating:
+          description: Updated cleanliness sub-rating (1-5)
+          type: integer
+          minimum: 1
+          maximum: 5
+        rules_adherence_rating:
+          description: Updated rules adherence sub-rating (1-5)
+          type: integer
+          minimum: 1
+          maximum: 5
+      additionalProperties: false
     AdminListUsersResponseDto:
       type: object
       properties:
