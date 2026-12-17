@@ -73,6 +73,36 @@ model apartment_photos {
   @@index([apartment_id], map: "idx_apartment_photos_apartment")
 }
 
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model apartment_tour_assets {
+  apartment_id        BigInt
+  node_id             String     @db.VarChar(100)
+  panorama_url        String
+  panorama_public_id  String
+  thumbnail_url       String
+  thumbnail_public_id String?
+  width               Int
+  height              Int
+  created_at          DateTime   @default(now()) @db.Timestamptz(6)
+  apartments          apartments @relation(fields: [apartment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_apartment_tour_assets_apartment")
+
+  @@id([apartment_id, node_id], map: "pk_apartment_tour_assets")
+  @@index([apartment_id], map: "idx_apartment_tour_assets_apartment")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model apartment_tours {
+  apartment_id BigInt      @id(map: "pk_apartment_tours")
+  status       tour_status @default(draft)
+  start_node   String?     @db.VarChar(100)
+  nodes        Json        @default("[]")
+  created_at   DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime    @default(now()) @db.Timestamptz(6)
+  apartments   apartments  @relation(fields: [apartment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_apartment_tours_apartment")
+
+  @@index([apartment_id], map: "idx_apartment_tours_published", where: raw("(status = 'published'::tour_status)"))
+}
+
 model apartment_verifications {
   verification_date     DateTime              @db.Timestamptz(6)
   result                verification_result
@@ -100,9 +130,11 @@ model apartments {
   created_at            DateTime                @default(now()) @db.Timestamptz(6)
   updated_at            DateTime                @default(now()) @db.Timestamptz(6)
   landlord_id           BigInt
-  apartment_amenities   apartment_amenities[]
-  apartment_photos      apartment_photos[]
-  landlords             landlords               @relation(fields: [landlord_id], references: [landlord_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_apartments_landlord")
+  apartment_amenities     apartment_amenities[]
+  apartment_photos        apartment_photos[]
+  apartment_tour_assets   apartment_tour_assets[]
+  apartment_tours         apartment_tours?
+  landlords               landlords               @relation(fields: [landlord_id], references: [landlord_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_apartments_landlord")
   listings              listings[]
   rooms                 rooms[]
   verification_requests verification_requests[]
@@ -749,6 +781,11 @@ enum staff_status {
 enum staff_type {
   field
   office
+}
+
+enum tour_status {
+  draft
+  published
 }
 
 enum user_role_type {
