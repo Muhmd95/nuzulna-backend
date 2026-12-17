@@ -1,0 +1,198 @@
+name: Seed Egypt Dataset (Neon + Cloudinary)
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Number of Egyptian apartments to seed (1-1000)'
+        required: false
+        default: '300'
+        type: string
+      photos_per_apartment:
+        description: 'WebP photos uploaded to Cloudinary per apartment (1-5)'
+        required: false
+        default: '3'
+        type: string
+      dry_run:
+        description: 'Validate and preview normalization without writing to Neon or Cloudinary'
+        required: false
+        default: false
+        type: boolean
+      reset_before_seed:
+        description: 'TRUNCATE existing data before seeding (destructive!)'
+        required: false
+        default: false
+        type: boolean
+      skip_cloudinary:
+        description: 'Skip Cloudinary uploads and store demo placeholder URLs'
+        required: false
+        default: false
+        type: boolean
+      kaggle_housing_dataset:
+        description: 'Kaggle slug for Egyptian housing CSV'
+        required: false
+        default: 'mustafataha/egypt-housing-data'
+        type: string
+      kaggle_images_dataset:
+        description: 'Kaggle slug for room/interior images'
+        required: false
+        default: 'ipythonx/house-rooms-streets-image-dataset'
+        type: string
+
+concurrency:
+  group: seed-egypt-data
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    name: Normalize & Seed Egypt Data
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Node & Python dependencies
+        run: |
+          npm ci --ignore-scripts
+          python -m pip install --upgrade pip
+          pip install kaggle pillow
+
+      - name: Configure Kaggle credentials
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          if [ -n "$KAGGLE_USERNAME" ] && [ -n "$KAGGLE_KEY" ]; then
+            mkdir -p ~/.kaggle
+            printf '{"username":"%s","key":"%s"}\n' "$KAGGLE_USERNAME" "$KAGGLE_KEY" > ~/.kaggle/kaggle.json
+            chmod 600 ~/.kaggle/kaggle.json
+            echo "KAGGLE_READY=true" >> "$GITHUB_ENV"
+          else
+            echo "KAGGLE_USERNAME/KAGGLE_KEY not configured; will try public fallback dataset."
+            echo "KAGGLE_READY=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Download Egyptian housing CSV (zero local bandwidth)
+        run: |
+          mkdir -p .seed-cache/housing
+          DOWNLOADED=false
+
+          if [ "${KAGGLE_READY:-false}" = "true" ]; then
+            for SLUG in \
+              "${{ inputs.kaggle_housing_dataset }}" \
+              "mohammedaltet/egypt-houses-price" \
+              "hassankhaled21/egyptian-real-estate-listings"; do
+              echo "Trying Kaggle housing dataset: $SLUG"
+              if kaggle datasets download -d "$SLUG" -p .seed-cache/housing --unzip; then
+                DOWNLOADED=true
+                break
+              fi
+            done
+          fi
+
+          if [ "$DOWNLOADED" = "false" ]; then
+            echo "Falling back to Hugging Face public Egypt listings CSV..."
+            curl -fsSL \
+              "https://huggingface.co/datasets/elsiddik/egypt-real-estate-prices-compounds-2026/resolve/main/egypt_real_estate_listings_1000.csv" \
+              -o .seed-cache/housing/egypt_real_estate_listings_1000.csv
+          fi
+
+          CSV_FILE=$(find .seed-cache/housing -type f -name '*.csv' -printf '%s %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)
+          if [ -z "$CSV_FILE" ]; then
+            echo "No CSV file found in .seed-cache/housing"
+            exit 1
+          fi
+          echo "Selected CSV: $CSV_FILE"
+          echo "SEED_CSV_PATH=$CSV_FILE" >> "$GITHUB_ENV"
+
+      - name: Download & convert room images to compact WebP
+        if: ${{ !inputs.skip_cloudinary && !inputs.dry_run }}
+        run: |
+          mkdir -p .seed-cache/images-raw .seed-cache/images-webp
+          IMG_DOWNLOADED=false
+
+          if [ "${KAGGLE_READY:-false}" = "true" ]; then
+            for SLUG in \
+              "${{ inputs.kaggle_images_dataset }}" \
+              "mikhailmazurov/house-rooms-streets-image-dataset" \
+              "galinakg/interior-design-images-metadata"; do
+              echo "Trying Kaggle images dataset: $SLUG"
+              if kaggle datasets download -d "$SLUG" -p .seed-cache/images-raw --unzip; then
+                IMG_DOWNLOADED=true
+                break
+              fi
+            done
+          fi
+
+          if [ "$IMG_DOWNLOADED" = "true" ]; then
+            python database/seeds/prepare-images.py \
+              --input-dir .seed-cache/images-raw \
+              --output-dir .seed-cache/images-webp \
+              --max-per-category 200 \
+              --max-width 1000 \
+              --quality 78
+            rm -rf .seed-cache/images-raw
+            echo "SEED_IMAGES_DIR=.seed-cache/images-webp" >> "$GITHUB_ENV"
+          else
+            echo "No Kaggle image archive downloaded; seeding will fall back to placeholder image URLs unless KAGGLE_USERNAME/KAGGLE_KEY are set."
+          fi
+
+      - name: Deploy pending SQL migrations to Neon
+        if: ${{ !inputs.dry_run }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run db:deploy
+
+      - name: Run Egypt data seeder
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          CLOUDINARY_BASE_FOLDER: ${{ vars.CLOUDINARY_BASE_FOLDER || 'nuzulna' }}
+          SEED_DEFAULT_PASSWORD: ${{ secrets.SEED_DEFAULT_PASSWORD || 'Nuzulna@2026!' }}
+        run: |
+          ARGS=(--limit "${{ inputs.limit }}" --photos-per-apartment "${{ inputs.photos_per_apartment }}")
+          if [ -n "${SEED_CSV_PATH:-}" ]; then
+            ARGS+=(--csv "$SEED_CSV_PATH")
+          fi
+          if [ -n "${SEED_IMAGES_DIR:-}" ]; then
+            ARGS+=(--images-dir "$SEED_IMAGES_DIR")
+          else
+            ARGS+=(--skip-cloudinary)
+          fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          if [ "${{ inputs.reset_before_seed }}" = "true" ]; then
+            ARGS+=(--reset --confirm-reset)
+          fi
+          if [ "${{ inputs.skip_cloudinary }}" = "true" ]; then
+            ARGS+=(--skip-cloudinary)
+          fi
+
+          node database/seeds/seed-egypt-data.mjs "${ARGS[@]}" | tee seed-output.log
+
+          {
+            echo "### Nuzulna Egypt Dataset Seed Summary"
+            echo '```'
+            tail -n 30 seed-output.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean temporary cache
+        if: always()
+        run: rm -rf .seed-cache seed-output.log
