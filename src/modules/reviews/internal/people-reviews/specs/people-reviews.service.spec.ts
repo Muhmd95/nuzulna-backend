@@ -339,7 +339,7 @@ describe('PeopleReviewsService', () => {
     expect(userFeed.has_more).toBe(true);
     expect(userFeed.next_cursor).toEqual({
       after_created_at: '2026-12-17T00:00:00.000Z',
-      after_review_id: '1',
+      after_id: '1',
     });
     expect(userFeed.items[0]?.author?.user_id).toBe('42');
     expect(userFeed.items[0]?.reviewed_user?.user_id).toBe('25');
