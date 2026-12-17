@@ -123,6 +123,24 @@ describe('envSchema', () => {
     ).toThrow(/MAIL_PASS/);
   });
 
+  it('requires JWT_SECRET and MAIL_HOST in production', () => {
+    expect(() =>
+      validateEnv({
+        ...validBase,
+        NODE_ENV: 'production',
+        JWT_SECRET: 'super-strong-production-jwt-secret-key-32-chars',
+      }),
+    ).toThrow(/MAIL_HOST/);
+
+    const prodConfig = validateEnv({
+      ...validBase,
+      NODE_ENV: 'production',
+      JWT_SECRET: 'super-strong-production-jwt-secret-key-32-chars',
+      MAIL_HOST: 'smtp.resend.com',
+    });
+    expect(prodConfig.MAIL_HOST).toBe('smtp.resend.com');
+  });
+
   it('applies default rate-limit and trust-proxy settings and parses explicit overrides', () => {
     const defaults = validateEnv(validBase);
     expect(defaults.RATE_LIMIT_ENABLED).toBeUndefined();

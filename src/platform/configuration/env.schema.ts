@@ -152,6 +152,14 @@ export const envSchema = z
       });
     }
 
+    if (data.NODE_ENV === 'production' && data.MAIL_HOST === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_HOST'],
+        message: 'MAIL_HOST must be explicitly configured in production.',
+      });
+    }
+
     const cloudinaryFields = [
       ['CLOUDINARY_CLOUD_NAME', data.CLOUDINARY_CLOUD_NAME],
       ['CLOUDINARY_API_KEY', data.CLOUDINARY_API_KEY],

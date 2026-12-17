@@ -25,6 +25,7 @@ import type {
 import {
   buildClearSessionCookieOptions,
   buildRefreshTokenCookieOptions,
+  generateNumericOtp,
   generateRefreshToken,
   hashPassword,
   hashSha256Hex,
@@ -206,7 +207,7 @@ export class AuthenticationService {
     readonly verificationExpiresAt: Date;
   }> {
     const passwordHash = await hashPassword(password);
-    const otp = '123456'; // for testing
+    const otp = generateNumericOtp(6);
     const verificationCodeHash = hashSha256Hex(otp);
     const verificationExpiresAt = new Date(
       Date.now() + this.config.verificationOtpTtlMinutes * 60 * 1000,
@@ -488,7 +489,7 @@ export class AuthenticationService {
   }
 
   async resendOtp(dto: ResendOtpDto): Promise<void> {
-    const otp = '123456'; // for testing
+    const otp = generateNumericOtp(6);
     const verificationCodeHash = hashSha256Hex(otp);
     const verificationExpiresAt = new Date(
       Date.now() + this.config.verificationOtpTtlMinutes * 60 * 1000,
