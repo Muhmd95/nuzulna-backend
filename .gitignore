@@ -10,5 +10,9 @@ coverage/
 .idea/
 .DS_Store
 Thumbs.db
+.seed-cache/
+seed-output.log
+__pycache__/
+*.py[cod]
 
 /src/generated/prisma
