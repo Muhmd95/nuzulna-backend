@@ -1,9 +1,7 @@
 name: Deploy OpenAPI to GitHub Pages
 
 on:
-  push:
-    branches:
-      - trunk
+  # Disabled automatic deploys on push to trunk; manual trigger only.
   workflow_dispatch:
 
 permissions:
