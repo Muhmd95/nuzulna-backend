@@ -5,11 +5,14 @@ import {
   payment_frequency,
   rental_mode,
 } from '../../../../../generated/prisma/enums.js';
-
-const PositiveNumericIdSchema = z
-  .string()
-  .trim()
-  .regex(/^[1-9]\d*$/, 'ID must be a positive integer string.');
+import {
+  KeysetAfterIdField,
+  KeysetLimitSchema,
+  PositiveNumericIdSchema,
+  createKeysetTimestampField,
+  hasCompleteCursorPair,
+  keysetCursorPairError,
+} from '../../../../../shared/schemas/common.schemas.js';
 
 const QueryBooleanSchema = z
   .enum(['true', 'false'])
@@ -98,33 +101,13 @@ export const SearchListingsQuerySchema = z
       .describe(
         'Case-insensitive search across listing title, description, city, and neighborhood',
       ),
-    after_published_at: z
-      .string()
-      .trim()
-      .datetime('after_published_at must be a valid ISO-8601 UTC timestamp.')
-      .optional()
-      .describe(
-        'Cursor published_at timestamp from the previous page last item',
-      ),
-    after_id: PositiveNumericIdSchema.optional().describe(
-      'Cursor listing ID tie-breaker from the previous page last item',
-    ),
-    limit: z.coerce
-      .number()
-      .int('Limit must be an integer.')
-      .min(1, 'Limit must be at least 1.')
-      .max(50, 'Limit must be at most 50.')
-      .default(20)
-      .describe('Maximum number of listings to return (1-50, default 20)'),
+    after_published_at: createKeysetTimestampField('after_published_at'),
+    after_id: KeysetAfterIdField,
+    limit: KeysetLimitSchema,
   })
   .refine(
-    (query) =>
-      (query.after_published_at === undefined) ===
-      (query.after_id === undefined),
-    {
-      message: 'after_published_at and after_id must be provided together.',
-      path: ['after_id'],
-    },
+    (query) => hasCompleteCursorPair(query.after_published_at, query.after_id),
+    keysetCursorPairError('after_published_at'),
   )
   .refine(
     (query) =>
