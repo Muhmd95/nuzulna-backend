@@ -4,6 +4,7 @@ NestJS modular monolith for the Nuzulna apartment rental learning project.
 
 ## Current state
 
+
 The NestJS modular monolith exposes **118 route handlers across 87 paths** in [docs/openapi.yml](docs/openapi.yml) across `Identity`, `Admin`, `Operations`, `Properties`, and `Discovery`.
 
 - **Live modules:** `Identity` (`/auth/*`, `/me/sessions*`, `/me/profile*`, `/users/:userId/profile`, `/me/landlord`), `Admin` (`/admin/users*`, `/admin/staff*`, `/admin/moderators*`, `/admin/admins*`, `/admin/amenities*`), `Operations` (`/operations/*`), `Properties` (`/apartments*`, `/me/apartments`, `/amenities*`, `/listings*`, `/me/listings`, `/moderation/listings`, `/verification-requests*`, `/moderation/verification-requests*`, `/staff/verification-requests*`), and `Discovery` (`/discovery/search`, `/discovery/matching`, `/discovery/posts*`, `/discovery/proposals*`).
