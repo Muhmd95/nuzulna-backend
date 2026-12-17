@@ -113,6 +113,32 @@ export const envSchema = z
       .trim()
       .min(1)
       .default('Nuzulna <no-reply@nuzulna.local>'),
+    RATE_LIMIT_ENABLED: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((value) =>
+        value === undefined ? undefined : value === 'true',
+      ),
+    RATE_LIMIT_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(3600)
+      .default(60),
+    RATE_LIMIT_LIMIT: z.coerce.number().int().min(1).max(10000).default(100),
+    RATE_LIMIT_SHORT_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(600)
+      .default(10),
+    RATE_LIMIT_SHORT_LIMIT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(1000)
+      .default(20),
+    TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
   })
   .superRefine((data, ctx) => {
     if (

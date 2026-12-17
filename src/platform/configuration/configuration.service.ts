@@ -143,6 +143,38 @@ export class ConfigurationService {
     return Boolean(this.mailHost);
   }
 
+  get rateLimitEnabled(): boolean {
+    return this.get('RATE_LIMIT_ENABLED') ?? !this.isTest;
+  }
+
+  get rateLimitTtlSeconds(): EnvConfig['RATE_LIMIT_TTL_SECONDS'] {
+    return this.get('RATE_LIMIT_TTL_SECONDS');
+  }
+
+  get rateLimitTtlMs(): number {
+    return this.rateLimitTtlSeconds * 1000;
+  }
+
+  get rateLimitLimit(): EnvConfig['RATE_LIMIT_LIMIT'] {
+    return this.get('RATE_LIMIT_LIMIT');
+  }
+
+  get rateLimitShortTtlSeconds(): EnvConfig['RATE_LIMIT_SHORT_TTL_SECONDS'] {
+    return this.get('RATE_LIMIT_SHORT_TTL_SECONDS');
+  }
+
+  get rateLimitShortTtlMs(): number {
+    return this.rateLimitShortTtlSeconds * 1000;
+  }
+
+  get rateLimitShortLimit(): EnvConfig['RATE_LIMIT_SHORT_LIMIT'] {
+    return this.get('RATE_LIMIT_SHORT_LIMIT');
+  }
+
+  get trustProxy(): EnvConfig['TRUST_PROXY'] {
+    return this.get('TRUST_PROXY');
+  }
+
   get isProduction(): boolean {
     return this.nodeEnv === 'production';
   }

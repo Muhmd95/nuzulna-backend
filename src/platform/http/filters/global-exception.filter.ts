@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { Logger } from 'nestjs-pino';
+import { ThrottlerException } from '@nestjs/throttler';
 import { trace } from '@opentelemetry/api';
 import { ZodValidationException } from 'nestjs-zod';
 import type { ZodError } from 'zod';
@@ -107,7 +108,17 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       };
     }
 
-    // 3. Standard NestJS HttpException
+    // 3. Rate Limiting (ThrottlerException extends HttpException, so match it first)
+    if (exception instanceof ThrottlerException) {
+      return {
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+        errorCode: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many requests. Please try again later.',
+        details: null,
+      };
+    }
+
+    // 4. Standard NestJS HttpException
     if (exception instanceof HttpException) {
       const statusCode = exception.getStatus();
       const res = exception.getResponse();

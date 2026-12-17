@@ -20,6 +20,12 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import {
+  ThrottleAuthMutation,
+  ThrottleAuthRefresh,
+  ThrottleEmailAction,
+  ThrottleStrictAuth,
+} from '../../../../platform/rate-limit/rate-limit.decorators.js';
 import { CurrentUser, Public } from '../../public/auth.decorators.js';
 import type { AuthenticatedUser } from '../../public/auth.types.js';
 import { AuthenticationService } from './auth.service.js';
@@ -61,6 +67,7 @@ export class AuthenticationController {
   ) {}
 
   @Public()
+  @ThrottleAuthMutation()
   @Post('auth/register')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -84,6 +91,7 @@ export class AuthenticationController {
   }
 
   @Public()
+  @ThrottleAuthMutation()
   @Post('auth/register/landlord')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -110,6 +118,7 @@ export class AuthenticationController {
   }
 
   @Public()
+  @ThrottleAuthMutation()
   @Post('auth/verify-email')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -144,6 +153,7 @@ export class AuthenticationController {
   }
 
   @Public()
+  @ThrottleStrictAuth()
   @Post('auth/login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -182,6 +192,7 @@ export class AuthenticationController {
   }
 
   @Public()
+  @ThrottleEmailAction()
   @Post('auth/resend-otp')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -209,6 +220,7 @@ export class AuthenticationController {
   }
 
   @Public()
+  @ThrottleEmailAction()
   @Post('auth/forgot-password')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -227,6 +239,7 @@ export class AuthenticationController {
   }
 
   @Public()
+  @ThrottleAuthMutation()
   @Post('auth/reset-password')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -259,6 +272,7 @@ export class AuthenticationController {
 
   // Uses HttpOnly refresh/session credentials rather than a short-lived Bearer access token.
   @Public()
+  @ThrottleAuthRefresh()
   @Post('auth/refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -431,6 +445,7 @@ export class AuthenticationController {
     this.clearSessionCookies(res, clearOptions);
   }
 
+  @ThrottleAuthMutation()
   @Post('auth/change-password')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth('JWT-auth')

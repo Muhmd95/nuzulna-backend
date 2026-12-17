@@ -122,4 +122,28 @@ describe('envSchema', () => {
       }),
     ).toThrow(/MAIL_PASS/);
   });
+
+  it('applies default rate-limit and trust-proxy settings and parses explicit overrides', () => {
+    const defaults = validateEnv(validBase);
+    expect(defaults.RATE_LIMIT_ENABLED).toBeUndefined();
+    expect(defaults.RATE_LIMIT_TTL_SECONDS).toBe(60);
+    expect(defaults.RATE_LIMIT_LIMIT).toBe(100);
+    expect(defaults.RATE_LIMIT_SHORT_TTL_SECONDS).toBe(10);
+    expect(defaults.RATE_LIMIT_SHORT_LIMIT).toBe(20);
+    expect(defaults.TRUST_PROXY).toBe(0);
+
+    const enabledOverride = validateEnv({
+      ...validBase,
+      RATE_LIMIT_ENABLED: 'true',
+      TRUST_PROXY: '1',
+    });
+    expect(enabledOverride.RATE_LIMIT_ENABLED).toBe(true);
+    expect(enabledOverride.TRUST_PROXY).toBe(1);
+
+    const disabledOverride = validateEnv({
+      ...validBase,
+      RATE_LIMIT_ENABLED: 'false',
+    });
+    expect(disabledOverride.RATE_LIMIT_ENABLED).toBe(false);
+  });
 });

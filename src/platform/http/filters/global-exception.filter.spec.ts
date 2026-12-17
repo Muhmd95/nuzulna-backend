@@ -6,6 +6,7 @@ import {
   type ArgumentsHost,
 } from '@nestjs/common';
 import type { Logger } from 'nestjs-pino';
+import { ThrottlerException } from '@nestjs/throttler';
 import { ZodValidationException } from 'nestjs-zod';
 import { z } from 'zod';
 import {
@@ -310,6 +311,25 @@ describe('GlobalExceptionFilter', () => {
       statusCode: 413,
       errorCode: 'LIMIT_FILE_SIZE',
       details: { field: 'file' },
+    });
+  });
+
+  it('maps ThrottlerException to 429 RATE_LIMIT_EXCEEDED', () => {
+    const filterDev = new GlobalExceptionFilter(undefined, mockConfigDev);
+    const { mockHost, getStatus, getBody } =
+      createMockHost('/api/v1/auth/login');
+
+    filterDev.catch(new ThrottlerException(), mockHost);
+
+    expect(getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+    expect(getBody()).toEqual({
+      statusCode: 429,
+      errorCode: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many requests. Please try again later.',
+      details: null,
+      timestamp: expect.any(String),
+      path: '/api/v1/auth/login',
+      traceId: 'mock-req-id-123',
     });
   });
 });

@@ -24,6 +24,7 @@ import {
 } from '@nestjs/swagger';
 import type { MulterUploadedFile } from '../../../../platform/cloudinary/cloudinary.types.js';
 import { createImageMulterOptions } from '../../../../platform/cloudinary/multer.config.js';
+import { ThrottleUpload } from '../../../../platform/rate-limit/rate-limit.decorators.js';
 import { CurrentUser } from '../../public/auth.decorators.js';
 import type { AuthenticatedUser } from '../../public/auth.types.js';
 import {
@@ -128,6 +129,7 @@ export class UsersController {
     return this.service.patchMyProfile(user, dto);
   }
 
+  @ThrottleUpload()
   @Patch('me/profile/picture')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('JWT-auth')

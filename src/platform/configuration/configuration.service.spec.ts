@@ -29,6 +29,12 @@ describe('ConfigurationService', () => {
     MAIL_PORT: 587,
     MAIL_SECURE: false,
     MAIL_FROM: 'Nuzulna <no-reply@nuzulna.local>',
+    RATE_LIMIT_ENABLED: undefined,
+    RATE_LIMIT_TTL_SECONDS: 60,
+    RATE_LIMIT_LIMIT: 100,
+    RATE_LIMIT_SHORT_TTL_SECONDS: 10,
+    RATE_LIMIT_SHORT_LIMIT: 20,
+    TRUST_PROXY: 0,
   };
 
   const mockConfigService = {
