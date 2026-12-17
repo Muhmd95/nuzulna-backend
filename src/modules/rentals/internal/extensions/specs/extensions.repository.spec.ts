@@ -73,12 +73,20 @@ describe('ExtensionsRepository', () => {
     expect(page.items).toHaveLength(2);
     expect(page.nextCursor).toEqual({ afterCreatedAt: t2, afterId: 2n });
 
-    const staffEmpty = await repo.findStaffExtensionsKeyset({
-      assignmentIds: [],
+    await repo.findStaffExtensionsKeyset({
+      staffId: 30n,
       limit: 20,
     });
-    expect(staffEmpty).toEqual({ items: [], nextCursor: null });
-    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          staff_assignments: {
+            is: { staff_id: 30n, concern_code: 'extension' },
+          },
+        },
+      }),
+    );
+    expect(findMany).toHaveBeenCalledTimes(2);
   });
 
   it('guards status transitions and assignment attachment atomically', async () => {
@@ -117,11 +125,92 @@ describe('ExtensionsRepository', () => {
         nextStatus: 'landlord_approved',
       }),
     ).resolves.toMatchObject({ request_id: 501n, status: 'landlord_approved' });
+  });
+
+  it('calls atomic extension PG functions and maps P0001 and 23P01 errors', async () => {
+    const $queryRaw = vi
+      .fn()
+      .mockResolvedValueOnce([{ tenant_user_id: 10n, assignment_id: 90n }])
+      .mockResolvedValueOnce([
+        { tenant_user_id: 10n, contract_id: 100n, assignment_id: 90n },
+      ])
+      .mockResolvedValueOnce([{ tenant_user_id: 10n, contract_id: 100n }])
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'EXTENSION_NOT_LANDLORD_APPROVED',
+            },
+          },
+        },
+      })
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: '23P01',
+              constraint: 'trg_contracts_enforce_availability',
+            },
+          },
+        },
+      });
+
+    const repo = new ExtensionsRepository({
+      $queryRaw,
+    } as unknown as PrismaService);
 
     await expect(
-      repo.setAssignmentId({ requestId: 501n, assignmentId: 90n }),
+      repo.assignExtensionAtomic({
+        requestId: 501n,
+        staffId: 30n,
+        assignedByModId: 2n,
+        actorUserId: 2n,
+        priority: 'normal',
+      }),
+    ).resolves.toEqual({ tenant_user_id: 10n, assignment_id: 90n });
+
+    await expect(
+      repo.closeExtensionAtomic({
+        requestId: 501n,
+        actorUserId: 10n,
+        isModOrAdmin: false,
+        action: 'withdraw',
+      }),
+    ).resolves.toEqual({
+      tenant_user_id: 10n,
+      contract_id: 100n,
+      assignment_id: 90n,
+    });
+
+    await expect(
+      repo.approveExtensionAtomic({
+        requestId: 501n,
+        actorUserId: 30n,
+        isModOrAdmin: false,
+      }),
+    ).resolves.toEqual({ tenant_user_id: 10n, contract_id: 100n });
+
+    await expect(
+      repo.assignExtensionAtomic({
+        requestId: 501n,
+        staffId: 30n,
+        actorUserId: 2n,
+        priority: 'normal',
+      }),
     ).rejects.toMatchObject({
       code: 'EXTENSION_NOT_LANDLORD_APPROVED',
+      category: 'CONFLICT',
+    });
+
+    await expect(
+      repo.approveExtensionAtomic({
+        requestId: 501n,
+        actorUserId: 30n,
+        isModOrAdmin: false,
+      }),
+    ).rejects.toMatchObject({
+      code: 'LISTING_UNAVAILABLE',
       category: 'CONFLICT',
     });
   });
@@ -182,7 +271,11 @@ describe('ExtensionsRepository', () => {
       category: 'NOT_FOUND',
     });
     await expect(
-      repo.setAssignmentId({ requestId: 501n, assignmentId: 90n }),
+      repo.updateStatus({
+        requestId: 501n,
+        expectedStatus: 'pending',
+        nextStatus: 'landlord_approved',
+      }),
     ).rejects.toMatchObject({
       code: 'EXTENSION_REQUEST_NOT_FOUND',
       category: 'NOT_FOUND',

@@ -4,7 +4,6 @@ import { Prisma } from '../../../../../generated/prisma/client.js';
 import { DomainError } from '../../../../../shared/errors/index.js';
 import type { IdentityFacade } from '../../../../identity/identity.facade.js';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
-import type { OperationsFacade } from '../../../../operations/operations.facade.js';
 import type { PropertiesFacade } from '../../../../properties/properties.facade.js';
 import type { ContractsService } from '../../contracts/contracts.service.js';
 import type { ViewingsService } from '../../viewings/viewings.service.js';
@@ -74,6 +73,7 @@ function applicationRecord(
       rent: new Prisma.Decimal('12000.00'),
       deposit: new Prisma.Decimal('12000.00'),
       payment_frequency: 'monthly',
+      rules: null,
       listing_status: 'published',
       apartments: {
         id: 40n,
@@ -92,16 +92,8 @@ function accessRecord(
 ): ApplicationAccessRecord {
   const base = applicationRecord();
   return {
-    id: base.id,
-    user_id: base.user_id,
-    listing_id: base.listing_id,
-    assignment_id: base.assignment_id,
-    status: base.status,
-    requested_start: base.requested_start,
-    requested_end: base.requested_end,
-    listings: base.listings,
+    ...base,
     staff_assignments: null,
-    contracts: null,
     ...overrides,
   };
 }
@@ -121,24 +113,20 @@ function createSut() {
     findModerationApplicationsKeyset: vi.fn(),
     findStaffApplicationsKeyset: vi.fn(),
     updateStatus: vi.fn(),
-    setAssignmentId: vi.fn(),
+    assignApplicationAtomic: vi.fn(),
+    closeApplicationAtomic: vi.fn(),
+    staffApproveApplicationAtomic: vi.fn(),
     getApplicationForViewingContext: vi.fn(),
   };
 
   const contractsServiceMock = {
     isListingAvailableForFacade: vi.fn(),
-    createContractForApprovedApplication: vi.fn(),
+    getContractDetailRecordById: vi.fn(),
+    formatContractDetailResponse: vi.fn(),
   };
 
   const propertiesFacadeMock = {
     getListingForRental: vi.fn(),
-  };
-
-  const operationsFacadeMock = {
-    createAssignment: vi.fn(),
-    cancelAssignment: vi.fn(),
-    completeAssignment: vi.fn(),
-    listStaffAssignments: vi.fn(),
   };
 
   const identityFacadeMock = {
@@ -171,7 +159,6 @@ function createSut() {
     repositoryMock as unknown as RentalApplicationsRepository,
     contractsServiceMock as unknown as ContractsService,
     propertiesFacadeMock as unknown as PropertiesFacade,
-    operationsFacadeMock as unknown as OperationsFacade,
     identityFacadeMock as unknown as IdentityFacade,
     viewingsServiceMock as unknown as ViewingsService,
     loggerMock as unknown as Logger,
@@ -183,7 +170,6 @@ function createSut() {
     repositoryMock,
     contractsServiceMock,
     propertiesFacadeMock,
-    operationsFacadeMock,
     viewingsServiceMock,
   };
 }
@@ -261,14 +247,9 @@ describe('RentalApplicationsService', () => {
     });
   });
 
-  it('enforces landlord ownership and withdraws with assignment and viewing cancellation', async () => {
-    const {
-      service,
-      fakeTx,
-      repositoryMock,
-      operationsFacadeMock,
-      viewingsServiceMock,
-    } = createSut();
+  it('enforces landlord ownership and withdraws atomically', async () => {
+    const { service, fakeTx, repositoryMock, viewingsServiceMock } =
+      createSut();
 
     repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
       accessRecord({ status: 'pending' }),
@@ -304,10 +285,11 @@ describe('RentalApplicationsService', () => {
       fakeTx,
     );
 
-    repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
-      accessRecord({ status: 'landlord_approved', assignment_id: 90n }),
-    );
-    repositoryMock.updateStatus.mockResolvedValueOnce(
+    repositoryMock.closeApplicationAtomic.mockResolvedValueOnce({
+      user_id: 10n,
+      assignment_id: 90n,
+    });
+    repositoryMock.findApplicationById.mockResolvedValueOnce(
       applicationRecord({ status: 'withdrawn', assignment_id: 90n }),
     );
 
@@ -315,32 +297,23 @@ describe('RentalApplicationsService', () => {
       note: 'Found another place',
     });
     expect(withdrawn.status).toBe('withdrawn');
-    expect(operationsFacadeMock.cancelAssignment).toHaveBeenCalledWith(
-      {
-        assignmentId: 90n,
-        actorUserId: 10n,
-        closureReason: 'Found another place',
-      },
-      fakeTx,
-    );
-    expect(
-      viewingsServiceMock.cancelOpenViewingForApplication,
-    ).toHaveBeenCalledWith(
-      {
-        applicationId: 77n,
-        actorUserId: 10n,
-        closureReason: 'Found another place',
-      },
-      fakeTx,
-    );
+    expect(repositoryMock.closeApplicationAtomic).toHaveBeenCalledWith({
+      applicationId: 77n,
+      actorUserId: 10n,
+      isModOrAdmin: false,
+      action: 'withdraw',
+      note: 'Found another place',
+    });
   });
 
-  it('gates moderator assignment on landlord_approved + unassigned and dispatches concernCode application', async () => {
-    const { service, fakeTx, repositoryMock, operationsFacadeMock } =
-      createSut();
+  it('delegates moderator assignment to rentals_assign_application', async () => {
+    const { service, repositoryMock } = createSut();
 
-    repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
-      accessRecord({ status: 'pending' }),
+    repositoryMock.assignApplicationAtomic.mockRejectedValueOnce(
+      DomainError.conflict(
+        'APPLICATION_NOT_LANDLORD_APPROVED',
+        'Only landlord-approved applications can be assigned to staff.',
+      ),
     );
     await expect(
       service.assignApplication(MODERATOR, '77', {
@@ -352,13 +325,11 @@ describe('RentalApplicationsService', () => {
       category: 'CONFLICT',
     });
 
-    repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
-      accessRecord({ status: 'landlord_approved', assignment_id: null }),
-    );
-    operationsFacadeMock.createAssignment.mockResolvedValueOnce({
-      assignmentId: 90n,
+    repositoryMock.assignApplicationAtomic.mockResolvedValueOnce({
+      user_id: 10n,
+      assignment_id: 90n,
     });
-    repositoryMock.setAssignmentId.mockResolvedValueOnce(
+    repositoryMock.findApplicationById.mockResolvedValueOnce(
       applicationRecord({ status: 'landlord_approved', assignment_id: 90n }),
     );
 
@@ -369,36 +340,24 @@ describe('RentalApplicationsService', () => {
     });
 
     expect(assigned.assignment_id).toBe('90');
-    expect(operationsFacadeMock.createAssignment).toHaveBeenCalledWith(
-      {
-        staffId: 30n,
-        concernCode: 'application',
-        actorUserId: 2n,
-        assignedByModId: 2n,
-        priority: 'high',
-        notes: 'Verify lease details',
-      },
-      fakeTx,
-    );
+    expect(repositoryMock.assignApplicationAtomic).toHaveBeenLastCalledWith({
+      applicationId: 77n,
+      staffId: 30n,
+      assignedByModId: 2n,
+      actorUserId: 2n,
+      priority: 'high',
+      notes: 'Verify lease details',
+    });
   });
 
-  it('atomically approves application, creates active contract with defaults, and completes assignment', async () => {
-    const {
-      service,
-      fakeTx,
-      repositoryMock,
-      contractsServiceMock,
-      propertiesFacadeMock,
-      operationsFacadeMock,
-      viewingsServiceMock,
-    } = createSut();
+  it('atomically approves application and formats active contract response', async () => {
+    const { service, repositoryMock, contractsServiceMock } = createSut();
 
-    repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
-      accessRecord({
-        status: 'landlord_approved',
-        assignment_id: 90n,
-        staff_assignments: { assignment_id: 90n, staff_id: 30n },
-      }),
+    repositoryMock.staffApproveApplicationAtomic.mockRejectedValueOnce(
+      DomainError.forbidden(
+        'APPLICATION_ACCESS_DENIED',
+        'You must be the assigned staff member, a moderator, or an admin.',
+      ),
     );
     await expect(
       service.staffApprove(OTHER_STAFF, '77', {}),
@@ -407,52 +366,82 @@ describe('RentalApplicationsService', () => {
       category: 'FORBIDDEN',
     });
 
-    repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
-      accessRecord({
-        status: 'landlord_approved',
-        assignment_id: 90n,
-        staff_assignments: { assignment_id: 90n, staff_id: 30n },
-      }),
-    );
-    propertiesFacadeMock.getListingForRental.mockResolvedValueOnce({
-      listingId: '50',
-      rules: 'No pets allowed',
+    repositoryMock.staffApproveApplicationAtomic.mockResolvedValueOnce({
+      user_id: 10n,
+      contract_id: 100n,
     });
-    repositoryMock.updateStatus.mockResolvedValueOnce(
-      applicationRecord({ status: 'approved', assignment_id: 90n }),
-    );
-    contractsServiceMock.createContractForApprovedApplication.mockResolvedValueOnce(
-      {
-        contract_id: '100',
-        status: 'active',
-        rental_application_id: '77',
-        planned_start: '2027-02-01T00:00:00.000Z',
-        planned_end: '2027-07-01T00:00:00.000Z',
-        deposit_amount: 12000,
-        agreed_rent: 12000,
-        confirmed_at: '2027-01-01T00:00:00.000Z',
-        created_at: '2027-01-01T00:00:00.000Z',
-        updated_at: '2027-01-01T00:00:00.000Z',
-        tenant: {
-          user_id: '10',
-          display_name: 'Omar Hassan',
-          profile_picture_url: null,
-          rating_value: 4.8,
-        },
-        listing: {
-          listing_id: '50',
-          apartment_id: '40',
-          landlord_id: '20',
+    const contractDetail = {
+      id: 100n,
+      status: 'active' as const,
+      rental_application_id: 77n,
+      planned_start: new Date('2027-02-01T00:00:00.000Z'),
+      planned_end: new Date('2027-07-01T00:00:00.000Z'),
+      deposit_amount: new Prisma.Decimal('12000.00'),
+      agreed_rent: new Prisma.Decimal('12000.00'),
+      confirmed_at: new Date('2027-01-01T00:00:00.000Z'),
+      created_at: new Date('2027-01-01T00:00:00.000Z'),
+      updated_at: new Date('2027-01-01T00:00:00.000Z'),
+      contract_terms: 'No pets allowed',
+      rental_applications: {
+        id: 77n,
+        user_id: 10n,
+        listing_id: 50n,
+        listings: {
+          id: 50n,
+          apartment_id: 40n,
           room_number: null,
           title: 'Sunny Apartment',
-          rental_mode: 'whole',
-          payment_frequency: 'monthly',
-          city: 'Cairo',
-          neighborhood: 'Maadi',
+          rental_mode: 'whole' as const,
+          payment_frequency: 'monthly' as const,
+          apartments: {
+            id: 40n,
+            landlord_id: 20n,
+            city: 'Cairo',
+            neighborhood: 'Maadi',
+          },
         },
-        contract_terms: 'No pets allowed',
       },
+    };
+    repositoryMock.findApplicationById.mockResolvedValueOnce(
+      applicationRecord({
+        status: 'approved',
+        assignment_id: 90n,
+        contracts: { id: 100n, status: 'active' },
+      }),
     );
+    contractsServiceMock.getContractDetailRecordById.mockResolvedValueOnce(
+      contractDetail,
+    );
+    contractsServiceMock.formatContractDetailResponse.mockReturnValueOnce({
+      contract_id: '100',
+      status: 'active',
+      rental_application_id: '77',
+      planned_start: '2027-02-01T00:00:00.000Z',
+      planned_end: '2027-07-01T00:00:00.000Z',
+      deposit_amount: 12000,
+      agreed_rent: 12000,
+      confirmed_at: '2027-01-01T00:00:00.000Z',
+      created_at: '2027-01-01T00:00:00.000Z',
+      updated_at: '2027-01-01T00:00:00.000Z',
+      tenant: {
+        user_id: '10',
+        display_name: 'Omar Hassan',
+        profile_picture_url: null,
+        rating_value: 4.8,
+      },
+      listing: {
+        listing_id: '50',
+        apartment_id: '40',
+        landlord_id: '20',
+        room_number: null,
+        title: 'Sunny Apartment',
+        rental_mode: 'whole',
+        payment_frequency: 'monthly',
+        city: 'Cairo',
+        neighborhood: 'Maadi',
+      },
+      contract_terms: 'No pets allowed',
+    });
 
     const approved = await service.staffApprove(STAFF, '77', {
       note: 'All checks passed',
@@ -463,56 +452,20 @@ describe('RentalApplicationsService', () => {
       contract_id: '100',
       status: 'active',
     });
-    expect(
-      contractsServiceMock.createContractForApprovedApplication,
-    ).toHaveBeenCalledWith(
-      {
-        rentalApplicationId: 77n,
-        plannedStart: new Date('2027-02-01T00:00:00.000Z'),
-        plannedEnd: new Date('2027-07-01T00:00:00.000Z'),
-        depositAmount: 12000,
-        agreedRent: 12000,
-        contractTerms: 'No pets allowed',
-        actorUserId: 30n,
-        note: 'All checks passed',
-      },
-      fakeTx,
-    );
-    expect(operationsFacadeMock.completeAssignment).toHaveBeenCalledWith(
-      {
-        assignmentId: 90n,
-        actorUserId: 30n,
-        outcomeSummary: 'All checks passed',
-      },
-      fakeTx,
-    );
-    expect(
-      viewingsServiceMock.cancelOpenViewingForApplication,
-    ).toHaveBeenCalledWith(
-      {
-        applicationId: 77n,
-        actorUserId: 30n,
-        closureReason: 'All checks passed',
-      },
-      fakeTx,
-    );
+    expect(repositoryMock.staffApproveApplicationAtomic).toHaveBeenCalledWith({
+      applicationId: 77n,
+      actorUserId: 30n,
+      isModOrAdmin: false,
+      plannedStart: undefined,
+      plannedEnd: undefined,
+      agreedRent: undefined,
+      depositAmount: undefined,
+      contractTerms: undefined,
+      note: 'All checks passed',
+    });
 
     // Propagates 409 LISTING_UNAVAILABLE when trigger rejects overlapping contract
-    repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
-      accessRecord({
-        status: 'landlord_approved',
-        assignment_id: 90n,
-        staff_assignments: { assignment_id: 90n, staff_id: 30n },
-      }),
-    );
-    propertiesFacadeMock.getListingForRental.mockResolvedValueOnce({
-      listingId: '50',
-      rules: null,
-    });
-    repositoryMock.updateStatus.mockResolvedValueOnce(
-      applicationRecord({ status: 'approved', assignment_id: 90n }),
-    );
-    contractsServiceMock.createContractForApprovedApplication.mockRejectedValueOnce(
+    repositoryMock.staffApproveApplicationAtomic.mockRejectedValueOnce(
       DomainError.conflict('LISTING_UNAVAILABLE', 'Unavailable'),
     );
 
@@ -522,23 +475,14 @@ describe('RentalApplicationsService', () => {
     });
   });
 
-  it('refuses landlord_approved application on staff refusal and cancels linked assignment and viewing', async () => {
-    const {
-      service,
-      fakeTx,
-      repositoryMock,
-      operationsFacadeMock,
-      viewingsServiceMock,
-    } = createSut();
+  it('refuses landlord_approved application atomically on staff refusal', async () => {
+    const { service, repositoryMock } = createSut();
 
-    repositoryMock.findApplicationAccessById.mockResolvedValueOnce(
-      accessRecord({
-        status: 'landlord_approved',
-        assignment_id: 90n,
-        staff_assignments: { assignment_id: 90n, staff_id: 30n },
-      }),
-    );
-    repositoryMock.updateStatus.mockResolvedValueOnce(
+    repositoryMock.closeApplicationAtomic.mockResolvedValueOnce({
+      user_id: 10n,
+      assignment_id: 90n,
+    });
+    repositoryMock.findApplicationById.mockResolvedValueOnce(
       applicationRecord({ status: 'refused', assignment_id: 90n }),
     );
 
@@ -546,23 +490,12 @@ describe('RentalApplicationsService', () => {
       note: 'Incomplete documents',
     });
     expect(refused.status).toBe('refused');
-    expect(operationsFacadeMock.cancelAssignment).toHaveBeenCalledWith(
-      {
-        assignmentId: 90n,
-        actorUserId: 30n,
-        closureReason: 'Incomplete documents',
-      },
-      fakeTx,
-    );
-    expect(
-      viewingsServiceMock.cancelOpenViewingForApplication,
-    ).toHaveBeenCalledWith(
-      {
-        applicationId: 77n,
-        actorUserId: 30n,
-        closureReason: 'Incomplete documents',
-      },
-      fakeTx,
-    );
+    expect(repositoryMock.closeApplicationAtomic).toHaveBeenCalledWith({
+      applicationId: 77n,
+      actorUserId: 30n,
+      isModOrAdmin: false,
+      action: 'staff_refuse',
+      note: 'Incomplete documents',
+    });
   });
 });

@@ -7,7 +7,6 @@ import { vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { Prisma } from '../src/generated/prisma/client.js';
 import { IdentityFacade } from '../src/modules/identity/identity.facade.js';
-import { OperationsFacade } from '../src/modules/operations/operations.facade.js';
 import { PropertiesFacade } from '../src/modules/properties/properties.facade.js';
 import { RentalApplicationsRepository } from '../src/modules/rentals/internal/applications/rental-applications.repository.js';
 import { ContractsRepository } from '../src/modules/rentals/internal/contracts/contracts.repository.js';
@@ -23,21 +22,15 @@ describe('Rentals (e2e)', () => {
   const fakeTx = {} as never;
 
   const contractsRepoMock = {
-    runInTransaction: vi.fn(
-      async (cb: (tx: typeof fakeTx) => Promise<unknown>) => cb(fakeTx),
-    ),
     isListingAvailable: vi.fn(),
     findUnavailableListingIds: vi.fn(),
-    createContractWithEvents: vi.fn(),
-    updateContractPlannedEnd: vi.fn(),
     insertContractEvent: vi.fn(),
     findContractById: vi.fn(),
     findContractAccessById: vi.fn(),
     findMyContractsKeyset: vi.fn(),
     findContractsKeyset: vi.fn(),
     findContractEventsKeyset: vi.fn(),
-    transitionToCompleted: vi.fn(),
-    transitionToCancelled: vi.fn(),
+    transitionContractAtomic: vi.fn(),
     softDeleteContract: vi.fn(),
     getContractReviewContext: vi.fn(),
   };
@@ -54,7 +47,9 @@ describe('Rentals (e2e)', () => {
     findModerationApplicationsKeyset: vi.fn(),
     findStaffApplicationsKeyset: vi.fn(),
     updateStatus: vi.fn(),
-    setAssignmentId: vi.fn(),
+    assignApplicationAtomic: vi.fn(),
+    closeApplicationAtomic: vi.fn(),
+    staffApproveApplicationAtomic: vi.fn(),
     getApplicationForViewingContext: vi.fn(),
   };
 
@@ -70,7 +65,9 @@ describe('Rentals (e2e)', () => {
     findModerationExtensionsKeyset: vi.fn(),
     findStaffExtensionsKeyset: vi.fn(),
     updateStatus: vi.fn(),
-    setAssignmentId: vi.fn(),
+    assignExtensionAtomic: vi.fn(),
+    closeExtensionAtomic: vi.fn(),
+    approveExtensionAtomic: vi.fn(),
   };
 
   const viewingsRepoMock = {
@@ -81,29 +78,20 @@ describe('Rentals (e2e)', () => {
     findViewingById: vi.fn(),
     findViewingAccessById: vi.fn(),
     findApplicationForViewing: vi.fn(),
-    findOpenViewingByApplicationId: vi.fn(),
-    cancelOpenViewingForApplication: vi.fn(),
-    cancelAppointmentIfOpen: vi.fn(),
     findMyViewingsKeyset: vi.fn(),
     findLandlordViewingsKeyset: vi.fn(),
     findModerationViewingsKeyset: vi.fn(),
     findStaffViewingsKeyset: vi.fn(),
     updateStatus: vi.fn(),
-    setAssignmentId: vi.fn(),
     scheduleAppointment: vi.fn(),
-    recordOutcome: vi.fn(),
+    assignViewingAtomic: vi.fn(),
+    closeViewingAtomic: vi.fn(),
+    cancelOpenViewingForApplicationAtomic: vi.fn(),
   };
 
   const propertiesFacadeMock = {
     getListingForRental: vi.fn(),
-    getListingViewingDetails: vi.fn(),
-  };
-
-  const operationsFacadeMock = {
-    createAssignment: vi.fn(),
-    cancelAssignment: vi.fn(),
-    completeAssignment: vi.fn(),
-    listStaffAssignments: vi.fn(),
+    getListingViewingDetailsByIds: vi.fn(),
   };
 
   const identityFacadeMock = {
@@ -309,8 +297,6 @@ describe('Rentals (e2e)', () => {
       .useValue(viewingsRepoMock)
       .overrideProvider(PropertiesFacade)
       .useValue(propertiesFacadeMock)
-      .overrideProvider(OperationsFacade)
-      .useValue(operationsFacadeMock)
       .overrideProvider(IdentityFacade)
       .useValue(identityFacadeMock)
       .overrideProvider(PrismaService)
@@ -462,9 +448,13 @@ describe('Rentals (e2e)', () => {
       .send({})
       .expect(400);
 
-    contractsRepoMock.transitionToCancelled.mockResolvedValueOnce({
-      contract: { ...sampleContract, status: 'cancelled' },
-      cancelledExtensionAssignmentIds: [],
+    contractsRepoMock.transitionContractAtomic.mockResolvedValueOnce({
+      tenant_user_id: 20n,
+      cancelled_extensions_count: 0,
+    });
+    contractsRepoMock.findContractById.mockResolvedValueOnce({
+      ...sampleContract,
+      status: 'cancelled',
     });
     const cancelRes = await request(app.getHttpServer())
       .post('/api/v1/rentals/contracts/900/cancel')
@@ -580,15 +570,11 @@ describe('Rentals (e2e)', () => {
       .set('Authorization', `Bearer ${moderatorToken}`)
       .expect(200);
 
-    applicationsRepoMock.findApplicationAccessById.mockResolvedValueOnce({
-      ...sampleApplication,
-      status: 'landlord_approved',
-      staff_assignments: null,
+    applicationsRepoMock.assignApplicationAtomic.mockResolvedValueOnce({
+      user_id: 20n,
+      assignment_id: 45n,
     });
-    operationsFacadeMock.createAssignment.mockResolvedValueOnce({
-      assignmentId: 45n,
-    });
-    applicationsRepoMock.setAssignmentId.mockResolvedValueOnce({
+    applicationsRepoMock.findApplicationById.mockResolvedValueOnce({
       ...sampleApplication,
       status: 'landlord_approved',
       assignment_id: 45n,
@@ -601,9 +587,6 @@ describe('Rentals (e2e)', () => {
     expect(assignRes.body.assignment_id).toBe('45');
 
     // Staff list + final approve -> creates contract
-    operationsFacadeMock.listStaffAssignments.mockResolvedValueOnce([
-      { assignmentId: 45n },
-    ]);
     applicationsRepoMock.findStaffApplicationsKeyset.mockResolvedValueOnce({
       items: [
         {
@@ -619,22 +602,17 @@ describe('Rentals (e2e)', () => {
       .set('Authorization', `Bearer ${staffToken}`)
       .expect(200);
 
-    applicationsRepoMock.findApplicationAccessById.mockResolvedValueOnce({
-      ...sampleApplication,
-      status: 'landlord_approved',
-      assignment_id: 45n,
-      staff_assignments: { assignment_id: 45n, staff_id: 18n },
+    applicationsRepoMock.staffApproveApplicationAtomic.mockResolvedValueOnce({
+      user_id: 20n,
+      contract_id: 900n,
     });
-    contractsRepoMock.isListingAvailable.mockResolvedValueOnce(true);
-    applicationsRepoMock.updateStatus.mockResolvedValueOnce({
+    applicationsRepoMock.findApplicationById.mockResolvedValueOnce({
       ...sampleApplication,
       status: 'approved',
       assignment_id: 45n,
+      contracts: { id: 900n, status: 'active' },
     });
-    contractsRepoMock.createContractWithEvents.mockResolvedValueOnce(
-      sampleContract,
-    );
-    operationsFacadeMock.completeAssignment.mockResolvedValueOnce(undefined);
+    contractsRepoMock.findContractById.mockResolvedValueOnce(sampleContract);
 
     const staffApproveRes = await request(app.getHttpServer())
       .post('/api/v1/rentals/staff/applications/300/approve')
@@ -692,15 +670,11 @@ describe('Rentals (e2e)', () => {
     expect(landlordExtRes.body.status).toBe('landlord_approved');
 
     // Moderator assign
-    extensionsRepoMock.findExtensionAccessById.mockResolvedValueOnce({
-      ...sampleExtension,
-      status: 'landlord_approved',
-      staff_assignments: null,
+    extensionsRepoMock.assignExtensionAtomic.mockResolvedValueOnce({
+      tenant_user_id: 20n,
+      assignment_id: 46n,
     });
-    operationsFacadeMock.createAssignment.mockResolvedValueOnce({
-      assignmentId: 46n,
-    });
-    extensionsRepoMock.setAssignmentId.mockResolvedValueOnce({
+    extensionsRepoMock.findExtensionById.mockResolvedValueOnce({
       ...sampleExtension,
       status: 'landlord_approved',
       assignment_id: 46n,
@@ -712,23 +686,15 @@ describe('Rentals (e2e)', () => {
       .expect(200);
 
     // Staff approve
-    extensionsRepoMock.findExtensionAccessById.mockResolvedValueOnce({
-      ...sampleExtension,
-      status: 'landlord_approved',
-      assignment_id: 46n,
-      staff_assignments: { assignment_id: 46n, staff_id: 18n },
+    extensionsRepoMock.approveExtensionAtomic.mockResolvedValueOnce({
+      tenant_user_id: 20n,
+      contract_id: 900n,
     });
-    contractsRepoMock.isListingAvailable.mockResolvedValueOnce(true);
-    extensionsRepoMock.updateStatus.mockResolvedValueOnce({
+    extensionsRepoMock.findExtensionById.mockResolvedValueOnce({
       ...sampleExtension,
       status: 'approved',
       assignment_id: 46n,
     });
-    contractsRepoMock.updateContractPlannedEnd.mockResolvedValueOnce(
-      sampleContract,
-    );
-    contractsRepoMock.insertContractEvent.mockResolvedValueOnce(undefined);
-    operationsFacadeMock.completeAssignment.mockResolvedValueOnce(undefined);
 
     const staffExtRes = await request(app.getHttpServer())
       .post('/api/v1/rentals/staff/extensions/400/approve')
@@ -758,18 +724,25 @@ describe('Rentals (e2e)', () => {
       },
     });
     viewingsRepoMock.createViewingRequest.mockResolvedValueOnce(sampleViewing);
-    propertiesFacadeMock.getListingViewingDetails.mockResolvedValueOnce({
-      listingId: '50',
-      apartmentId: '10',
-      landlordId: '10',
-      roomNumber: null,
-      rentalMode: 'whole',
-      listingStatus: 'published',
-      city: 'Cairo',
-      neighborhood: 'Maadi',
-      streetAddress: '10 Road 9',
-      floorNumber: 2,
-    });
+    propertiesFacadeMock.getListingViewingDetailsByIds.mockResolvedValueOnce(
+      new Map([
+        [
+          '50',
+          {
+            listingId: '50',
+            apartmentId: '10',
+            landlordId: '10',
+            roomNumber: null,
+            rentalMode: 'whole',
+            listingStatus: 'published',
+            city: 'Cairo',
+            neighborhood: 'Maadi',
+            streetAddress: '10 Road 9',
+            floorNumber: 2,
+          },
+        ],
+      ]),
+    );
 
     const reqViewingRes = await request(app.getHttpServer())
       .post('/api/v1/rentals/applications/300/viewing')
@@ -791,7 +764,9 @@ describe('Rentals (e2e)', () => {
       ...sampleViewing,
       status: 'landlord_approved',
     });
-    propertiesFacadeMock.getListingViewingDetails.mockResolvedValueOnce(null);
+    propertiesFacadeMock.getListingViewingDetailsByIds.mockResolvedValueOnce(
+      new Map(),
+    );
 
     const landlordViewingRes = await request(app.getHttpServer())
       .post('/api/v1/rentals/landlord/viewings/500/approve')
@@ -801,21 +776,19 @@ describe('Rentals (e2e)', () => {
     expect(landlordViewingRes.body.status).toBe('landlord_approved');
 
     // Moderator assign
-    viewingsRepoMock.findViewingAccessById.mockResolvedValueOnce({
-      ...sampleViewing,
-      status: 'landlord_approved',
-      staff_assignments: null,
-      viewing_appointments: null,
+    viewingsRepoMock.assignViewingAtomic.mockResolvedValueOnce({
+      user_id: 20n,
+      listing_id: 50n,
+      assignment_id: 47n,
     });
-    operationsFacadeMock.createAssignment.mockResolvedValueOnce({
-      assignmentId: 47n,
-    });
-    viewingsRepoMock.setAssignmentId.mockResolvedValueOnce({
+    viewingsRepoMock.findViewingById.mockResolvedValueOnce({
       ...sampleViewing,
       status: 'landlord_approved',
       assignment_id: 47n,
     });
-    propertiesFacadeMock.getListingViewingDetails.mockResolvedValueOnce(null);
+    propertiesFacadeMock.getListingViewingDetailsByIds.mockResolvedValueOnce(
+      new Map(),
+    );
 
     await request(app.getHttpServer())
       .post('/api/v1/rentals/moderation/viewings/500/assign')
@@ -854,7 +827,9 @@ describe('Rentals (e2e)', () => {
         updated_at: ts,
       },
     });
-    propertiesFacadeMock.getListingViewingDetails.mockResolvedValueOnce(null);
+    propertiesFacadeMock.getListingViewingDetailsByIds.mockResolvedValueOnce(
+      new Map(),
+    );
 
     const scheduleRes = await request(app.getHttpServer())
       .post('/api/v1/rentals/staff/viewings/500/schedule')
@@ -868,14 +843,12 @@ describe('Rentals (e2e)', () => {
     expect(scheduleRes.body.appointment?.outcome).toBeNull();
 
     // Staff record outcome -> completes assignment
-    viewingsRepoMock.findViewingAccessById.mockResolvedValueOnce({
-      ...sampleViewing,
-      status: 'approved',
+    viewingsRepoMock.closeViewingAtomic.mockResolvedValueOnce({
+      user_id: 20n,
+      listing_id: 50n,
       assignment_id: 47n,
-      staff_assignments: { assignment_id: 47n, staff_id: 18n },
-      viewing_appointments: { request_id: 500n, outcome: null },
     });
-    viewingsRepoMock.recordOutcome.mockResolvedValueOnce({
+    viewingsRepoMock.findViewingById.mockResolvedValueOnce({
       ...sampleViewing,
       status: 'approved',
       assignment_id: 47n,
@@ -889,8 +862,9 @@ describe('Rentals (e2e)', () => {
         updated_at: ts,
       },
     });
-    operationsFacadeMock.completeAssignment.mockResolvedValueOnce(undefined);
-    propertiesFacadeMock.getListingViewingDetails.mockResolvedValueOnce(null);
+    propertiesFacadeMock.getListingViewingDetailsByIds.mockResolvedValueOnce(
+      new Map(),
+    );
 
     const outcomeRes = await request(app.getHttpServer())
       .post('/api/v1/rentals/staff/viewings/500/outcome')

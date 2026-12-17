@@ -1,10 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma } from '../../../../generated/prisma/client.js';
-import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
+import type {
+  assignment_priority,
+  Prisma,
+} from '../../../../generated/prisma/client.js';
+import {
+  parsePgRaiseMessage,
+  parsePrismaError,
+} from '../../../../platform/database/prisma-error.mapper.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import { throwIfOperationsPgRaiseError } from '../../../operations/public/operations-pg-error.js';
 import type {
-  AssignExtensionInput,
   CreateExtensionInput,
   ExtensionAccessRecord,
   ExtensionRequestRecord,
@@ -65,14 +71,7 @@ const EXTENSION_SELECT = {
 } as const satisfies Prisma.extension_requestsSelect;
 
 const EXTENSION_ACCESS_SELECT = {
-  request_id: true,
-  contract_id: true,
-  requested_end: true,
-  status: true,
-  assignment_id: true,
-  contracts: {
-    select: EXTENSION_CONTRACT_SELECT,
-  },
+  ...EXTENSION_SELECT,
   staff_assignments: {
     select: {
       assignment_id: true,
@@ -236,12 +235,13 @@ export class ExtensionsRepository {
   async findStaffExtensionsKeyset(
     input: ListStaffExtensionsInput,
   ): Promise<KeysetPageResult<ExtensionRequestRecord>> {
-    if (input.assignmentIds.length === 0) {
-      return { items: [], nextCursor: null };
-    }
-
     const where: Prisma.extension_requestsWhereInput = {
-      assignment_id: { in: [...input.assignmentIds] },
+      staff_assignments: {
+        is: {
+          staff_id: input.staffId,
+          concern_code: 'extension',
+        },
+      },
       ...(input.status !== undefined ? { status: input.status } : {}),
       ...(input.cursor ? buildCreatedAtKeysetWhere(input.cursor) : {}),
     };
@@ -306,53 +306,122 @@ export class ExtensionsRepository {
     }
   }
 
-  async setAssignmentId(
-    input: AssignExtensionInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<ExtensionRequestRecord> {
-    const db: DbClient = tx ?? this.prisma;
+  async assignExtensionAtomic(input: {
+    readonly requestId: bigint;
+    readonly staffId: bigint;
+    readonly assignedByModId?: bigint | undefined;
+    readonly actorUserId: bigint;
+    readonly priority: assignment_priority;
+    readonly dueAt?: Date | undefined;
+    readonly notes?: string | undefined;
+  }): Promise<{
+    readonly tenant_user_id: bigint;
+    readonly assignment_id: bigint;
+  }> {
     try {
-      const updated = await db.extension_requests.updateMany({
-        where: {
-          request_id: input.requestId,
-          status: 'landlord_approved',
-          assignment_id: null,
-        },
-        data: {
-          assignment_id: input.assignmentId,
-        },
-      });
-
-      if (updated.count === 0) {
-        const existing = await db.extension_requests.findUnique({
-          where: { request_id: input.requestId },
-          select: { status: true, assignment_id: true },
-        });
-
-        if (!existing) {
-          throw DomainError.notFound(
-            'EXTENSION_REQUEST_NOT_FOUND',
-            'Extension request not found.',
-          );
-        }
-
-        if (existing.status !== 'landlord_approved') {
-          throw DomainError.conflict(
-            'EXTENSION_NOT_LANDLORD_APPROVED',
-            'Only landlord-approved extension requests can be assigned to staff.',
-          );
-        }
-
-        throw DomainError.conflict(
-          'EXTENSION_ALREADY_ASSIGNED',
-          'Extension request already has an assigned staff member.',
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          readonly tenant_user_id: bigint;
+          readonly assignment_id: bigint;
+        }>
+      >`
+        SELECT tenant_user_id, assignment_id
+        FROM rentals_assign_extension(
+          ${input.requestId}::bigint,
+          ${input.staffId}::bigint,
+          ${input.assignedByModId ?? null}::bigint,
+          ${input.actorUserId}::bigint,
+          ${input.priority}::assignment_priority,
+          ${input.dueAt ?? null}::timestamptz,
+          ${input.notes ?? null}::text
+        )
+      `;
+      const row = rows[0];
+      if (!row) {
+        throw DomainError.notFound(
+          'EXTENSION_REQUEST_NOT_FOUND',
+          'Extension request not found.',
         );
       }
+      return row;
+    } catch (error: unknown) {
+      mapExtensionsPersistenceError(error);
+    }
+  }
 
-      return await db.extension_requests.findUniqueOrThrow({
-        where: { request_id: input.requestId },
-        select: EXTENSION_SELECT,
-      });
+  async closeExtensionAtomic(input: {
+    readonly requestId: bigint;
+    readonly actorUserId: bigint;
+    readonly isModOrAdmin: boolean;
+    readonly action: 'withdraw' | 'staff_refuse';
+    readonly note?: string | undefined;
+  }): Promise<{
+    readonly tenant_user_id: bigint;
+    readonly contract_id: bigint;
+    readonly assignment_id: bigint | null;
+  }> {
+    try {
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          readonly tenant_user_id: bigint;
+          readonly contract_id: bigint;
+          readonly assignment_id: bigint | null;
+        }>
+      >`
+        SELECT tenant_user_id, contract_id, assignment_id
+        FROM rentals_close_extension(
+          ${input.requestId}::bigint,
+          ${input.actorUserId}::bigint,
+          ${input.isModOrAdmin}::boolean,
+          ${input.action}::text,
+          ${input.note ?? null}::text
+        )
+      `;
+      const row = rows[0];
+      if (!row) {
+        throw DomainError.notFound(
+          'EXTENSION_REQUEST_NOT_FOUND',
+          'Extension request not found.',
+        );
+      }
+      return row;
+    } catch (error: unknown) {
+      mapExtensionsPersistenceError(error);
+    }
+  }
+
+  async approveExtensionAtomic(input: {
+    readonly requestId: bigint;
+    readonly actorUserId: bigint;
+    readonly isModOrAdmin: boolean;
+    readonly note?: string | undefined;
+  }): Promise<{
+    readonly tenant_user_id: bigint;
+    readonly contract_id: bigint;
+  }> {
+    try {
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          readonly tenant_user_id: bigint;
+          readonly contract_id: bigint;
+        }>
+      >`
+        SELECT tenant_user_id, contract_id
+        FROM rentals_approve_extension(
+          ${input.requestId}::bigint,
+          ${input.actorUserId}::bigint,
+          ${input.isModOrAdmin}::boolean,
+          ${input.note ?? null}::text
+        )
+      `;
+      const row = rows[0];
+      if (!row) {
+        throw DomainError.notFound(
+          'EXTENSION_REQUEST_NOT_FOUND',
+          'Extension request not found.',
+        );
+      }
+      return row;
     } catch (error: unknown) {
       mapExtensionsPersistenceError(error);
     }
@@ -397,9 +466,65 @@ function mapExtensionsPersistenceError(error: unknown): never {
     throw error;
   }
 
+  throwIfOperationsPgRaiseError(error);
+
+  const raiseMessage = parsePgRaiseMessage(error);
+  if (raiseMessage) {
+    const [code, arg1, arg2] = raiseMessage.split(':');
+    switch (code) {
+      case 'EXTENSION_REQUEST_NOT_FOUND':
+        throw DomainError.notFound(
+          'EXTENSION_REQUEST_NOT_FOUND',
+          'Extension request not found.',
+        );
+      case 'EXTENSION_NOT_LANDLORD_APPROVED':
+        throw DomainError.conflict(
+          'EXTENSION_NOT_LANDLORD_APPROVED',
+          'Only landlord-approved extension requests can be assigned to staff.',
+        );
+      case 'EXTENSION_ALREADY_ASSIGNED':
+        throw DomainError.conflict(
+          'EXTENSION_ALREADY_ASSIGNED',
+          'Extension request already has an assigned staff member.',
+        );
+      case 'EXTENSION_ACCESS_DENIED':
+        throw DomainError.forbidden(
+          'EXTENSION_ACCESS_DENIED',
+          arg1 === 'withdraw'
+            ? 'You can only withdraw your own extension requests.'
+            : 'You must be the assigned staff member, a moderator, or an admin.',
+        );
+      case 'INVALID_EXTENSION_TRANSITION':
+        throw DomainError.conflict(
+          'INVALID_EXTENSION_TRANSITION',
+          `Cannot ${arg1 ?? 'transition'} extension request in '${arg2 ?? 'unknown'}' status.`,
+        );
+      case 'CONTRACT_NOT_ACTIVE':
+        throw DomainError.conflict(
+          'CONTRACT_NOT_ACTIVE',
+          'Cannot extend a contract that is no longer active.',
+        );
+      case 'INVALID_EXTENSION_END':
+        throw DomainError.validation(
+          'INVALID_EXTENSION_END',
+          'requested_end must be after the current contract planned_end.',
+          { field: 'requested_end' },
+        );
+      default:
+        break;
+    }
+  }
+
   const dbError = parsePrismaError(error);
   if (!dbError) {
     throw error;
+  }
+
+  if (dbError.kind === 'EXCLUSION') {
+    throw DomainError.conflict(
+      'LISTING_UNAVAILABLE',
+      'The listing is unavailable for the requested extension dates.',
+    );
   }
 
   if (dbError.kind === 'UNIQUE') {

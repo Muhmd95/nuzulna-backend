@@ -78,14 +78,17 @@ const VERIFICATION_REQUEST_SELECT = {
 } as const satisfies Prisma.verification_requestsSelect;
 
 const VERIFICATION_REQUEST_ACCESS_SELECT = {
-  id: true,
-  apartment_id: true,
-  assignment_id: true,
-  status: true,
+  ...VERIFICATION_REQUEST_SELECT,
   apartments: {
     select: {
       id: true,
       landlord_id: true,
+    },
+  },
+  staff_assignments: {
+    select: {
+      assignment_id: true,
+      staff_id: true,
     },
   },
 } as const satisfies Prisma.verification_requestsSelect;
@@ -96,12 +99,6 @@ export class VerificationRepository {
     @Inject(PrismaService)
     private readonly prisma: PrismaService,
   ) {}
-
-  async runInTransaction<T>(
-    fn: (tx: Prisma.TransactionClient) => Promise<T>,
-  ): Promise<T> {
-    return this.prisma.$transaction(fn);
-  }
 
   async findApartmentAccessInfo(
     apartmentId: bigint,
@@ -138,7 +135,7 @@ export class VerificationRepository {
     }
   }
 
-  async findVerificationRequestAccessInfo(
+  async findVerificationRequestAccessById(
     requestId: bigint,
     tx?: Prisma.TransactionClient,
   ): Promise<VerificationRequestAccessRecord | null> {
@@ -146,17 +143,6 @@ export class VerificationRepository {
     return db.verification_requests.findUnique({
       where: { id: requestId },
       select: VERIFICATION_REQUEST_ACCESS_SELECT,
-    });
-  }
-
-  async findVerificationRequestById(
-    requestId: bigint,
-    tx?: Prisma.TransactionClient,
-  ): Promise<VerificationRequestRecord | null> {
-    const db: DbClient = tx ?? this.prisma;
-    return db.verification_requests.findUnique({
-      where: { id: requestId },
-      select: VERIFICATION_REQUEST_SELECT,
     });
   }
 
@@ -213,12 +199,13 @@ export class VerificationRepository {
   async findStaffVerificationRequestsKeyset(
     input: ListStaffVerificationRequestsInput,
   ): Promise<KeysetPageResult<VerificationRequestRecord>> {
-    if (input.assignmentIds.length === 0) {
-      return { items: [], nextCursor: null };
-    }
-
     const where: Prisma.verification_requestsWhereInput = {
-      assignment_id: { in: [...input.assignmentIds] },
+      staff_assignments: {
+        is: {
+          staff_id: input.staffId,
+          concern_code: 'verification',
+        },
+      },
       ...(input.status !== undefined ? { status: input.status } : {}),
       ...(input.cursor ? buildCreatedAtKeysetWhere(input.cursor) : {}),
     };

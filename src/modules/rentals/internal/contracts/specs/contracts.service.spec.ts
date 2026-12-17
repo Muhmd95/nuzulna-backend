@@ -3,7 +3,6 @@ import type { Logger } from 'nestjs-pino';
 import { Prisma } from '../../../../../generated/prisma/client.js';
 import type { IdentityFacade } from '../../../../identity/identity.facade.js';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
-import type { OperationsFacade } from '../../../../operations/operations.facade.js';
 import type { PropertiesFacade } from '../../../../properties/properties.facade.js';
 import type { ContractsRepository } from '../contracts.repository.js';
 import { ContractsService } from '../contracts.service.js';
@@ -87,34 +86,22 @@ function contractDetailRecord(
 }
 
 function createSut() {
-  const fakeTx = {} as never;
   const repositoryMock = {
-    runInTransaction: vi.fn(
-      async (callback: (tx: typeof fakeTx) => Promise<unknown>) =>
-        callback(fakeTx),
-    ),
     isListingAvailable: vi.fn(),
     findUnavailableListingIds: vi.fn(),
-    createContractWithEvents: vi.fn(),
-    updateContractPlannedEnd: vi.fn(),
     insertContractEvent: vi.fn(),
     findContractById: vi.fn(),
     findContractAccessById: vi.fn(),
     findMyContractsKeyset: vi.fn(),
     findContractsKeyset: vi.fn(),
     findContractEventsKeyset: vi.fn(),
-    transitionToCompleted: vi.fn(),
-    transitionToCancelled: vi.fn(),
+    transitionContractAtomic: vi.fn(),
     softDeleteContract: vi.fn(),
     getContractReviewContext: vi.fn(),
   };
 
   const propertiesFacadeMock = {
     getListingForRental: vi.fn(),
-  };
-
-  const operationsFacadeMock = {
-    cancelAssignment: vi.fn(),
   };
 
   const identityFacadeMock = {
@@ -142,17 +129,14 @@ function createSut() {
   const service = new ContractsService(
     repositoryMock as unknown as ContractsRepository,
     propertiesFacadeMock as unknown as PropertiesFacade,
-    operationsFacadeMock as unknown as OperationsFacade,
     identityFacadeMock as unknown as IdentityFacade,
     loggerMock as unknown as Logger,
   );
 
   return {
     service,
-    fakeTx,
     repositoryMock,
     propertiesFacadeMock,
-    operationsFacadeMock,
     identityFacadeMock,
     loggerMock,
   };
@@ -287,36 +271,28 @@ describe('ContractsService', () => {
     });
   });
 
-  it('cancels linked extension assignments via OperationsFacade when completing or cancelling a contract', async () => {
-    const {
-      service,
-      fakeTx,
-      repositoryMock,
-      operationsFacadeMock,
-      loggerMock,
-    } = createSut();
+  it('transitions contract atomically via rentals_transition_contract', async () => {
+    const { service, repositoryMock, loggerMock } = createSut();
 
     const completedRecord = contractDetailRecord({ status: 'completed' });
-    repositoryMock.transitionToCompleted.mockResolvedValue({
-      contract: completedRecord,
-      cancelledExtensionAssignmentIds: [88n, 89n],
+    repositoryMock.transitionContractAtomic.mockResolvedValueOnce({
+      tenant_user_id: 10n,
+      cancelled_extensions_count: 2,
     });
+    repositoryMock.findContractById.mockResolvedValueOnce(completedRecord);
 
     const completed = await service.completeContract(STAFF, '100', {
       note: 'Move-out inspection clean',
     });
 
     expect(completed.status).toBe('completed');
-    expect(operationsFacadeMock.cancelAssignment).toHaveBeenCalledTimes(2);
-    expect(operationsFacadeMock.cancelAssignment).toHaveBeenNthCalledWith(
-      1,
-      {
-        assignmentId: 88n,
-        actorUserId: 30n,
-        closureReason: 'Contract completed before extension approval.',
-      },
-      fakeTx,
-    );
+    expect(repositoryMock.transitionContractAtomic).toHaveBeenCalledWith({
+      contractId: 100n,
+      targetStatus: 'completed',
+      actorUserId: 30n,
+      note: 'Move-out inspection clean',
+      extensionCancelReason: 'Contract completed before extension approval.',
+    });
     expect(loggerMock.log).toHaveBeenCalledWith(
       {
         contractId: '100',
@@ -328,10 +304,11 @@ describe('ContractsService', () => {
     );
 
     const cancelledRecord = contractDetailRecord({ status: 'cancelled' });
-    repositoryMock.transitionToCancelled.mockResolvedValue({
-      contract: cancelledRecord,
-      cancelledExtensionAssignmentIds: [],
+    repositoryMock.transitionContractAtomic.mockResolvedValueOnce({
+      tenant_user_id: 10n,
+      cancelled_extensions_count: 0,
     });
+    repositoryMock.findContractById.mockResolvedValueOnce(cancelledRecord);
 
     const cancelled = await service.cancelContract(STAFF, '100', {
       note: 'Mutual cancellation',
@@ -340,7 +317,7 @@ describe('ContractsService', () => {
   });
 
   it('supports facade and sibling helper operations cleanly', async () => {
-    const { service, fakeTx, repositoryMock } = createSut();
+    const { service, repositoryMock } = createSut();
     const start = new Date('2027-02-01T00:00:00.000Z');
     const end = new Date('2027-06-01T00:00:00.000Z');
 
@@ -356,22 +333,9 @@ describe('ContractsService', () => {
     );
     expect([...unavailable]).toEqual(['50']);
 
-    repositoryMock.createContractWithEvents.mockResolvedValue(
-      contractDetailRecord(),
-    );
-    const created = await service.createContractForApprovedApplication(
-      {
-        rentalApplicationId: 77n,
-        plannedStart: start,
-        plannedEnd: end,
-        depositAmount: 12000,
-        agreedRent: 12000,
-        contractTerms: 'Standard lease',
-        actorUserId: 30n,
-      },
-      fakeTx,
-    );
-    expect(created.contract_id).toBe('100');
+    repositoryMock.findContractById.mockResolvedValue(contractDetailRecord());
+    const detailRecord = await service.getContractDetailRecordById(100n);
+    expect(detailRecord?.id).toBe(100n);
 
     repositoryMock.getContractReviewContext.mockResolvedValue({
       id: 100n,

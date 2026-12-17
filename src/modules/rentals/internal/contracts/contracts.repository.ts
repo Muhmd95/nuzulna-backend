@@ -1,8 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma } from '../../../../generated/prisma/client.js';
-import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
+import type {
+  contract_status,
+  Prisma,
+} from '../../../../generated/prisma/client.js';
+import {
+  parsePgRaiseMessage,
+  parsePrismaError,
+} from '../../../../platform/database/prisma-error.mapper.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import { throwIfOperationsPgRaiseError } from '../../../operations/public/operations-pg-error.js';
 import type {
   CheckAvailabilityInput,
   ContractAccessRecord,
@@ -10,7 +17,6 @@ import type {
   ContractEventRecord,
   ContractReviewContextRecord,
   ContractSummaryRecord,
-  CreateContractTxInput,
   EventKeysetCursorInput,
   InsertContractEventInput,
   KeysetCursorInput,
@@ -19,9 +25,7 @@ import type {
   ListContractsInput,
   ListMyContractsInput,
   SoftDeleteContractInput,
-  TransitionContractResult,
   TransitionContractStatusInput,
-  UpdateContractPlannedEndTxInput,
 } from './contracts.types.js';
 
 type DbClient = PrismaService | Prisma.TransactionClient;
@@ -111,12 +115,6 @@ export class ContractsRepository {
     private readonly prisma: PrismaService,
   ) {}
 
-  async runInTransaction<T>(
-    fn: (tx: Prisma.TransactionClient) => Promise<T>,
-  ): Promise<T> {
-    return this.prisma.$transaction(fn);
-  }
-
   async isListingAvailable(
     input: CheckAvailabilityInput,
     tx?: Prisma.TransactionClient,
@@ -155,67 +153,6 @@ export class ContractsRepository {
       )
     `;
     return rows.map((row) => BigInt(row.listing_id));
-  }
-
-  async createContractWithEvents(
-    input: CreateContractTxInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<ContractDetailRecord> {
-    const run = async (db: Prisma.TransactionClient) => {
-      try {
-        const created = await db.contracts.create({
-          data: {
-            status: 'active',
-            rental_application_id: input.rentalApplicationId,
-            planned_start: input.plannedStart,
-            planned_end: input.plannedEnd,
-            deposit_amount: input.depositAmount,
-            agreed_rent: input.agreedRent,
-            contract_terms: input.contractTerms,
-          },
-          select: CONTRACT_DETAIL_SELECT,
-        });
-
-        await db.contract_events.createMany({
-          data: [
-            {
-              contract_id: created.id,
-              event_type: 'created',
-              actor_user_id: input.actorUserId,
-              note: null,
-            },
-            {
-              contract_id: created.id,
-              event_type: 'approved',
-              actor_user_id: input.actorUserId,
-              note: input.note ?? null,
-            },
-          ],
-        });
-
-        return created;
-      } catch (error: unknown) {
-        mapContractsPersistenceError(error);
-      }
-    };
-
-    return tx ? run(tx) : this.prisma.$transaction(run);
-  }
-
-  async updateContractPlannedEnd(
-    input: UpdateContractPlannedEndTxInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<ContractDetailRecord> {
-    const db: DbClient = tx ?? this.prisma;
-    try {
-      return await db.contracts.update({
-        where: { id: input.contractId },
-        data: { planned_end: input.plannedEnd },
-        select: CONTRACT_DETAIL_SELECT,
-      });
-    } catch (error: unknown) {
-      mapContractsPersistenceError(error);
-    }
   }
 
   async insertContractEvent(
@@ -341,18 +278,36 @@ export class ContractsRepository {
     return toEventKeysetPageResult(rows, input.limit);
   }
 
-  async transitionToCompleted(
+  async transitionContractAtomic(
     input: TransitionContractStatusInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<TransitionContractResult> {
-    return this.transitionActiveContract('completed', input, tx);
-  }
-
-  async transitionToCancelled(
-    input: TransitionContractStatusInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<TransitionContractResult> {
-    return this.transitionActiveContract('cancelled', input, tx);
+  ): Promise<{
+    readonly tenant_user_id: bigint;
+    readonly cancelled_extensions_count: number;
+  }> {
+    try {
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          readonly tenant_user_id: bigint;
+          readonly cancelled_extensions_count: number;
+        }>
+      >`
+        SELECT tenant_user_id, cancelled_extensions_count
+        FROM rentals_transition_contract(
+          ${input.contractId}::bigint,
+          ${input.targetStatus as contract_status}::contract_status,
+          ${input.actorUserId}::bigint,
+          ${input.note ?? null}::text,
+          ${input.extensionCancelReason}::text
+        )
+      `;
+      const row = rows[0];
+      if (!row) {
+        throw DomainError.notFound('CONTRACT_NOT_FOUND', 'Contract not found.');
+      }
+      return row;
+    } catch (error: unknown) {
+      mapContractsPersistenceError(error);
+    }
   }
 
   async softDeleteContract(
@@ -399,109 +354,6 @@ export class ContractsRepository {
       where: { id: contractId },
       select: CONTRACT_ACCESS_SELECT,
     });
-  }
-
-  private async transitionActiveContract(
-    targetStatus: 'completed' | 'cancelled',
-    input: TransitionContractStatusInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<TransitionContractResult> {
-    const run = async (db: Prisma.TransactionClient) => {
-      try {
-        const updated = await db.contracts.updateMany({
-          where: {
-            id: input.contractId,
-            status: 'active',
-          },
-          data: { status: targetStatus },
-        });
-
-        if (updated.count === 0) {
-          const existing = await db.contracts.findUnique({
-            where: { id: input.contractId },
-            select: { status: true },
-          });
-
-          if (!existing) {
-            throw DomainError.notFound(
-              'CONTRACT_NOT_FOUND',
-              'Contract not found.',
-            );
-          }
-
-          throw DomainError.conflict(
-            'CONTRACT_NOT_ACTIVE',
-            `Contract cannot be marked ${targetStatus} from status '${existing.status}'.`,
-          );
-        }
-
-        const openExtensions = await db.extension_requests.findMany({
-          where: {
-            contract_id: input.contractId,
-            status: { in: ['pending', 'landlord_approved'] },
-          },
-          select: {
-            request_id: true,
-            assignment_id: true,
-          },
-        });
-
-        const cancelledExtensionAssignmentIds: bigint[] = [];
-        if (openExtensions.length > 0) {
-          const extensionNote = `Automatically refused because contract was ${targetStatus}.`;
-
-          await db.extension_requests.updateMany({
-            where: {
-              request_id: {
-                in: openExtensions.map((item) => item.request_id),
-              },
-            },
-            data: {
-              status: 'refused',
-              note: extensionNote,
-            },
-          });
-
-          await db.contract_events.createMany({
-            data: openExtensions.map((item) => ({
-              contract_id: input.contractId,
-              event_type: 'extension_refused' as const,
-              actor_user_id: input.actorUserId,
-              note: `Extension request #${item.request_id.toString()} refused: ${extensionNote}`,
-            })),
-          });
-
-          for (const ext of openExtensions) {
-            if (ext.assignment_id !== null) {
-              cancelledExtensionAssignmentIds.push(ext.assignment_id);
-            }
-          }
-        }
-
-        await db.contract_events.create({
-          data: {
-            contract_id: input.contractId,
-            event_type: targetStatus,
-            actor_user_id: input.actorUserId,
-            note: input.note ?? null,
-          },
-        });
-
-        const contract = await db.contracts.findUniqueOrThrow({
-          where: { id: input.contractId },
-          select: CONTRACT_DETAIL_SELECT,
-        });
-
-        return {
-          contract,
-          cancelledExtensionAssignmentIds,
-        };
-      } catch (error: unknown) {
-        mapContractsPersistenceError(error);
-      }
-    };
-
-    return tx ? run(tx) : this.prisma.$transaction(run);
   }
 }
 
@@ -580,6 +432,24 @@ function toEventKeysetPageResult<
 function mapContractsPersistenceError(error: unknown): never {
   if (error instanceof DomainError) {
     throw error;
+  }
+
+  throwIfOperationsPgRaiseError(error);
+
+  const raiseMessage = parsePgRaiseMessage(error);
+  if (raiseMessage) {
+    const [code, arg1, arg2] = raiseMessage.split(':');
+    switch (code) {
+      case 'CONTRACT_NOT_FOUND':
+        throw DomainError.notFound('CONTRACT_NOT_FOUND', 'Contract not found.');
+      case 'CONTRACT_NOT_ACTIVE':
+        throw DomainError.conflict(
+          'CONTRACT_NOT_ACTIVE',
+          `Contract cannot be marked ${arg1 ?? 'transitioned'} from status '${arg2 ?? 'unknown'}'.`,
+        );
+      default:
+        break;
+    }
   }
 
   const dbError = parsePrismaError(error);

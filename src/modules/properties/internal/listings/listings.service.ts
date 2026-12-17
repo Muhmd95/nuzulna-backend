@@ -28,6 +28,7 @@ import {
 } from './dto/listings.dto.js';
 import { ListingsRepository } from './listings.repository.js';
 import type {
+  FacadeListingViewingDetailsRecord,
   KeysetCursorInput,
   ListingAccessRecord,
   ListingAmenityRecord,
@@ -382,18 +383,27 @@ export class ListingsService {
       return null;
     }
 
-    return {
-      listingId: listing.id.toString(),
-      apartmentId: listing.apartment_id.toString(),
-      landlordId: listing.apartments.landlord_id.toString(),
-      roomNumber: listing.room_number,
-      rentalMode: listing.rental_mode,
-      listingStatus: listing.listing_status,
-      city: listing.apartments.city,
-      neighborhood: listing.apartments.neighborhood,
-      streetAddress: listing.apartments.street_address,
-      floorNumber: listing.apartments.floor_number,
-    };
+    return toPublicListingViewingDetails(listing);
+  }
+
+  async getListingViewingDetailsByIdsForFacade(
+    listingIds: readonly string[],
+  ): Promise<ReadonlyMap<string, PublicListingViewingDetails>> {
+    const uniqueIds = Array.from(
+      new Set(listingIds.map((id) => parseBigIntId(id, 'listingId'))),
+    );
+    if (uniqueIds.length === 0) {
+      return new Map();
+    }
+
+    const rows =
+      await this.repository.findFacadeListingViewingDetailsByIds(uniqueIds);
+    const map = new Map<string, PublicListingViewingDetails>();
+    for (const row of rows) {
+      const details = toPublicListingViewingDetails(row);
+      map.set(details.listingId, details);
+    }
+    return map;
   }
 
   async getListingForRentalForFacade(
@@ -772,5 +782,22 @@ function toPublicListingCatalogItem(
           updatedAt: record.rooms.updated_at.toISOString(),
         }
       : null,
+  };
+}
+
+function toPublicListingViewingDetails(
+  listing: FacadeListingViewingDetailsRecord,
+): PublicListingViewingDetails {
+  return {
+    listingId: listing.id.toString(),
+    apartmentId: listing.apartment_id.toString(),
+    landlordId: listing.apartments.landlord_id.toString(),
+    roomNumber: listing.room_number,
+    rentalMode: listing.rental_mode,
+    listingStatus: listing.listing_status,
+    city: listing.apartments.city,
+    neighborhood: listing.apartments.neighborhood,
+    streetAddress: listing.apartments.street_address,
+    floorNumber: listing.apartments.floor_number,
   };
 }

@@ -7,7 +7,6 @@ import type {
   AuthUserRole,
 } from '../../../identity/public/auth.types.js';
 import type { PublicUserSummary } from '../../../identity/public/identity.types.js';
-import { OperationsFacade } from '../../../operations/operations.facade.js';
 import { PropertiesFacade } from '../../../properties/properties.facade.js';
 import { ContractsService } from '../contracts/contracts.service.js';
 import { ViewingsService } from '../viewings/viewings.service.js';
@@ -52,8 +51,6 @@ export class RentalApplicationsService {
     private readonly contractsService: ContractsService,
     @Inject(PropertiesFacade)
     private readonly propertiesFacade: PropertiesFacade,
-    @Inject(OperationsFacade)
-    private readonly operationsFacade: OperationsFacade,
     @Inject(IdentityFacade)
     private readonly identityFacade: IdentityFacade,
     @Inject(ViewingsService)
@@ -75,9 +72,15 @@ export class RentalApplicationsService {
     const requestedStart = new Date(dto.requested_start);
     const requestedEnd = new Date(dto.requested_end);
 
-    const listing = await this.propertiesFacade.getListingForRental(
-      dto.listing_id,
-    );
+    const [listing, isAvailable, applicantsById] = await Promise.all([
+      this.propertiesFacade.getListingForRental(dto.listing_id),
+      this.contractsService.isListingAvailableForFacade(
+        dto.listing_id,
+        requestedStart,
+        requestedEnd,
+      ),
+      this.identityFacade.getPublicUserSummaries([actor.userId]),
+    ]);
     if (!listing) {
       throw DomainError.notFound('LISTING_NOT_FOUND', 'Listing not found.');
     }
@@ -93,12 +96,6 @@ export class RentalApplicationsService {
         'Landlords cannot submit rental applications for their own listings.',
       );
     }
-
-    const isAvailable = await this.contractsService.isListingAvailableForFacade(
-      dto.listing_id,
-      requestedStart,
-      requestedEnd,
-    );
     if (!isAvailable) {
       throw DomainError.conflict(
         'LISTING_UNAVAILABLE',
@@ -113,8 +110,6 @@ export class RentalApplicationsService {
       requestedEnd,
       ...(dto.note !== undefined ? { note: dto.note } : {}),
     });
-
-    const applicantsById = await this.loadApplicantSummaries([created]);
 
     this.logger.log(
       {
@@ -138,14 +133,17 @@ export class RentalApplicationsService {
     const userId = parseBigIntId(actor.userId, 'userId');
     const cursor = parseKeysetCursor(query);
 
-    const page = await this.repository.findMyApplicationsKeyset({
-      userId,
-      ...(query.status !== undefined ? { status: query.status } : {}),
-      cursor,
-      limit: query.limit,
-    });
+    const [page, applicantsById] = await Promise.all([
+      this.repository.findMyApplicationsKeyset({
+        userId,
+        ...(query.status !== undefined ? { status: query.status } : {}),
+        cursor,
+        limit: query.limit,
+      }),
+      this.identityFacade.getPublicUserSummaries([actor.userId]),
+    ]);
 
-    return this.toListResponse(page.items, page.nextCursor);
+    return this.toListResponse(page.items, page.nextCursor, applicantsById);
   }
 
   async getApplicationById(
@@ -158,19 +156,10 @@ export class RentalApplicationsService {
 
     assertApplicationReadAccess(actor, access);
 
-    const application =
-      await this.repository.findApplicationById(applicationId);
-    if (!application) {
-      throw DomainError.notFound(
-        'APPLICATION_NOT_FOUND',
-        'Rental application not found.',
-      );
-    }
-
-    const applicantsById = await this.loadApplicantSummaries([application]);
+    const applicantsById = await this.loadApplicantSummaries([access]);
     return toApplicationResponse(
-      application,
-      applicantsById.get(application.user_id.toString()) ?? null,
+      access,
+      applicantsById.get(access.user_id.toString()) ?? null,
     );
   }
 
@@ -182,73 +171,30 @@ export class RentalApplicationsService {
     const callerId = parseBigIntId(actor.userId, 'userId');
     const applicationId = parseBigIntId(applicationIdRaw, 'applicationId');
 
-    const withdrawn = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findApplicationAccessById(
-        applicationId,
-        tx,
-      );
-      if (!access) {
-        throw DomainError.notFound(
-          'APPLICATION_NOT_FOUND',
-          'Rental application not found.',
-        );
-      }
-      if (access.user_id !== callerId) {
-        throw DomainError.forbidden(
-          'APPLICATION_ACCESS_DENIED',
-          'You can only withdraw your own rental applications.',
-        );
-      }
-      if (
-        access.status !== 'pending' &&
-        access.status !== 'landlord_approved'
-      ) {
-        throw DomainError.conflict(
-          'INVALID_APPLICATION_TRANSITION',
-          `Cannot withdraw application in '${access.status}' status.`,
-        );
-      }
-
-      const updated = await this.repository.updateStatus(
-        {
-          applicationId,
-          expectedStatus: ['pending', 'landlord_approved'],
-          nextStatus: 'withdrawn',
-          ...(dto.note !== undefined ? { note: dto.note } : {}),
-        },
-        tx,
-      );
-
-      if (access.assignment_id !== null) {
-        await this.operationsFacade.cancelAssignment(
-          {
-            assignmentId: access.assignment_id,
-            actorUserId: callerId,
-            closureReason: dto.note ?? 'Applicant withdrew rental application.',
-          },
-          tx,
-        );
-      }
-
-      await this.viewingsService.cancelOpenViewingForApplication(
-        {
-          applicationId,
-          actorUserId: callerId,
-          closureReason: dto.note ?? 'Applicant withdrew rental application.',
-        },
-        tx,
-      );
-
-      return updated;
+    const closed = await this.repository.closeApplicationAtomic({
+      applicationId,
+      actorUserId: callerId,
+      isModOrAdmin: false,
+      action: 'withdraw',
+      ...(dto.note !== undefined ? { note: dto.note } : {}),
     });
 
-    const applicantsById = await this.loadApplicantSummaries([withdrawn]);
+    const [withdrawn, applicantsById] = await Promise.all([
+      this.repository.findApplicationById(applicationId),
+      this.identityFacade.getPublicUserSummaries([closed.user_id.toString()]),
+    ]);
+    if (!withdrawn) {
+      throw DomainError.notFound(
+        'APPLICATION_NOT_FOUND',
+        'Rental application not found.',
+      );
+    }
 
     this.logger.log(
       {
         applicationId: applicationIdRaw,
         userId: actor.userId,
-        assignmentId: withdrawn.assignment_id?.toString() ?? null,
+        assignmentId: closed.assignment_id?.toString() ?? null,
       },
       'Rental application withdrawn',
     );
@@ -346,59 +292,34 @@ export class RentalApplicationsService {
     const staffId = parseBigIntId(dto.staff_id, 'staff_id');
     const isModerator = hasAnyRole(actor, ['moderator']);
 
-    const assigned = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findApplicationAccessById(
-        applicationId,
-        tx,
-      );
-      if (!access) {
-        throw DomainError.notFound(
-          'APPLICATION_NOT_FOUND',
-          'Rental application not found.',
-        );
-      }
-      if (access.status !== 'landlord_approved') {
-        throw DomainError.conflict(
-          'APPLICATION_NOT_LANDLORD_APPROVED',
-          'Only landlord-approved applications can be assigned to staff.',
-        );
-      }
-      if (access.assignment_id !== null) {
-        throw DomainError.conflict(
-          'APPLICATION_ALREADY_ASSIGNED',
-          'Rental application already has an assigned staff member.',
-        );
-      }
-
-      const assignment = await this.operationsFacade.createAssignment(
-        {
-          staffId,
-          concernCode: 'application',
-          actorUserId: callerId,
-          ...(isModerator ? { assignedByModId: callerId } : {}),
-          priority: dto.priority,
-          ...(dto.due_at !== undefined ? { dueAt: new Date(dto.due_at) } : {}),
-          ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
-        },
-        tx,
-      );
-
-      return this.repository.setAssignmentId(
-        {
-          applicationId,
-          assignmentId: assignment.assignmentId,
-        },
-        tx,
-      );
+    const assignedResult = await this.repository.assignApplicationAtomic({
+      applicationId,
+      staffId,
+      ...(isModerator ? { assignedByModId: callerId } : {}),
+      actorUserId: callerId,
+      priority: dto.priority,
+      ...(dto.due_at !== undefined ? { dueAt: new Date(dto.due_at) } : {}),
+      ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
     });
 
-    const applicantsById = await this.loadApplicantSummaries([assigned]);
+    const [assigned, applicantsById] = await Promise.all([
+      this.repository.findApplicationById(applicationId),
+      this.identityFacade.getPublicUserSummaries([
+        assignedResult.user_id.toString(),
+      ]),
+    ]);
+    if (!assigned) {
+      throw DomainError.notFound(
+        'APPLICATION_NOT_FOUND',
+        'Rental application not found.',
+      );
+    }
 
     this.logger.log(
       {
         actorId: actor.userId,
         applicationId: applicationIdRaw,
-        assignmentId: assigned.assignment_id?.toString() ?? null,
+        assignmentId: assignedResult.assignment_id.toString(),
         staffId: dto.staff_id,
       },
       'Rental application assigned to office staff',
@@ -421,14 +342,8 @@ export class RentalApplicationsService {
     const staffId = parseBigIntId(actor.userId, 'userId');
     const cursor = parseKeysetCursor(query);
 
-    const assignments = await this.operationsFacade.listStaffAssignments({
-      staffId,
-      concernCode: 'application',
-    });
-    const assignmentIds = assignments.map((item) => item.assignmentId);
-
     const page = await this.repository.findStaffApplicationsKeyset({
-      assignmentIds,
+      staffId,
       ...(query.status !== undefined ? { status: query.status } : {}),
       cursor,
       limit: query.limit,
@@ -444,144 +359,70 @@ export class RentalApplicationsService {
   ): Promise<StaffApproveApplicationResponseDto> {
     const callerId = parseBigIntId(actor.userId, 'userId');
     const applicationId = parseBigIntId(applicationIdRaw, 'applicationId');
+    const isModOrAdmin = hasAnyRole(actor, ['moderator', 'admin']);
 
-    const listingDetailsCache = {
-      rules: null as string | null,
-      loaded: false,
-    };
+    const plannedStart =
+      dto.planned_start !== undefined ? new Date(dto.planned_start) : undefined;
+    const plannedEnd =
+      dto.planned_end !== undefined ? new Date(dto.planned_end) : undefined;
+    if (
+      plannedStart !== undefined &&
+      plannedEnd !== undefined &&
+      plannedEnd.getTime() <= plannedStart.getTime()
+    ) {
+      throw DomainError.validation(
+        'INVALID_CONTRACT_WINDOW',
+        'planned_end must be after planned_start.',
+        { field: 'planned_end' },
+      );
+    }
 
-    const { application, contract } = await this.repository.runInTransaction(
-      async (tx) => {
-        const access = await this.repository.findApplicationAccessById(
-          applicationId,
-          tx,
-        );
-        assertStaffOrModAccess(actor, callerId, access);
+    const approvedResult = await this.repository.staffApproveApplicationAtomic({
+      applicationId,
+      actorUserId: callerId,
+      isModOrAdmin,
+      plannedStart,
+      plannedEnd,
+      agreedRent: dto.agreed_rent,
+      depositAmount: dto.deposit_amount,
+      contractTerms: dto.contract_terms,
+      note: dto.note,
+    });
 
-        if (access.status !== 'landlord_approved') {
-          throw DomainError.conflict(
-            'INVALID_APPLICATION_TRANSITION',
-            `Cannot approve application in '${access.status}' status.`,
-          );
-        }
+    const [application, contract, applicantsById] = await Promise.all([
+      this.repository.findApplicationById(applicationId),
+      this.contractsService.getContractDetailRecordById(
+        approvedResult.contract_id,
+      ),
+      this.identityFacade.getPublicUserSummaries([
+        approvedResult.user_id.toString(),
+      ]),
+    ]);
+    if (!application || !contract) {
+      throw DomainError.notFound(
+        'APPLICATION_NOT_FOUND',
+        'Rental application or contract not found.',
+      );
+    }
 
-        const plannedStart =
-          dto.planned_start !== undefined
-            ? new Date(dto.planned_start)
-            : access.requested_start;
-        const plannedEnd =
-          dto.planned_end !== undefined
-            ? new Date(dto.planned_end)
-            : access.requested_end;
-
-        if (plannedEnd.getTime() <= plannedStart.getTime()) {
-          throw DomainError.validation(
-            'INVALID_CONTRACT_WINDOW',
-            'planned_end must be after planned_start.',
-            { field: 'planned_end' },
-          );
-        }
-
-        let contractTerms = dto.contract_terms;
-        if (contractTerms === undefined) {
-          if (!listingDetailsCache.loaded) {
-            const listingSummary =
-              await this.propertiesFacade.getListingForRental(
-                access.listing_id.toString(),
-              );
-            listingDetailsCache.rules = listingSummary?.rules ?? null;
-            listingDetailsCache.loaded = true;
-          }
-          contractTerms =
-            listingDetailsCache.rules ??
-            'Standard residential lease agreement.';
-        }
-
-        const agreedRent =
-          dto.agreed_rent !== undefined
-            ? dto.agreed_rent
-            : Number(access.listings.rent);
-        const depositAmount =
-          dto.deposit_amount !== undefined
-            ? dto.deposit_amount
-            : Number(access.listings.deposit);
-
-        const updatedApplication = await this.repository.updateStatus(
-          {
-            applicationId,
-            expectedStatus: 'landlord_approved',
-            nextStatus: 'approved',
-            ...(dto.note !== undefined ? { note: dto.note } : {}),
-          },
-          tx,
-        );
-
-        const createdContract =
-          await this.contractsService.createContractForApprovedApplication(
-            {
-              rentalApplicationId: applicationId,
-              plannedStart,
-              plannedEnd,
-              depositAmount,
-              agreedRent,
-              contractTerms,
-              actorUserId: callerId,
-              ...(dto.note !== undefined ? { note: dto.note } : {}),
-            },
-            tx,
-          );
-
-        if (access.assignment_id !== null) {
-          await this.operationsFacade.completeAssignment(
-            {
-              assignmentId: access.assignment_id,
-              actorUserId: callerId,
-              ...(dto.note !== undefined ? { outcomeSummary: dto.note } : {}),
-            },
-            tx,
-          );
-        }
-
-        await this.viewingsService.cancelOpenViewingForApplication(
-          {
-            applicationId,
-            actorUserId: callerId,
-            closureReason:
-              dto.note ?? 'Rental application approved and contract created.',
-          },
-          tx,
-        );
-
-        return {
-          application: {
-            ...updatedApplication,
-            contracts: {
-              id: BigInt(createdContract.contract_id),
-              status: createdContract.status,
-            },
-          },
-          contract: createdContract,
-        };
-      },
-    );
-
-    const applicantsById = await this.loadApplicantSummaries([application]);
+    const applicant =
+      applicantsById.get(application.user_id.toString()) ?? null;
 
     this.logger.log(
       {
         actorId: actor.userId,
         applicationId: applicationIdRaw,
-        contractId: contract.contract_id,
+        contractId: contract.id.toString(),
       },
       'Rental application approved and active contract created',
     );
 
     return StaffApproveApplicationResponseDto.create({
-      application: toApplicationResponse(
-        application,
-        applicantsById.get(application.user_id.toString()) ?? null,
+      application: toApplicationResponse(application, applicant),
+      contract: this.contractsService.formatContractDetailResponse(
+        contract,
+        applicant,
       ),
-      contract,
     } satisfies StaffApproveApplicationResponseDto);
   }
 
@@ -592,63 +433,32 @@ export class RentalApplicationsService {
   ): Promise<ApplicationResponseDto> {
     const callerId = parseBigIntId(actor.userId, 'userId');
     const applicationId = parseBigIntId(applicationIdRaw, 'applicationId');
+    const isModOrAdmin = hasAnyRole(actor, ['moderator', 'admin']);
 
-    const refused = await this.repository.runInTransaction(async (tx) => {
-      const access = await this.repository.findApplicationAccessById(
-        applicationId,
-        tx,
-      );
-      assertStaffOrModAccess(actor, callerId, access);
-
-      if (access.status !== 'landlord_approved') {
-        throw DomainError.conflict(
-          'INVALID_APPLICATION_TRANSITION',
-          `Cannot refuse application in '${access.status}' status.`,
-        );
-      }
-
-      const updated = await this.repository.updateStatus(
-        {
-          applicationId,
-          expectedStatus: 'landlord_approved',
-          nextStatus: 'refused',
-          ...(dto.note !== undefined ? { note: dto.note } : {}),
-        },
-        tx,
-      );
-
-      if (access.assignment_id !== null) {
-        await this.operationsFacade.cancelAssignment(
-          {
-            assignmentId: access.assignment_id,
-            actorUserId: callerId,
-            closureReason:
-              dto.note ?? 'Rental application refused during final review.',
-          },
-          tx,
-        );
-      }
-
-      await this.viewingsService.cancelOpenViewingForApplication(
-        {
-          applicationId,
-          actorUserId: callerId,
-          closureReason:
-            dto.note ?? 'Rental application refused during final review.',
-        },
-        tx,
-      );
-
-      return updated;
+    const closed = await this.repository.closeApplicationAtomic({
+      applicationId,
+      actorUserId: callerId,
+      isModOrAdmin,
+      action: 'staff_refuse',
+      ...(dto.note !== undefined ? { note: dto.note } : {}),
     });
 
-    const applicantsById = await this.loadApplicantSummaries([refused]);
+    const [refused, applicantsById] = await Promise.all([
+      this.repository.findApplicationById(applicationId),
+      this.identityFacade.getPublicUserSummaries([closed.user_id.toString()]),
+    ]);
+    if (!refused) {
+      throw DomainError.notFound(
+        'APPLICATION_NOT_FOUND',
+        'Rental application not found.',
+      );
+    }
 
     this.logger.log(
       {
         actorId: actor.userId,
         applicationId: applicationIdRaw,
-        assignmentId: refused.assignment_id?.toString() ?? null,
+        assignmentId: closed.assignment_id?.toString() ?? null,
       },
       'Rental application refused during final review',
     );
@@ -771,8 +581,10 @@ export class RentalApplicationsService {
   private async toListResponse(
     items: readonly ApplicationRecord[],
     nextCursor: KeysetCursorInput | null,
+    preloadedApplicantsById?: ReadonlyMap<string, PublicUserSummary>,
   ): Promise<ListApplicationsResponseDto> {
-    const applicantsById = await this.loadApplicantSummaries(items);
+    const applicantsById =
+      preloadedApplicantsById ?? (await this.loadApplicantSummaries(items));
 
     return ListApplicationsResponseDto.create({
       items: items.map((item) =>
@@ -826,30 +638,6 @@ function assertApplicationReadAccess(
     throw DomainError.forbidden(
       'APPLICATION_ACCESS_DENIED',
       'You do not have permission to access this rental application.',
-    );
-  }
-}
-
-function assertStaffOrModAccess(
-  actor: AuthenticatedUser,
-  callerId: bigint,
-  access: ApplicationAccessRecord | null,
-): asserts access is ApplicationAccessRecord {
-  if (!access) {
-    throw DomainError.notFound(
-      'APPLICATION_NOT_FOUND',
-      'Rental application not found.',
-    );
-  }
-
-  if (hasAnyRole(actor, ['moderator', 'admin'])) {
-    return;
-  }
-
-  if (access.staff_assignments?.staff_id !== callerId) {
-    throw DomainError.forbidden(
-      'APPLICATION_ACCESS_DENIED',
-      'You must be the assigned staff member, a moderator, or an admin.',
     );
   }
 }

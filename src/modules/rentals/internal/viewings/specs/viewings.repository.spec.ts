@@ -100,11 +100,19 @@ describe('ViewingsRepository', () => {
     expect(myPage.items).toHaveLength(2);
     expect(myPage.nextCursor).toEqual({ afterCreatedAt: t2, afterId: 2n });
 
-    const staffEmpty = await repo.findStaffViewingsKeyset({
-      assignmentIds: [],
+    await repo.findStaffViewingsKeyset({
+      staffId: 30n,
       limit: 20,
     });
-    expect(staffEmpty).toEqual({ items: [], nextCursor: null });
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          staff_assignments: {
+            is: { staff_id: 30n, concern_code: 'viewing' },
+          },
+        },
+      }),
+    );
 
     await repo.findModerationViewingsKeyset({
       unassigned: true,
@@ -117,34 +125,20 @@ describe('ViewingsRepository', () => {
         },
       }),
     );
-    expect(findMany).toHaveBeenCalledTimes(2);
+    expect(findMany).toHaveBeenCalledTimes(3);
   });
 
-  it('guards status transitions, assignment attachment, scheduling, and outcome recording', async () => {
+  it('guards status transitions and scheduling', async () => {
     const reqUpdateMany = vi
       .fn()
       .mockResolvedValueOnce({ count: 0 }) // updateStatus conflict
-      .mockResolvedValueOnce({ count: 1 }) // setAssignmentId ok
-      .mockResolvedValueOnce({ count: 1 }) // scheduleAppointment ok
-      .mockResolvedValueOnce({ count: 1 }); // recordOutcome cancelled updates request
+      .mockResolvedValueOnce({ count: 1 }); // scheduleAppointment ok
     const reqFindUnique = vi.fn().mockResolvedValueOnce({ status: 'approved' });
-    const reqFindUniqueOrThrow = vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: 101n,
-        status: 'landlord_approved',
-        assignment_id: 55n,
-      })
-      .mockResolvedValueOnce({
-        id: 101n,
-        status: 'approved',
-      })
-      .mockResolvedValueOnce({
-        id: 101n,
-        status: 'cancelled',
-      });
+    const reqFindUniqueOrThrow = vi.fn().mockResolvedValueOnce({
+      id: 101n,
+      status: 'approved',
+    });
     const apptCreate = vi.fn().mockResolvedValue({ request_id: 101n });
-    const apptUpdateMany = vi.fn().mockResolvedValueOnce({ count: 1 });
 
     const repo = new ViewingsRepository({
       viewing_requests: {
@@ -154,7 +148,6 @@ describe('ViewingsRepository', () => {
       },
       viewing_appointments: {
         create: apptCreate,
-        updateMany: apptUpdateMany,
       },
     } as unknown as PrismaService);
 
@@ -168,12 +161,6 @@ describe('ViewingsRepository', () => {
       code: 'INVALID_VIEWING_TRANSITION',
       category: 'CONFLICT',
     });
-
-    const assigned = await repo.setAssignmentId({
-      requestId: 101n,
-      assignmentId: 55n,
-    });
-    expect(assigned.assignment_id).toBe(55n);
 
     const scheduled = await repo.scheduleAppointment({
       requestId: 101n,
@@ -191,48 +178,82 @@ describe('ViewingsRepository', () => {
         note: 'Ring bell 2',
       },
     });
-
-    const recorded = await repo.recordOutcome({
-      requestId: 101n,
-      outcome: 'cancelled',
-      note: 'Applicant cancelled',
-    });
-    expect(recorded.status).toBe('cancelled');
   });
 
-  it('cancels open viewing and unrecorded appointment for an application', async () => {
-    const findFirst = vi.fn().mockResolvedValue({
-      id: 101n,
+  it('calls atomic viewing PG functions and maps P0001 errors', async () => {
+    const $queryRaw = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { user_id: 10n, listing_id: 50n, assignment_id: 55n },
+      ])
+      .mockResolvedValueOnce([
+        { user_id: 10n, listing_id: 50n, assignment_id: 55n },
+      ])
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'VIEWING_OUTCOME_ALREADY_RECORDED:completed',
+            },
+          },
+        },
+      });
+    const $executeRaw = vi.fn().mockResolvedValueOnce(1);
+
+    const repo = new ViewingsRepository({
+      $queryRaw,
+      $executeRaw,
+    } as unknown as PrismaService);
+
+    await expect(
+      repo.assignViewingAtomic({
+        requestId: 101n,
+        staffId: 30n,
+        assignedByModId: 2n,
+        actorUserId: 2n,
+        priority: 'normal',
+      }),
+    ).resolves.toEqual({
+      user_id: 10n,
+      listing_id: 50n,
       assignment_id: 55n,
-      status: 'approved',
-      viewing_appointments: { request_id: 101n, outcome: null },
     });
-    const reqUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
-    const apptUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
-    const tx = {
-      viewing_requests: { findFirst, updateMany: reqUpdateMany },
-      viewing_appointments: { updateMany: apptUpdateMany },
-    } as unknown as Parameters<
-      ViewingsRepository['cancelOpenViewingForApplication']
-    >[1];
 
-    const repo = new ViewingsRepository({} as unknown as PrismaService);
-    const result = await repo.cancelOpenViewingForApplication(
-      { applicationId: 77n, note: 'Application withdrawn' },
-      tx,
-    );
+    await expect(
+      repo.closeViewingAtomic({
+        requestId: 101n,
+        actorUserId: 30n,
+        isModOrAdmin: false,
+        action: 'outcome',
+        outcome: 'completed',
+      }),
+    ).resolves.toEqual({
+      user_id: 10n,
+      listing_id: 50n,
+      assignment_id: 55n,
+    });
 
-    expect(result?.id).toBe(101n);
-    expect(reqUpdateMany).toHaveBeenCalledWith({
-      where: {
-        id: 101n,
-        status: { in: ['pending', 'landlord_approved', 'approved'] },
-      },
-      data: { status: 'cancelled', note: 'Application withdrawn' },
+    await expect(
+      repo.closeViewingAtomic({
+        requestId: 101n,
+        actorUserId: 30n,
+        isModOrAdmin: false,
+        action: 'outcome',
+        outcome: 'completed',
+      }),
+    ).rejects.toMatchObject({
+      code: 'VIEWING_OUTCOME_ALREADY_RECORDED',
+      category: 'CONFLICT',
     });
-    expect(apptUpdateMany).toHaveBeenCalledWith({
-      where: { request_id: 101n, outcome: null },
-      data: { outcome: 'cancelled', note: 'Application withdrawn' },
-    });
+
+    await expect(
+      repo.cancelOpenViewingForApplicationAtomic({
+        applicationId: 77n,
+        actorUserId: 10n,
+        closureReason: 'Application withdrawn',
+      }),
+    ).resolves.toBeUndefined();
+    expect($executeRaw).toHaveBeenCalledTimes(1);
   });
 });

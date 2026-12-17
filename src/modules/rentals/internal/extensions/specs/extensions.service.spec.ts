@@ -3,7 +3,6 @@ import type { Logger } from 'nestjs-pino';
 import { DomainError } from '../../../../../shared/errors/index.js';
 import type { IdentityFacade } from '../../../../identity/identity.facade.js';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
-import type { OperationsFacade } from '../../../../operations/operations.facade.js';
 import type { ContractsService } from '../../contracts/contracts.service.js';
 import type { ExtensionsRepository } from '../extensions.repository.js';
 import { ExtensionsService } from '../extensions.service.js';
@@ -93,12 +92,7 @@ function extensionAccessRecord(
 ): ExtensionAccessRecord {
   const base = extensionRecord();
   return {
-    request_id: base.request_id,
-    contract_id: base.contract_id,
-    requested_end: base.requested_end,
-    status: base.status,
-    assignment_id: base.assignment_id,
-    contracts: base.contracts,
+    ...base,
     staff_assignments: null,
     ...overrides,
   };
@@ -119,21 +113,15 @@ function createSut() {
     findModerationExtensionsKeyset: vi.fn(),
     findStaffExtensionsKeyset: vi.fn(),
     updateStatus: vi.fn(),
-    setAssignmentId: vi.fn(),
+    assignExtensionAtomic: vi.fn(),
+    closeExtensionAtomic: vi.fn(),
+    approveExtensionAtomic: vi.fn(),
   };
 
   const contractsServiceMock = {
     getContractAccessForExtension: vi.fn(),
     isListingAvailableForFacade: vi.fn(),
-    updatePlannedEndForApprovedExtension: vi.fn(),
     insertContractEventForExtension: vi.fn(),
-  };
-
-  const operationsFacadeMock = {
-    createAssignment: vi.fn(),
-    cancelAssignment: vi.fn(),
-    completeAssignment: vi.fn(),
-    listStaffAssignments: vi.fn(),
   };
 
   const identityFacadeMock = {
@@ -161,7 +149,6 @@ function createSut() {
   const service = new ExtensionsService(
     repositoryMock as unknown as ExtensionsRepository,
     contractsServiceMock as unknown as ContractsService,
-    operationsFacadeMock as unknown as OperationsFacade,
     identityFacadeMock as unknown as IdentityFacade,
     loggerMock as unknown as Logger,
   );
@@ -171,7 +158,6 @@ function createSut() {
     fakeTx,
     repositoryMock,
     contractsServiceMock,
-    operationsFacadeMock,
   };
 }
 
@@ -241,14 +227,9 @@ describe('ExtensionsService', () => {
     );
   });
 
-  it('handles landlord refusal with extension_refused event and tenant withdrawal with assignment cancellation', async () => {
-    const {
-      service,
-      fakeTx,
-      repositoryMock,
-      contractsServiceMock,
-      operationsFacadeMock,
-    } = createSut();
+  it('handles landlord refusal with extension_refused event and atomic tenant withdrawal', async () => {
+    const { service, fakeTx, repositoryMock, contractsServiceMock } =
+      createSut();
 
     repositoryMock.findExtensionAccessById.mockResolvedValueOnce(
       extensionAccessRecord({ status: 'pending' }),
@@ -273,13 +254,12 @@ describe('ExtensionsService', () => {
       fakeTx,
     );
 
-    repositoryMock.findExtensionAccessById.mockResolvedValueOnce(
-      extensionAccessRecord({
-        status: 'landlord_approved',
-        assignment_id: 95n,
-      }),
-    );
-    repositoryMock.updateStatus.mockResolvedValueOnce(
+    repositoryMock.closeExtensionAtomic.mockResolvedValueOnce({
+      tenant_user_id: 10n,
+      contract_id: 100n,
+      assignment_id: 95n,
+    });
+    repositoryMock.findExtensionById.mockResolvedValueOnce(
       extensionRecord({ status: 'withdrawn', assignment_id: 95n }),
     );
 
@@ -287,30 +267,23 @@ describe('ExtensionsService', () => {
       note: 'No longer needed',
     });
     expect(withdrawn.status).toBe('withdrawn');
-    expect(operationsFacadeMock.cancelAssignment).toHaveBeenCalledWith(
-      {
-        assignmentId: 95n,
-        actorUserId: 10n,
-        closureReason: 'No longer needed',
-      },
-      fakeTx,
-    );
+    expect(repositoryMock.closeExtensionAtomic).toHaveBeenCalledWith({
+      requestId: 501n,
+      actorUserId: 10n,
+      isModOrAdmin: false,
+      action: 'withdraw',
+      note: 'No longer needed',
+    });
   });
 
-  it('gates moderator assignment on landlord_approved + unassigned and dispatches concernCode extension', async () => {
-    const { service, fakeTx, repositoryMock, operationsFacadeMock } =
-      createSut();
+  it('delegates moderator assignment to rentals_assign_extension', async () => {
+    const { service, repositoryMock } = createSut();
 
-    repositoryMock.findExtensionAccessById.mockResolvedValueOnce(
-      extensionAccessRecord({
-        status: 'landlord_approved',
-        assignment_id: null,
-      }),
-    );
-    operationsFacadeMock.createAssignment.mockResolvedValueOnce({
-      assignmentId: 95n,
+    repositoryMock.assignExtensionAtomic.mockResolvedValueOnce({
+      tenant_user_id: 10n,
+      assignment_id: 95n,
     });
-    repositoryMock.setAssignmentId.mockResolvedValueOnce(
+    repositoryMock.findExtensionById.mockResolvedValueOnce(
       extensionRecord({ status: 'landlord_approved', assignment_id: 95n }),
     );
 
@@ -320,33 +293,23 @@ describe('ExtensionsService', () => {
     });
 
     expect(assigned.assignment_id).toBe('95');
-    expect(operationsFacadeMock.createAssignment).toHaveBeenCalledWith(
-      {
-        staffId: 30n,
-        concernCode: 'extension',
-        actorUserId: 2n,
-        assignedByModId: 2n,
-        priority: 'normal',
-      },
-      fakeTx,
-    );
+    expect(repositoryMock.assignExtensionAtomic).toHaveBeenCalledWith({
+      requestId: 501n,
+      staffId: 30n,
+      assignedByModId: 2n,
+      actorUserId: 2n,
+      priority: 'normal',
+    });
   });
 
-  it('atomically approves extension, updates contract planned_end, and completes assignment (and propagates 409 LISTING_UNAVAILABLE)', async () => {
-    const {
-      service,
-      fakeTx,
-      repositoryMock,
-      contractsServiceMock,
-      operationsFacadeMock,
-    } = createSut();
+  it('atomically approves extension and propagates 409 LISTING_UNAVAILABLE', async () => {
+    const { service, repositoryMock } = createSut();
 
-    repositoryMock.findExtensionAccessById.mockResolvedValueOnce(
-      extensionAccessRecord({
-        status: 'landlord_approved',
-        assignment_id: 95n,
-        staff_assignments: { assignment_id: 95n, staff_id: 30n },
-      }),
+    repositoryMock.approveExtensionAtomic.mockRejectedValueOnce(
+      DomainError.forbidden(
+        'EXTENSION_ACCESS_DENIED',
+        'You must be the assigned staff member, a moderator, or an admin.',
+      ),
     );
     await expect(
       service.staffApprove(OTHER_STAFF, '501', {}),
@@ -355,54 +318,35 @@ describe('ExtensionsService', () => {
       category: 'FORBIDDEN',
     });
 
-    repositoryMock.findExtensionAccessById.mockResolvedValueOnce(
-      extensionAccessRecord({
-        status: 'landlord_approved',
-        assignment_id: 95n,
-        staff_assignments: { assignment_id: 95n, staff_id: 30n },
-      }),
-    );
-    repositoryMock.updateStatus.mockResolvedValueOnce(
-      extensionRecord({ status: 'approved', assignment_id: 95n }),
-    );
+    repositoryMock.approveExtensionAtomic.mockResolvedValueOnce({
+      tenant_user_id: 10n,
+      contract_id: 100n,
+    });
+    const baseApproved = extensionRecord({
+      status: 'approved',
+      assignment_id: 95n,
+    });
+    repositoryMock.findExtensionById.mockResolvedValueOnce({
+      ...baseApproved,
+      contracts: {
+        ...baseApproved.contracts,
+        planned_end: new Date('2027-09-01T00:00:00.000Z'),
+      },
+    });
 
     const approved = await service.staffApprove(STAFF, '501', {
       note: 'Verified no overlap',
     });
     expect(approved.status).toBe('approved');
     expect(approved.contract.planned_end).toBe('2027-09-01T00:00:00.000Z');
-    expect(
-      contractsServiceMock.updatePlannedEndForApprovedExtension,
-    ).toHaveBeenCalledWith(
-      {
-        contractId: 100n,
-        plannedEnd: new Date('2027-09-01T00:00:00.000Z'),
-        actorUserId: 30n,
-        requestId: 501n,
-        note: 'Verified no overlap',
-      },
-      fakeTx,
-    );
-    expect(operationsFacadeMock.completeAssignment).toHaveBeenCalledWith(
-      {
-        assignmentId: 95n,
-        actorUserId: 30n,
-        outcomeSummary: 'Verified no overlap',
-      },
-      fakeTx,
-    );
+    expect(repositoryMock.approveExtensionAtomic).toHaveBeenCalledWith({
+      requestId: 501n,
+      actorUserId: 30n,
+      isModOrAdmin: false,
+      note: 'Verified no overlap',
+    });
 
-    repositoryMock.findExtensionAccessById.mockResolvedValueOnce(
-      extensionAccessRecord({
-        status: 'landlord_approved',
-        assignment_id: 95n,
-        staff_assignments: { assignment_id: 95n, staff_id: 30n },
-      }),
-    );
-    repositoryMock.updateStatus.mockResolvedValueOnce(
-      extensionRecord({ status: 'approved', assignment_id: 95n }),
-    );
-    contractsServiceMock.updatePlannedEndForApprovedExtension.mockRejectedValueOnce(
+    repositoryMock.approveExtensionAtomic.mockRejectedValueOnce(
       DomainError.conflict('LISTING_UNAVAILABLE', 'Overlap'),
     );
 
@@ -412,23 +356,15 @@ describe('ExtensionsService', () => {
     });
   });
 
-  it('refuses landlord_approved extension on staff refusal, logs event, and cancels linked assignment', async () => {
-    const {
-      service,
-      fakeTx,
-      repositoryMock,
-      contractsServiceMock,
-      operationsFacadeMock,
-    } = createSut();
+  it('refuses landlord_approved extension atomically on staff refusal', async () => {
+    const { service, repositoryMock } = createSut();
 
-    repositoryMock.findExtensionAccessById.mockResolvedValueOnce(
-      extensionAccessRecord({
-        status: 'landlord_approved',
-        assignment_id: 95n,
-        staff_assignments: { assignment_id: 95n, staff_id: 30n },
-      }),
-    );
-    repositoryMock.updateStatus.mockResolvedValueOnce(
+    repositoryMock.closeExtensionAtomic.mockResolvedValueOnce({
+      tenant_user_id: 10n,
+      contract_id: 100n,
+      assignment_id: 95n,
+    });
+    repositoryMock.findExtensionById.mockResolvedValueOnce(
       extensionRecord({ status: 'refused', assignment_id: 95n }),
     );
 
@@ -436,24 +372,12 @@ describe('ExtensionsService', () => {
       note: 'Overlap found',
     });
     expect(refused.status).toBe('refused');
-    expect(
-      contractsServiceMock.insertContractEventForExtension,
-    ).toHaveBeenCalledWith(
-      {
-        contractId: 100n,
-        eventType: 'extension_refused',
-        actorUserId: 30n,
-        note: 'Overlap found',
-      },
-      fakeTx,
-    );
-    expect(operationsFacadeMock.cancelAssignment).toHaveBeenCalledWith(
-      {
-        assignmentId: 95n,
-        actorUserId: 30n,
-        closureReason: 'Overlap found',
-      },
-      fakeTx,
-    );
+    expect(repositoryMock.closeExtensionAtomic).toHaveBeenCalledWith({
+      requestId: 501n,
+      actorUserId: 30n,
+      isModOrAdmin: false,
+      action: 'staff_refuse',
+      note: 'Overlap found',
+    });
   });
 });

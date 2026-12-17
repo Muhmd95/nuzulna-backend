@@ -28,69 +28,6 @@ describe('ContractsRepository', () => {
     expect(queryRaw).toHaveBeenCalledTimes(2);
   });
 
-  it('creates contract with created & approved events inside a transaction and uses explicit select', async () => {
-    const contractRow = { id: 100n, status: 'active' };
-    const create = vi.fn().mockResolvedValue(contractRow);
-    const createMany = vi.fn().mockResolvedValue({ count: 2 });
-    const fakeTx = {
-      contracts: { create },
-      contract_events: { createMany },
-    };
-
-    const repo = new ContractsRepository({
-      $transaction: vi.fn(
-        async (callback: (tx: typeof fakeTx) => Promise<unknown>) =>
-          callback(fakeTx),
-      ),
-    } as unknown as PrismaService);
-
-    const created = await repo.createContractWithEvents({
-      rentalApplicationId: 77n,
-      plannedStart: start,
-      plannedEnd: end,
-      depositAmount: 10000,
-      agreedRent: 10000,
-      contractTerms: 'Standard lease agreement',
-      actorUserId: 9n,
-      note: 'Approved after verification',
-    });
-
-    expect(created).toEqual(contractRow);
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: {
-          status: 'active',
-          rental_application_id: 77n,
-          planned_start: start,
-          planned_end: end,
-          deposit_amount: 10000,
-          agreed_rent: 10000,
-          contract_terms: 'Standard lease agreement',
-        },
-        select: expect.objectContaining({
-          id: true,
-          contract_terms: true,
-        }),
-      }),
-    );
-    expect(createMany).toHaveBeenCalledWith({
-      data: [
-        {
-          contract_id: 100n,
-          event_type: 'created',
-          actor_user_id: 9n,
-          note: null,
-        },
-        {
-          contract_id: 100n,
-          event_type: 'approved',
-          actor_user_id: 9n,
-          note: 'Approved after verification',
-        },
-      ],
-    });
-  });
-
   it('paginates contracts and contract events with keyset take + 1', async () => {
     const t1 = new Date('2027-01-03T00:00:00.000Z');
     const t2 = new Date('2027-01-02T00:00:00.000Z');
@@ -125,144 +62,71 @@ describe('ContractsRepository', () => {
     expect(eventsPage.nextCursor).toBeNull();
   });
 
-  it('transitions active contract, refuses open extensions, returns assignment IDs, and logs events', async () => {
-    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
-    const extFindMany = vi.fn().mockResolvedValue([
-      { request_id: 501n, assignment_id: 88n },
-      { request_id: 502n, assignment_id: null },
-    ]);
-    const extUpdateMany = vi.fn().mockResolvedValue({ count: 2 });
-    const evtCreateMany = vi.fn().mockResolvedValue({ count: 2 });
-    const evtCreate = vi.fn().mockResolvedValue({ event_id: 900n });
-    const findUniqueOrThrow = vi
+  it('calls rentals_transition_contract and maps P0001 and Prisma errors', async () => {
+    const $queryRaw = vi
       .fn()
-      .mockResolvedValue({ id: 100n, status: 'cancelled' });
-
-    const fakeTx = {
-      contracts: { updateMany, findUniqueOrThrow },
-      extension_requests: { findMany: extFindMany, updateMany: extUpdateMany },
-      contract_events: { createMany: evtCreateMany, create: evtCreate },
-    };
-
-    const repo = new ContractsRepository({
-      $transaction: vi.fn(
-        async (callback: (tx: typeof fakeTx) => Promise<unknown>) =>
-          callback(fakeTx),
-      ),
-    } as unknown as PrismaService);
-
-    const result = await repo.transitionToCancelled({
-      contractId: 100n,
-      actorUserId: 3n,
-      note: 'Tenant requested early move-out',
-    });
-
-    expect(result.cancelledExtensionAssignmentIds).toEqual([88n]);
-    expect(extUpdateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { request_id: { in: [501n, 502n] } },
-        data: expect.objectContaining({ status: 'refused' }),
-      }),
-    );
-    expect(evtCreate).toHaveBeenCalledWith({
-      data: {
-        contract_id: 100n,
-        event_type: 'cancelled',
-        actor_user_id: 3n,
-        note: 'Tenant requested early move-out',
-      },
-    });
-  });
-
-  it('maps 23P01 exclusion, P2002 unique, P2003 foreign key, 23514 check, and P2025 not-found errors', async () => {
-    const create = vi
-      .fn()
+      .mockResolvedValueOnce([
+        { tenant_user_id: 10n, cancelled_extensions_count: 1 },
+      ])
       .mockRejectedValueOnce({
         meta: {
           driverAdapterError: {
             cause: {
-              originalCode: '23P01',
-              constraint: 'trg_contracts_enforce_availability',
-            },
-          },
-        },
-      })
-      .mockRejectedValueOnce({
-        code: 'P2002',
-        meta: {
-          driverAdapterError: {
-            cause: {
-              originalCode: '23505',
-              constraint: 'uq_contracts_rental_application',
-            },
-          },
-        },
-      })
-      .mockRejectedValueOnce({
-        code: 'P2003',
-        meta: {
-          driverAdapterError: {
-            cause: {
-              originalCode: '23503',
-              constraint: 'fk_contracts_rental_application',
-            },
-          },
-        },
-      })
-      .mockRejectedValueOnce({
-        meta: {
-          driverAdapterError: {
-            cause: {
-              originalCode: '23514',
-              constraint: 'chk_contracts_window',
+              originalCode: 'P0001',
+              originalMessage: 'CONTRACT_NOT_ACTIVE:cancelled:completed',
             },
           },
         },
       });
 
-    const update = vi.fn().mockRejectedValueOnce({ code: 'P2025' });
-
-    const fakeTx = {
-      contracts: { create },
-      contract_events: { createMany: vi.fn() },
-    };
+    const createEvent = vi.fn().mockRejectedValueOnce({
+      code: 'P2003',
+      meta: {
+        driverAdapterError: {
+          cause: {
+            originalCode: '23503',
+            constraint: 'fk_contract_events_contract',
+          },
+        },
+      },
+    });
 
     const repo = new ContractsRepository({
-      $transaction: vi.fn(
-        async (callback: (tx: typeof fakeTx) => Promise<unknown>) =>
-          callback(fakeTx),
-      ),
-      contracts: { update },
+      $queryRaw,
+      contract_events: { create: createEvent },
     } as unknown as PrismaService);
 
-    const input = {
-      rentalApplicationId: 77n,
-      plannedStart: start,
-      plannedEnd: end,
-      depositAmount: 10000,
-      agreedRent: 10000,
-      contractTerms: 'Standard terms',
-      actorUserId: 9n,
-    };
-
-    await expect(repo.createContractWithEvents(input)).rejects.toMatchObject({
-      code: 'LISTING_UNAVAILABLE',
-      category: 'CONFLICT',
-    });
-    await expect(repo.createContractWithEvents(input)).rejects.toMatchObject({
-      code: 'CONTRACT_ALREADY_EXISTS',
-      category: 'CONFLICT',
-    });
-    await expect(repo.createContractWithEvents(input)).rejects.toMatchObject({
-      code: 'APPLICATION_NOT_FOUND',
-      category: 'NOT_FOUND',
-    });
-    await expect(repo.createContractWithEvents(input)).rejects.toMatchObject({
-      code: 'INVALID_CONTRACT_WINDOW',
-      category: 'VALIDATION',
-    });
     await expect(
-      repo.updateContractPlannedEnd({ contractId: 100n, plannedEnd: end }),
+      repo.transitionContractAtomic({
+        contractId: 100n,
+        targetStatus: 'cancelled',
+        actorUserId: 3n,
+        note: 'Tenant requested early move-out',
+        extensionCancelReason: 'Contract cancelled.',
+      }),
+    ).resolves.toEqual({
+      tenant_user_id: 10n,
+      cancelled_extensions_count: 1,
+    });
+
+    await expect(
+      repo.transitionContractAtomic({
+        contractId: 100n,
+        targetStatus: 'cancelled',
+        actorUserId: 3n,
+        extensionCancelReason: 'Contract cancelled.',
+      }),
+    ).rejects.toMatchObject({
+      code: 'CONTRACT_NOT_ACTIVE',
+      category: 'CONFLICT',
+    });
+
+    await expect(
+      repo.insertContractEvent({
+        contractId: 100n,
+        eventType: 'extension_refused',
+        actorUserId: 3n,
+      }),
     ).rejects.toMatchObject({
       code: 'CONTRACT_NOT_FOUND',
       category: 'NOT_FOUND',

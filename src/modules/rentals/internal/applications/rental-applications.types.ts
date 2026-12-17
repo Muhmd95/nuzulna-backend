@@ -59,7 +59,7 @@ export interface ListModerationApplicationsInput {
 }
 
 export interface ListStaffApplicationsInput {
-  readonly assignmentIds: readonly bigint[];
+  readonly staffId: bigint;
   readonly status?: rental_application_status | undefined;
   readonly cursor?: KeysetCursorInput | undefined;
   readonly limit: number;
@@ -70,22 +70,6 @@ export interface TransitionApplicationStatusInput {
   readonly expectedStatus:
     rental_application_status | readonly rental_application_status[];
   readonly nextStatus: rental_application_status;
-  readonly note?: string | undefined;
-}
-
-export interface AssignApplicationInput {
-  readonly applicationId: bigint;
-  readonly assignmentId: bigint;
-}
-
-export interface ApproveApplicationAndCreateContractInput {
-  readonly applicationId: bigint;
-  readonly agreedRent: number;
-  readonly depositAmount: number;
-  readonly plannedStart: Date;
-  readonly plannedEnd: Date;
-  readonly contractTerms: string;
-  readonly actorUserId: bigint;
   readonly note?: string | undefined;
 }
 
@@ -102,6 +86,7 @@ export interface ApplicationListingRecord {
   readonly rent: Prisma.Decimal;
   readonly deposit: Prisma.Decimal;
   readonly payment_frequency: payment_frequency;
+  readonly rules: string | null;
   readonly listing_status: listing_status;
   readonly apartments: {
     readonly id: bigint;
@@ -131,20 +116,11 @@ export interface ApplicationRecord {
   readonly contracts: ApplicationContractRefRecord | null;
 }
 
-export interface ApplicationAccessRecord {
-  readonly id: bigint;
-  readonly user_id: bigint;
-  readonly listing_id: bigint;
-  readonly assignment_id: bigint | null;
-  readonly status: rental_application_status;
-  readonly requested_start: Date;
-  readonly requested_end: Date;
-  readonly listings: ApplicationListingRecord;
+export interface ApplicationAccessRecord extends ApplicationRecord {
   readonly staff_assignments: {
     readonly assignment_id: bigint;
     readonly staff_id: bigint;
   } | null;
-  readonly contracts: ApplicationContractRefRecord | null;
 }
 
 export interface ApplicationForViewingRecord {

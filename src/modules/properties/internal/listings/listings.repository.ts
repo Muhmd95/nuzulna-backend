@@ -537,6 +537,19 @@ export class ListingsRepository {
     });
   }
 
+  async findFacadeListingViewingDetailsByIds(
+    listingIds: readonly bigint[],
+  ): Promise<readonly FacadeListingViewingDetailsRecord[]> {
+    if (listingIds.length === 0) {
+      return [];
+    }
+
+    return this.prisma.listings.findMany({
+      where: { id: { in: [...listingIds] } },
+      select: FACADE_LISTING_VIEWING_DETAILS_SELECT,
+    });
+  }
+
   async findFacadeRentalListingById(
     listingId: bigint,
   ): Promise<FacadeRentalListingRecord | null> {

@@ -77,11 +77,19 @@ describe('RentalApplicationsRepository', () => {
     expect(myPage.items).toHaveLength(2);
     expect(myPage.nextCursor).toEqual({ afterCreatedAt: t2, afterId: 2n });
 
-    const staffEmpty = await repo.findStaffApplicationsKeyset({
-      assignmentIds: [],
+    await repo.findStaffApplicationsKeyset({
+      staffId: 30n,
       limit: 20,
     });
-    expect(staffEmpty).toEqual({ items: [], nextCursor: null });
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          staff_assignments: {
+            is: { staff_id: 30n, concern_code: 'application' },
+          },
+        },
+      }),
+    );
 
     await repo.findModerationApplicationsKeyset({
       unassigned: true,
@@ -94,7 +102,7 @@ describe('RentalApplicationsRepository', () => {
         },
       }),
     );
-    expect(findMany).toHaveBeenCalledTimes(2);
+    expect(findMany).toHaveBeenCalledTimes(3);
   });
 
   it('guards status transitions and assignment attachment atomically', async () => {
@@ -133,11 +141,86 @@ describe('RentalApplicationsRepository', () => {
         nextStatus: 'landlord_approved',
       }),
     ).resolves.toMatchObject({ id: 77n, status: 'landlord_approved' });
+  });
+
+  it('calls atomic PG functions and maps P0001 and 23P01 errors', async () => {
+    const $queryRaw = vi
+      .fn()
+      .mockResolvedValueOnce([{ user_id: 10n, assignment_id: 90n }])
+      .mockResolvedValueOnce([{ user_id: 10n, assignment_id: 90n }])
+      .mockResolvedValueOnce([{ user_id: 10n, contract_id: 100n }])
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: 'P0001',
+              originalMessage: 'APPLICATION_NOT_LANDLORD_APPROVED',
+            },
+          },
+        },
+      })
+      .mockRejectedValueOnce({
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: '23P01',
+              constraint: 'trg_contracts_enforce_availability',
+            },
+          },
+        },
+      });
+
+    const repo = new RentalApplicationsRepository({
+      $queryRaw,
+    } as unknown as PrismaService);
 
     await expect(
-      repo.setAssignmentId({ applicationId: 77n, assignmentId: 90n }),
+      repo.assignApplicationAtomic({
+        applicationId: 77n,
+        staffId: 30n,
+        assignedByModId: 2n,
+        actorUserId: 2n,
+        priority: 'normal',
+      }),
+    ).resolves.toEqual({ user_id: 10n, assignment_id: 90n });
+
+    await expect(
+      repo.closeApplicationAtomic({
+        applicationId: 77n,
+        actorUserId: 10n,
+        isModOrAdmin: false,
+        action: 'withdraw',
+      }),
+    ).resolves.toEqual({ user_id: 10n, assignment_id: 90n });
+
+    await expect(
+      repo.staffApproveApplicationAtomic({
+        applicationId: 77n,
+        actorUserId: 30n,
+        isModOrAdmin: false,
+      }),
+    ).resolves.toEqual({ user_id: 10n, contract_id: 100n });
+
+    await expect(
+      repo.assignApplicationAtomic({
+        applicationId: 77n,
+        staffId: 30n,
+        actorUserId: 2n,
+        priority: 'normal',
+      }),
     ).rejects.toMatchObject({
       code: 'APPLICATION_NOT_LANDLORD_APPROVED',
+      category: 'CONFLICT',
+    });
+
+    await expect(
+      repo.staffApproveApplicationAtomic({
+        applicationId: 77n,
+        actorUserId: 30n,
+        isModOrAdmin: false,
+      }),
+    ).rejects.toMatchObject({
+      code: 'LISTING_UNAVAILABLE',
       category: 'CONFLICT',
     });
   });
@@ -204,7 +287,11 @@ describe('RentalApplicationsRepository', () => {
       category: 'VALIDATION',
     });
     await expect(
-      repo.setAssignmentId({ applicationId: 77n, assignmentId: 90n }),
+      repo.updateStatus({
+        applicationId: 77n,
+        expectedStatus: 'pending',
+        nextStatus: 'landlord_approved',
+      }),
     ).rejects.toMatchObject({
       code: 'APPLICATION_NOT_FOUND',
       category: 'NOT_FOUND',

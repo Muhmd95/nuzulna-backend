@@ -16,6 +16,7 @@ describe('PropertiesFacade', () => {
     const listingsServiceMock = {
       getPublicListingSummaryForFacade: vi.fn(),
       getListingViewingDetailsForFacade: vi.fn(),
+      getListingViewingDetailsByIdsForFacade: vi.fn(),
       getListingForRentalForFacade: vi.fn(),
       searchPublicListingsForFacade: vi.fn(),
       getPublicListingsByIdsForFacade: vi.fn(),
@@ -92,6 +93,17 @@ describe('PropertiesFacade', () => {
     expect(
       listingsServiceMock.getListingViewingDetailsForFacade,
     ).toHaveBeenCalledWith('77');
+
+    const viewingDetailsMap = new Map([['77', viewingDetails]]);
+    listingsServiceMock.getListingViewingDetailsByIdsForFacade.mockResolvedValue(
+      viewingDetailsMap,
+    );
+    await expect(facade.getListingViewingDetailsByIds(['77'])).resolves.toEqual(
+      viewingDetailsMap,
+    );
+    expect(
+      listingsServiceMock.getListingViewingDetailsByIdsForFacade,
+    ).toHaveBeenCalledWith(['77']);
 
     await expect(facade.verifyLandlordOwnsApartment('10', '50')).resolves.toBe(
       true,
