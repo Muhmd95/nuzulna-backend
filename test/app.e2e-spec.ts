@@ -1,6 +1,7 @@
 import { Controller, Get, type INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import { Throttle } from '@nestjs/throttler';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { vi } from 'vitest';
@@ -38,6 +39,24 @@ class TestAuthGuardController {
   @Get('open')
   getOpen() {
     return { open: true };
+  }
+}
+
+@Throttle({
+  short: { ttl: 10_000, limit: 2 },
+  default: { ttl: 60_000, limit: 2 },
+})
+@Controller('test-rate-limit')
+class TestRateLimitController {
+  @Public()
+  @Get('open')
+  getOpen() {
+    return { ok: true };
+  }
+
+  @Get('protected')
+  getProtected(@CurrentUser() user: AuthenticatedUser) {
+    return { userId: user.userId };
   }
 }
 
@@ -260,6 +279,111 @@ describe('JwtAuthGuard (e2e)', () => {
       .get('/api/v1/test-auth-guard/open')
       .expect(200)
       .expect({ open: true });
+  });
+});
+
+describe('Rate Limiting (e2e)', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+  let prevRateLimitEnabled: string | undefined;
+
+  beforeEach(async () => {
+    prevRateLimitEnabled = process.env.RATE_LIMIT_ENABLED;
+    process.env.RATE_LIMIT_ENABLED = 'true';
+
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+      controllers: [TestRateLimitController],
+    }).compile();
+
+    app = moduleFixture.createNestApplication();
+    configureHttp(app);
+    await app.init();
+    jwtService = app.get(JwtService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+
+    if (prevRateLimitEnabled === undefined) {
+      delete process.env.RATE_LIMIT_ENABLED;
+    } else {
+      process.env.RATE_LIMIT_ENABLED = prevRateLimitEnabled;
+    }
+  });
+
+  it('enforces IP rate limit on @Public() routes and returns 429 RATE_LIMIT_EXCEEDED with Retry-After', async () => {
+    const firstRes = await request(app.getHttpServer())
+      .get('/api/v1/test-rate-limit/open')
+      .expect(200);
+    expect(firstRes.headers['x-ratelimit-limit']).toBe('2');
+    await request(app.getHttpServer())
+      .get('/api/v1/test-rate-limit/open')
+      .expect(200);
+
+    const blockedRes = await request(app.getHttpServer())
+      .get('/api/v1/test-rate-limit/open')
+      .expect(429);
+
+    expect(
+      blockedRes.headers['retry-after-short'] ??
+        blockedRes.headers['retry-after'],
+    ).toBeDefined();
+    expect(blockedRes.body).toMatchObject({
+      statusCode: 429,
+      errorCode: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many requests. Please try again later.',
+      details: null,
+      path: '/api/v1/test-rate-limit/open',
+    });
+  });
+
+  it('tracks authenticated requests per userId after JwtAuthGuard', async () => {
+    const tokenUser100 = await jwtService.signAsync({
+      sub: '100',
+      user_id: '100',
+      session_id: '11111111-1111-4111-8111-111111111111',
+      roles: ['standard'],
+    });
+    const tokenUser200 = await jwtService.signAsync({
+      sub: '200',
+      user_id: '200',
+      session_id: '22222222-2222-4222-8222-222222222222',
+      roles: ['standard'],
+    });
+
+    await request(app.getHttpServer())
+      .get('/api/v1/test-rate-limit/protected')
+      .set('Authorization', `Bearer ${tokenUser100}`)
+      .expect(200);
+    await request(app.getHttpServer())
+      .get('/api/v1/test-rate-limit/protected')
+      .set('Authorization', `Bearer ${tokenUser100}`)
+      .expect(200);
+
+    const blockedUser100 = await request(app.getHttpServer())
+      .get('/api/v1/test-rate-limit/protected')
+      .set('Authorization', `Bearer ${tokenUser100}`)
+      .expect(429);
+    expect(blockedUser100.body).toMatchObject({
+      statusCode: 429,
+      errorCode: 'RATE_LIMIT_EXCEEDED',
+    });
+
+    await request(app.getHttpServer())
+      .get('/api/v1/test-rate-limit/protected')
+      .set('Authorization', `Bearer ${tokenUser200}`)
+      .expect(200)
+      .expect({ userId: '200' });
+  });
+
+  it('skips rate limiting on GET /api/v1/health', async () => {
+    for (let i = 0; i < 5; i += 1) {
+      await request(app.getHttpServer())
+        .get('/api/v1/health')
+        .expect(200)
+        .expect({ name: 'nuzulna-backend', status: 'ok' });
+    }
   });
 });
 

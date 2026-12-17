@@ -365,6 +365,7 @@ For `400 VALIDATION_ERROR`, `details` is an array of field issues:
 | `409` | `PHONE_NUMBER_ALREADY_EXISTS` | `PUT/PATCH /me/profile` | Highlight `phone_number` field (`details.field === "phone_number"`) |
 | `409` | `ACCOUNT_ALREADY_VERIFIED` | `/verify-email`, `/resend-otp` | Prompt user to sign in instead |
 | `409` | `PASSWORD_CHANGE_CONFLICT` | `/auth/change-password` | Account state or credentials changed concurrently; prompt user to retry |
+| `429` | `RATE_LIMIT_EXCEEDED` | All (strictest on `/auth/*` & uploads) | Respect `Retry-After` header and show cooldown message |
 
 ---
 
