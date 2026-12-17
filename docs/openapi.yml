@@ -2595,6 +2595,185 @@ paths:
       summary: List platform-wide listings across all statuses (moderator/admin)
       tags:
         - Properties - Listings
+  /api/v1/apartments/{apartmentId}/tour:
+    get:
+      operationId: ToursController_getPublicTour
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TourResponseDto"
+        "400":
+          description: Invalid apartmentId format
+        "404":
+          description: Published virtual tour not found
+      summary: Get the published 360° virtual tour for an apartment
+      tags:
+        - Properties - Virtual Tours
+    put:
+      operationId: ToursController_saveTour
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveTourDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TourResponseDto"
+        "400":
+          description: Invalid tour graph or asset URLs
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Apartment owner or admin access required
+        "404":
+          description: Apartment not found
+      security:
+        - JWT-auth: []
+      summary: Save draft or publish the virtual tour for an owned apartment
+      tags:
+        - Properties - Virtual Tours
+  /api/v1/landlord/apartments/{apartmentId}/tour:
+    get:
+      operationId: ToursController_getEditorTour
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TourResponseDto"
+        "400":
+          description: Invalid apartmentId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Apartment owner or admin access required
+        "404":
+          description: Apartment or virtual tour not found
+      security:
+        - JWT-auth: []
+      summary: Get the virtual tour (draft or published) for an owned apartment
+      tags:
+        - Properties - Virtual Tours
+  /api/v1/apartments/{apartmentId}/tour/panoramas:
+    post:
+      operationId: ToursController_uploadPanorama
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 2:1 equirectangular 360° image (jpeg, png, webp, avif)
+                thumbnail:
+                  type: string
+                  format: binary
+                  description: Optional room thumbnail image (jpeg, png, webp, avif)
+                node_id:
+                  type: string
+                  description: Optional existing node_id to replace
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadPanoramaResponseDto"
+        "400":
+          description: Missing file, invalid aspect ratio, or unsupported format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Apartment owner or admin access required
+        "404":
+          description: Apartment not found
+        "413":
+          description: Image exceeds configured upload size limit
+      security:
+        - JWT-auth: []
+      summary: Upload a 360° room panorama (and optional thumbnail) for a tour
+      tags:
+        - Properties - Virtual Tours
+  /api/v1/apartments/{apartmentId}/tour/panoramas/{nodeId}:
+    delete:
+      operationId: ToursController_deletePanorama
+      parameters:
+        - name: apartmentId
+          required: true
+          in: path
+          description: Apartment ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: nodeId
+          required: true
+          in: path
+          description: Virtual tour room node ID
+          schema:
+            pattern: ^[a-zA-Z0-9_-]{1,100}$
+            type: string
+      responses:
+        "204":
+          description: Panorama asset deleted
+        "400":
+          description: Invalid apartmentId or nodeId format
+        "401":
+          description: Missing or invalid Bearer token
+        "403":
+          description: Apartment owner or admin access required
+        "404":
+          description: Apartment or panorama asset not found
+      security:
+        - JWT-auth: []
+      summary: Delete a uploaded room panorama and clean up its tour links
+      tags:
+        - Properties - Virtual Tours
   /api/v1/apartments/{apartmentId}/verification-requests:
     post:
       operationId: VerificationController_createVerificationRequest
@@ -11177,6 +11356,258 @@ components:
         - updated_at
         - apartment
         - room
+    TourResponseDto:
+      type: object
+      properties:
+        apartment_id:
+          type: string
+          pattern: ^[1-9]\d*$
+          description: Apartment ID
+        status:
+          type: string
+          enum:
+            - draft
+            - published
+          description: Tour publication status
+        start_node:
+          description: Starting room node ID
+          type: string
+          nullable: true
+        updated_at:
+          type: string
+          description: ISO-8601 timestamp of last update
+        nodes:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^[a-zA-Z0-9_-]{1,100}$
+                description: Unique room node ID
+              name:
+                type: string
+                minLength: 2
+                maxLength: 40
+                description: Display name of the room
+              panorama:
+                type: string
+                format: uri
+                description: Full 360 panorama image URL
+              thumbnail:
+                type: string
+                format: uri
+                description: Room thumbnail image URL
+              width:
+                type: integer
+                exclusiveMinimum: true
+                maximum: 9007199254740991
+                description: Panorama width in pixels
+                minimum: 0
+              height:
+                type: integer
+                exclusiveMinimum: true
+                maximum: 9007199254740991
+                description: Panorama height in pixels
+                minimum: 0
+              initial_view:
+                default:
+                  yaw: 0
+                  pitch: 0
+                description: Default camera view when entering this room
+                type: object
+                properties:
+                  yaw:
+                    type: number
+                    minimum: 0
+                    maximum: 360
+                    description: Initial horizontal angle (deg)
+                  pitch:
+                    type: number
+                    minimum: -90
+                    maximum: 90
+                    description: Initial vertical angle (deg)
+                required:
+                  - yaw
+                  - pitch
+              links:
+                default: []
+                description: Directional links to connected rooms
+                maxItems: 50
+                type: array
+                items:
+                  type: object
+                  properties:
+                    node_id:
+                      type: string
+                      pattern: ^[a-zA-Z0-9_-]{1,100}$
+                      description: Target room node ID
+                    yaw:
+                      type: number
+                      minimum: 0
+                      maximum: 360
+                      description: Horizontal link angle (deg)
+                    pitch:
+                      type: number
+                      minimum: -90
+                      maximum: 90
+                      description: Vertical link angle (deg)
+                  required:
+                    - node_id
+                    - yaw
+                    - pitch
+            required:
+              - id
+              - name
+              - panorama
+              - thumbnail
+              - width
+              - height
+          description: Tour rooms and links
+      required:
+        - apartment_id
+        - status
+        - start_node
+        - updated_at
+        - nodes
+    SaveTourDto:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - draft
+            - published
+          description: Tour publication status (draft or published)
+        start_node:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,100}$
+          description: Starting room node ID
+          nullable: true
+        nodes:
+          maxItems: 50
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^[a-zA-Z0-9_-]{1,100}$
+                description: Unique room node ID
+              name:
+                type: string
+                minLength: 2
+                maxLength: 40
+                description: Display name of the room
+              panorama:
+                type: string
+                format: uri
+                description: Full 360 panorama image URL
+              thumbnail:
+                type: string
+                format: uri
+                description: Room thumbnail image URL
+              width:
+                type: integer
+                exclusiveMinimum: true
+                maximum: 9007199254740991
+                description: Panorama width in pixels
+                minimum: 0
+              height:
+                type: integer
+                exclusiveMinimum: true
+                maximum: 9007199254740991
+                description: Panorama height in pixels
+                minimum: 0
+              initial_view:
+                default:
+                  yaw: 0
+                  pitch: 0
+                description: Default camera view when entering this room
+                type: object
+                properties:
+                  yaw:
+                    type: number
+                    minimum: 0
+                    maximum: 360
+                    description: Initial horizontal angle (deg)
+                  pitch:
+                    type: number
+                    minimum: -90
+                    maximum: 90
+                    description: Initial vertical angle (deg)
+                required:
+                  - yaw
+                  - pitch
+              links:
+                default: []
+                description: Directional links to connected rooms
+                maxItems: 50
+                type: array
+                items:
+                  type: object
+                  properties:
+                    node_id:
+                      type: string
+                      pattern: ^[a-zA-Z0-9_-]{1,100}$
+                      description: Target room node ID
+                    yaw:
+                      type: number
+                      minimum: 0
+                      maximum: 360
+                      description: Horizontal link angle (deg)
+                    pitch:
+                      type: number
+                      minimum: -90
+                      maximum: 90
+                      description: Vertical link angle (deg)
+                  required:
+                    - node_id
+                    - yaw
+                    - pitch
+            required:
+              - id
+              - name
+              - panorama
+              - thumbnail
+              - width
+              - height
+          description: Ordered list of tour rooms
+      required:
+        - status
+        - nodes
+    UploadPanoramaResponseDto:
+      type: object
+      properties:
+        node_id:
+          type: string
+          description: Assigned room node ID
+        url:
+          type: string
+          format: uri
+          description: Uploaded 360 panorama URL
+        thumbnail_url:
+          type: string
+          format: uri
+          description: Thumbnail URL
+        width:
+          type: integer
+          exclusiveMinimum: true
+          maximum: 9007199254740991
+          description: Panorama width in pixels
+          minimum: 0
+        height:
+          type: integer
+          exclusiveMinimum: true
+          maximum: 9007199254740991
+          description: Panorama height in pixels
+          minimum: 0
+      required:
+        - node_id
+        - url
+        - thumbnail_url
+        - width
+        - height
     CreateVerificationRequestDto:
       type: object
       properties:

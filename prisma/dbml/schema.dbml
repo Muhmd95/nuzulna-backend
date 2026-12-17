@@ -59,6 +59,37 @@ Table apartment_photos {
   Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
 }
 
+Table apartment_tour_assets {
+  apartment_id BigInt [not null]
+  node_id String [not null]
+  panorama_url String [not null]
+  panorama_public_id String [not null]
+  thumbnail_url String [not null]
+  thumbnail_public_id String
+  width Int [not null]
+  height Int [not null]
+  created_at DateTime [default: `now()`, not null]
+  apartments apartments [not null]
+
+  indexes {
+    (apartment_id, node_id) [pk]
+  }
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
+Table apartment_tours {
+  apartment_id BigInt [pk]
+  status tour_status [not null, default: 'draft']
+  start_node String
+  nodes Json [not null, default: '[]']
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [default: `now()`, not null]
+  apartments apartments [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
 Table apartment_verifications {
   verification_date DateTime [not null]
   result verification_result [not null]
@@ -87,6 +118,8 @@ Table apartments {
   landlord_id BigInt [not null]
   apartment_amenities apartment_amenities [not null]
   apartment_photos apartment_photos [not null]
+  apartment_tour_assets apartment_tour_assets [not null]
+  apartment_tours apartment_tours
   landlords landlords [not null]
   listings listings [not null]
   rooms rooms [not null]
@@ -740,6 +773,11 @@ Enum staff_type {
   office
 }
 
+Enum tour_status {
+  draft
+  published
+}
+
 Enum user_role_type {
   standard
   landlord
@@ -787,6 +825,10 @@ Ref: apartment_amenities.amenity_id > amenities.id
 Ref: apartment_amenities.apartment_id > apartments.id [delete: Cascade]
 
 Ref: apartment_photos.apartment_id > apartments.id [delete: Cascade]
+
+Ref: apartment_tour_assets.apartment_id > apartments.id [delete: Cascade]
+
+Ref: apartment_tours.apartment_id - apartments.id [delete: Cascade]
 
 Ref: apartment_verifications.request_id - verification_requests.id [delete: Cascade]
 
