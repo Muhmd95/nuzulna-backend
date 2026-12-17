@@ -5,29 +5,23 @@ import { VerificationRepository } from '../verification.repository.js';
 describe('VerificationRepository', () => {
   const ts = new Date('2026-12-10T10:00:00.000Z');
 
-  it('delegates runInTransaction to PrismaService.$transaction and passes external tx on writes', async () => {
+  it('uses an external tx client when provided on writes and selects access relations on lookup', async () => {
     const create = vi.fn().mockResolvedValue({ id: 15n });
+    const findUnique = vi.fn().mockResolvedValue({ id: 15n });
     const fakeTx = { verification_requests: { create } };
     const prismaMock = {
-      $transaction: vi.fn(
-        async (callback: (tx: typeof fakeTx) => Promise<unknown>) =>
-          callback(fakeTx),
-      ),
-      verification_requests: { create: vi.fn() },
+      verification_requests: { create: vi.fn(), findUnique },
     };
 
     const repo = new VerificationRepository(
       prismaMock as unknown as PrismaService,
     );
 
-    const created = await repo.runInTransaction(async (tx) =>
-      repo.createVerificationRequest(
-        { apartmentId: 50n, requestedDate: ts, notes: 'Call ahead' },
-        tx,
-      ),
+    const created = await repo.createVerificationRequest(
+      { apartmentId: 50n, requestedDate: ts, notes: 'Call ahead' },
+      fakeTx as never,
     );
 
-    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(prismaMock.verification_requests.create).not.toHaveBeenCalled();
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -41,6 +35,19 @@ describe('VerificationRepository', () => {
       }),
     );
     expect(created).toEqual({ id: 15n });
+
+    await repo.findVerificationRequestAccessById(15n);
+    expect(findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 15n },
+        select: expect.objectContaining({
+          apartments: { select: { id: true, landlord_id: true } },
+          staff_assignments: {
+            select: { assignment_id: true, staff_id: true },
+          },
+        }),
+      }),
+    );
   });
 
   it('maps unique, foreign key, check, and not-found Prisma errors in mapVerificationPersistenceError', async () => {
@@ -317,7 +324,7 @@ describe('VerificationRepository', () => {
     });
   });
 
-  it('paginates keyset queries, short-circuits empty staff assignmentIds, and fetches apartment verifications', async () => {
+  it('paginates keyset queries with staff_assignments relation filter and fetches apartment verifications', async () => {
     const findManyRequests = vi
       .fn()
       .mockResolvedValueOnce([
@@ -360,15 +367,8 @@ describe('VerificationRepository', () => {
       }),
     );
 
-    const emptyStaffPage = await repo.findStaffVerificationRequestsKeyset({
-      assignmentIds: [],
-      limit: 25,
-    });
-    expect(emptyStaffPage).toEqual({ items: [], nextCursor: null });
-    expect(findManyRequests).toHaveBeenCalledTimes(1);
-
     const staffPage = await repo.findStaffVerificationRequestsKeyset({
-      assignmentIds: [45n, 46n],
+      staffId: 18n,
       status: 'assigned',
       limit: 25,
     });
@@ -378,7 +378,12 @@ describe('VerificationRepository', () => {
       2,
       expect.objectContaining({
         where: {
-          assignment_id: { in: [45n, 46n] },
+          staff_assignments: {
+            is: {
+              staff_id: 18n,
+              concern_code: 'verification',
+            },
+          },
           status: 'assigned',
         },
       }),

@@ -44,7 +44,7 @@ export interface ListModerationVerificationRequestsInput {
 }
 
 export interface ListStaffVerificationRequestsInput {
-  readonly assignmentIds: readonly bigint[];
+  readonly staffId: bigint;
   readonly status?: verification_request_status | undefined;
   readonly cursor?: KeysetCursorInput | undefined;
   readonly limit: number;
@@ -108,14 +108,6 @@ export interface ApartmentVerificationRecord {
   readonly updated_at: Date;
 }
 
-export interface VerificationRequestAccessRecord {
-  readonly id: bigint;
-  readonly apartment_id: bigint;
-  readonly assignment_id: bigint | null;
-  readonly status: verification_request_status;
-  readonly apartments: ApartmentAccessRecord;
-}
-
 export interface VerificationRequestRecord {
   readonly id: bigint;
   readonly apartment_id: bigint;
@@ -128,4 +120,12 @@ export interface VerificationRequestRecord {
   readonly created_at: Date;
   readonly updated_at: Date;
   readonly apartment_verifications: ApartmentVerificationRecord | null;
+}
+
+export interface VerificationRequestAccessRecord extends VerificationRequestRecord {
+  readonly apartments: ApartmentAccessRecord;
+  readonly staff_assignments: {
+    readonly assignment_id: bigint;
+    readonly staff_id: bigint;
+  } | null;
 }

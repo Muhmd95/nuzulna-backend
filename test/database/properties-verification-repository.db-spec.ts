@@ -684,12 +684,25 @@ describe('verification_requests indexes and uniqueness (PostgreSQL)', () => {
 
             const staffPage =
               await verificationRepo.findStaffVerificationRequestsKeyset({
-                assignmentIds: [assignment1Id, assignment2Id],
+                staffId: staffUser.user_id,
                 status: 'completed',
                 limit: 10,
               });
             expect(staffPage.items).toHaveLength(1);
             expect(staffPage.items[0]?.id).toBe(req2.id);
+
+            const accessRow =
+              await verificationRepo.findVerificationRequestAccessById(
+                req2.id,
+                tx,
+              );
+            expect(accessRow?.apartments.landlord_id).toBe(
+              landlordUser.user_id,
+            );
+            expect(accessRow?.staff_assignments?.staff_id).toBe(
+              staffUser.user_id,
+            );
+            expect(accessRow?.apartment_verifications?.result).toBe('passed');
 
             const verifications =
               await verificationRepo.findApartmentVerifications(apartment.id);

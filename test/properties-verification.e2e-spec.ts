@@ -5,7 +5,6 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
-import { OperationsFacade } from '../src/modules/operations/operations.facade.js';
 import { VerificationRepository } from '../src/modules/properties/internal/verification/verification.repository.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { configureHttp } from '../src/platform/http/configure-http.js';
@@ -16,8 +15,7 @@ describe('Properties Verification (e2e)', () => {
 
   const findApartmentAccessInfoMock = vi.fn();
   const createVerificationRequestMock = vi.fn();
-  const findVerificationRequestAccessInfoMock = vi.fn();
-  const findVerificationRequestByIdMock = vi.fn();
+  const findVerificationRequestAccessByIdMock = vi.fn();
   const findApartmentVerificationRequestsKeysetMock = vi.fn();
   const findModerationVerificationRequestsKeysetMock = vi.fn();
   const findStaffVerificationRequestsKeysetMock = vi.fn();
@@ -28,12 +26,9 @@ describe('Properties Verification (e2e)', () => {
   const findApartmentVerificationsMock = vi.fn();
   const findLatestApartmentVerificationMock = vi.fn();
 
-  const getAssignmentSummaryMock = vi.fn();
-  const listStaffAssignmentsMock = vi.fn();
   const prismaUsersFindUniqueMock = vi.fn();
 
   const ts = new Date('2026-12-10T10:00:00.000Z');
-  const fakeTx = {} as never;
 
   const sampleRequest = {
     id: 101n,
@@ -57,15 +52,10 @@ describe('Properties Verification (e2e)', () => {
     })
       .overrideProvider(VerificationRepository)
       .useValue({
-        runInTransaction: vi.fn(
-          async (callback: (tx: typeof fakeTx) => Promise<unknown>) =>
-            callback(fakeTx),
-        ),
         findApartmentAccessInfo: findApartmentAccessInfoMock,
         createVerificationRequest: createVerificationRequestMock,
-        findVerificationRequestAccessInfo:
-          findVerificationRequestAccessInfoMock,
-        findVerificationRequestById: findVerificationRequestByIdMock,
+        findVerificationRequestAccessById:
+          findVerificationRequestAccessByIdMock,
         findApartmentVerificationRequestsKeyset:
           findApartmentVerificationRequestsKeysetMock,
         findModerationVerificationRequestsKeyset:
@@ -78,11 +68,6 @@ describe('Properties Verification (e2e)', () => {
         completeVerificationWithReport: completeVerificationWithReportMock,
         findApartmentVerifications: findApartmentVerificationsMock,
         findLatestApartmentVerification: findLatestApartmentVerificationMock,
-      })
-      .overrideProvider(OperationsFacade)
-      .useValue({
-        getAssignmentSummary: getAssignmentSummaryMock,
-        listStaffAssignments: listStaffAssignmentsMock,
       })
       .overrideProvider(PrismaService)
       .useValue({
@@ -165,27 +150,17 @@ describe('Properties Verification (e2e)', () => {
       .expect(200);
     expect(listRes.body.items).toHaveLength(1);
 
-    findVerificationRequestAccessInfoMock.mockResolvedValueOnce({
-      id: 101n,
-      apartment_id: 50n,
-      assignment_id: null,
-      status: 'pending',
+    findVerificationRequestAccessByIdMock.mockResolvedValueOnce({
+      ...sampleRequest,
       apartments: { id: 50n, landlord_id: 10n },
+      staff_assignments: null,
     });
-    findVerificationRequestByIdMock.mockResolvedValueOnce(sampleRequest);
     const getRes = await request(app.getHttpServer())
       .get('/api/v1/verification-requests/101')
       .set('Authorization', `Bearer ${landlordToken}`)
       .expect(200);
     expect(getRes.body.request_id).toBe('101');
 
-    findVerificationRequestAccessInfoMock.mockResolvedValueOnce({
-      id: 101n,
-      apartment_id: 50n,
-      assignment_id: 45n,
-      status: 'assigned',
-      apartments: { id: 50n, landlord_id: 10n },
-    });
     cancelVerificationRequestMock.mockResolvedValueOnce({
       ...sampleRequest,
       assignment_id: 45n,
@@ -252,13 +227,6 @@ describe('Properties Verification (e2e)', () => {
       })
       .expect(400);
 
-    findVerificationRequestAccessInfoMock.mockResolvedValueOnce({
-      id: 101n,
-      apartment_id: 50n,
-      assignment_id: null,
-      status: 'pending',
-      apartments: { id: 50n, landlord_id: 10n },
-    });
     assignVerificationRequestMock.mockResolvedValueOnce({
       ...sampleRequest,
       status: 'assigned',
@@ -275,7 +243,6 @@ describe('Properties Verification (e2e)', () => {
       assignment_id: '45',
     });
 
-    listStaffAssignmentsMock.mockResolvedValueOnce([{ assignmentId: 45n }]);
     findStaffVerificationRequestsKeysetMock.mockResolvedValueOnce({
       items: [{ ...sampleRequest, status: 'assigned', assignment_id: 45n }],
       nextCursor: null,
@@ -285,18 +252,20 @@ describe('Properties Verification (e2e)', () => {
       .set('Authorization', `Bearer ${staffToken}`)
       .expect(200);
     expect(staffListRes.body.items).toHaveLength(1);
+    expect(findStaffVerificationRequestsKeysetMock).toHaveBeenCalledWith({
+      staffId: 18n,
+      status: 'assigned',
+      cursor: undefined,
+      limit: 25,
+    });
 
-    // Other staff cannot read or verify an unassigned request -> 403.
-    findVerificationRequestAccessInfoMock.mockResolvedValueOnce({
-      id: 101n,
-      apartment_id: 50n,
+    // Other staff cannot read an unassigned request -> 403.
+    findVerificationRequestAccessByIdMock.mockResolvedValueOnce({
+      ...sampleRequest,
       assignment_id: 45n,
       status: 'assigned',
       apartments: { id: 50n, landlord_id: 10n },
-    });
-    getAssignmentSummaryMock.mockResolvedValueOnce({
-      assignmentId: 45n,
-      staffId: 18n,
+      staff_assignments: { assignment_id: 45n, staff_id: 18n },
     });
     await request(app.getHttpServer())
       .get('/api/v1/staff/verification-requests/101')
@@ -304,17 +273,6 @@ describe('Properties Verification (e2e)', () => {
       .expect(403);
 
     // Assigned staff verifies the apartment -> 200 completed + passed report.
-    findVerificationRequestAccessInfoMock.mockResolvedValueOnce({
-      id: 101n,
-      apartment_id: 50n,
-      assignment_id: 45n,
-      status: 'assigned',
-      apartments: { id: 50n, landlord_id: 10n },
-    });
-    getAssignmentSummaryMock.mockResolvedValueOnce({
-      assignmentId: 45n,
-      staffId: 18n,
-    });
     completeVerificationWithReportMock.mockResolvedValueOnce({
       ...sampleRequest,
       status: 'completed',
@@ -350,13 +308,6 @@ describe('Properties Verification (e2e)', () => {
       .send({ reason: '   ' })
       .expect(400);
 
-    findVerificationRequestAccessInfoMock.mockResolvedValueOnce({
-      id: 102n,
-      apartment_id: 50n,
-      assignment_id: null,
-      status: 'pending',
-      apartments: { id: 50n, landlord_id: 10n },
-    });
     rejectVerificationRequestMock.mockResolvedValueOnce({
       ...sampleRequest,
       id: 102n,

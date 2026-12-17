@@ -5,7 +5,6 @@ import type {
   AuthenticatedUser,
   AuthUserRole,
 } from '../../../identity/public/auth.types.js';
-import { OperationsFacade } from '../../../operations/operations.facade.js';
 import {
   ApartmentVerificationResponseDto,
   AssignVerificationDto,
@@ -34,8 +33,6 @@ export class VerificationService {
   constructor(
     @Inject(VerificationRepository)
     private readonly repository: VerificationRepository,
-    @Inject(OperationsFacade)
-    private readonly operationsFacade: OperationsFacade,
     @Inject(Logger)
     private readonly logger: Logger,
   ) {}
@@ -96,10 +93,9 @@ export class VerificationService {
     requestIdRaw: string,
   ): Promise<VerificationRequestResponseDto> {
     const requestId = parseBigIntId(requestIdRaw, 'requestId');
-    await this.assertVerificationRequestAccess(requestId, user, []);
-
+    const callerId = parseBigIntUserId(user.userId);
     const request =
-      await this.repository.findVerificationRequestById(requestId);
+      await this.repository.findVerificationRequestAccessById(requestId);
     if (!request) {
       throw DomainError.notFound(
         'VERIFICATION_REQUEST_NOT_FOUND',
@@ -107,6 +103,7 @@ export class VerificationService {
       );
     }
 
+    assertOwnerOrRole(request, callerId, user, []);
     return toVerificationRequestDto(request);
   }
 
@@ -219,14 +216,8 @@ export class VerificationService {
     const staffId = assertRole(user, ['staff']);
     const cursor = parseKeysetCursor(query);
 
-    const assignments = await this.operationsFacade.listStaffAssignments({
-      staffId,
-      concernCode: 'verification',
-    });
-    const assignmentIds = assignments.map((item) => item.assignmentId);
-
     const page = await this.repository.findStaffVerificationRequestsKeyset({
-      assignmentIds,
+      staffId,
       ...(query.status !== undefined ? { status: query.status } : {}),
       cursor,
       limit: query.limit,
@@ -245,19 +236,8 @@ export class VerificationService {
     const callerId = assertRole(user, ['staff']);
     const requestId = parseBigIntId(requestIdRaw, 'requestId');
 
-    const access =
-      await this.repository.findVerificationRequestAccessInfo(requestId);
-    if (!access) {
-      throw DomainError.notFound(
-        'VERIFICATION_REQUEST_NOT_FOUND',
-        'Verification request not found.',
-      );
-    }
-
-    await this.assertAssignedStaffAccess(access, callerId);
-
     const request =
-      await this.repository.findVerificationRequestById(requestId);
+      await this.repository.findVerificationRequestAccessById(requestId);
     if (!request) {
       throw DomainError.notFound(
         'VERIFICATION_REQUEST_NOT_FOUND',
@@ -265,6 +245,7 @@ export class VerificationService {
       );
     }
 
+    assertAssignedStaffAccess(request, callerId);
     return toVerificationRequestDto(request);
   }
 
@@ -416,50 +397,21 @@ export class VerificationService {
 
     return callerId;
   }
+}
 
-  private async assertVerificationRequestAccess(
-    requestId: bigint,
-    user: AuthenticatedUser,
-    allowedRoles: readonly AuthUserRole[],
-  ): Promise<{
-    readonly callerId: bigint;
-    readonly access: VerificationRequestAccessRecord;
-  }> {
-    const callerId = parseBigIntUserId(user.userId);
-    const access =
-      await this.repository.findVerificationRequestAccessInfo(requestId);
-
-    if (!access) {
-      throw DomainError.notFound(
-        'VERIFICATION_REQUEST_NOT_FOUND',
-        'Verification request not found.',
-      );
-    }
-
-    assertOwnerOrRole(access, callerId, user, allowedRoles);
-    return { callerId, access };
-  }
-
-  private async assertAssignedStaffAccess(
-    access: VerificationRequestAccessRecord,
-    callerId: bigint,
-  ): Promise<void> {
-    if (access.assignment_id === null) {
-      throw DomainError.forbidden(
-        'VERIFICATION_ACCESS_DENIED',
-        'You are not assigned to this verification request.',
-      );
-    }
-
-    const assignment = await this.operationsFacade.getAssignmentSummary(
-      access.assignment_id,
+function assertAssignedStaffAccess(
+  access: VerificationRequestAccessRecord,
+  callerId: bigint,
+): void {
+  if (
+    access.assignment_id === null ||
+    !access.staff_assignments ||
+    access.staff_assignments.staff_id !== callerId
+  ) {
+    throw DomainError.forbidden(
+      'VERIFICATION_ACCESS_DENIED',
+      'You are not assigned to this verification request.',
     );
-    if (!assignment || assignment.staffId !== callerId) {
-      throw DomainError.forbidden(
-        'VERIFICATION_ACCESS_DENIED',
-        'You are not assigned to this verification request.',
-      );
-    }
   }
 }
 
