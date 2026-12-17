@@ -68,7 +68,8 @@ jobs:
         run: |
           npm ci --ignore-scripts
           python -m pip install --upgrade pip
-          pip install kaggle pillow
+          pip install --upgrade six setuptools kaggle pillow
+          kaggle --version
 
       - name: Configure Kaggle credentials
         env:
@@ -106,17 +107,17 @@ jobs:
           if [ "$DOWNLOADED" = "false" ]; then
             echo "Falling back to Hugging Face public Egypt listings CSV..."
             curl -fsSL \
-              "https://huggingface.co/datasets/elsiddik/egypt-real-estate-prices-compounds-2026/resolve/main/egypt_real_estate_listings_1000.csv" \
-              -o .seed-cache/housing/egypt_real_estate_listings_1000.csv
+              "https://huggingface.co/datasets/elsiddik/egypt-real-estate-prices-compounds-2026/resolve/main/data/egypt_real_estate_listings_1000.csv" \
+              -o .seed-cache/housing/egypt_real_estate_listings_1000.csv || true
           fi
 
           CSV_FILE=$(find .seed-cache/housing -type f -name '*.csv' -printf '%s %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)
-          if [ -z "$CSV_FILE" ]; then
-            echo "No CSV file found in .seed-cache/housing"
-            exit 1
+          if [ -n "$CSV_FILE" ]; then
+            echo "Selected CSV: $CSV_FILE"
+            echo "SEED_CSV_PATH=$CSV_FILE" >> "$GITHUB_ENV"
+          else
+            echo "No external CSV downloaded; seed-egypt-data.mjs will use built-in Egyptian fallback rows."
           fi
-          echo "Selected CSV: $CSV_FILE"
-          echo "SEED_CSV_PATH=$CSV_FILE" >> "$GITHUB_ENV"
 
       - name: Download & convert room images to compact WebP
         if: ${{ !inputs.skip_cloudinary && !inputs.dry_run }}
