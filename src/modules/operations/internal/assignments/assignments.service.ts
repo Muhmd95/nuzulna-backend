@@ -144,8 +144,8 @@ export class AssignmentsService {
       ...(query.after_created_at !== undefined
         ? { afterCreatedAt: new Date(query.after_created_at) }
         : {}),
-      ...(query.after_assignment_id !== undefined
-        ? { afterAssignmentId: BigInt(query.after_assignment_id) }
+      ...(query.after_id !== undefined
+        ? { afterAssignmentId: BigInt(query.after_id) }
         : {}),
     });
 
@@ -175,8 +175,8 @@ export class AssignmentsService {
       ...(query.after_created_at !== undefined
         ? { afterCreatedAt: new Date(query.after_created_at) }
         : {}),
-      ...(query.after_assignment_id !== undefined
-        ? { afterAssignmentId: BigInt(query.after_assignment_id) }
+      ...(query.after_id !== undefined
+        ? { afterAssignmentId: BigInt(query.after_id) }
         : {}),
     });
 
@@ -283,8 +283,8 @@ export class AssignmentsService {
       ...(query.after_occurred_at !== undefined
         ? { afterOccurredAt: new Date(query.after_occurred_at) }
         : {}),
-      ...(query.after_event_id !== undefined
-        ? { afterEventId: BigInt(query.after_event_id) }
+      ...(query.after_id !== undefined
+        ? { afterEventId: BigInt(query.after_id) }
         : {}),
     });
 
@@ -302,7 +302,7 @@ export class AssignmentsService {
         page.hasMore && last
           ? {
               after_occurred_at: last.occurred_at.toISOString(),
-              after_event_id: last.event_id.toString(),
+              after_id: last.event_id.toString(),
             }
           : null,
       has_more: page.hasMore,
@@ -433,7 +433,7 @@ function buildAssignmentsPage(page: {
       page.hasMore && last
         ? {
             after_created_at: last.created_at.toISOString(),
-            after_assignment_id: last.assignment_id.toString(),
+            after_id: last.assignment_id.toString(),
           }
         : null,
     has_more: page.hasMore,

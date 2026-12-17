@@ -8,6 +8,17 @@ import {
   staff_status,
   staff_type,
 } from '../../../../../generated/prisma/enums.js';
+import {
+  KEYSET_CURSOR_PAIR_ERROR,
+  KeysetAfterIdField,
+  KeysetCursorSchema,
+  KeysetLimitSchema,
+  KeysetPaginationFields,
+  createKeysetTimestampField,
+  hasCompleteCursorPair,
+  hasCompleteKeysetCursor,
+  keysetCursorPairError,
+} from '../../../../../shared/schemas/common.schemas.js';
 
 const PositiveIdSchema = z
   .string()
@@ -56,21 +67,7 @@ function hasValidScheduleWindow(data: {
   );
 }
 
-const AssignmentKeysetFields = {
-  after_created_at: IsoDateTimeSchema.optional().describe(
-    'Keyset cursor: created_at of last item',
-  ),
-  after_assignment_id: PositiveIdSchema.optional().describe(
-    'Keyset cursor: assignment_id of last item',
-  ),
-  limit: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(100)
-    .default(20)
-    .describe('Maximum items per page (1-100)'),
-};
+const AssignmentKeysetFields = KeysetPaginationFields;
 
 export const AssignmentIdParamSchema = z.object({
   assignmentId: PositiveIdSchema.describe('Target assignment ID'),
@@ -150,16 +147,7 @@ export const ListAssignmentsQuerySchema = z
     scheduled_to: IsoDateTimeSchema.optional(),
     ...AssignmentKeysetFields,
   })
-  .refine(
-    (data) =>
-      (data.after_created_at === undefined) ===
-      (data.after_assignment_id === undefined),
-    {
-      message:
-        'after_created_at and after_assignment_id must be provided together.',
-      path: ['after_created_at'],
-    },
-  )
+  .refine(hasCompleteKeysetCursor, KEYSET_CURSOR_PAIR_ERROR)
   .refine(
     (data) =>
       data.scheduled_from === undefined ||
@@ -201,16 +189,7 @@ export const ListMyAssignmentsQuerySchema = z
       path: ['scheduled_to'],
     },
   )
-  .refine(
-    (data) =>
-      (data.after_created_at === undefined) ===
-      (data.after_assignment_id === undefined),
-    {
-      message:
-        'after_created_at and after_assignment_id must be provided together.',
-      path: ['after_created_at'],
-    },
-  );
+  .refine(hasCompleteKeysetCursor, KEYSET_CURSOR_PAIR_ERROR);
 
 export class ListMyAssignmentsQueryDto extends createZodDto(
   ListMyAssignmentsQuerySchema,
@@ -321,29 +300,13 @@ export class StaffNoShowAssignmentDto extends createZodDto(
 
 export const ListAssignmentEventsQuerySchema = z
   .object({
-    after_occurred_at: IsoDateTimeSchema.optional().describe(
-      'Keyset cursor: occurred_at of last event',
-    ),
-    after_event_id: PositiveIdSchema.optional().describe(
-      'Keyset cursor: event_id of last event',
-    ),
-    limit: z.coerce
-      .number()
-      .int()
-      .min(1)
-      .max(100)
-      .default(20)
-      .describe('Maximum items per page (1-100)'),
+    after_occurred_at: createKeysetTimestampField('after_occurred_at'),
+    after_id: KeysetAfterIdField,
+    limit: KeysetLimitSchema,
   })
   .refine(
-    (data) =>
-      (data.after_occurred_at === undefined) ===
-      (data.after_event_id === undefined),
-    {
-      message:
-        'after_occurred_at and after_event_id must be provided together.',
-      path: ['after_occurred_at'],
-    },
+    (data) => hasCompleteCursorPair(data.after_occurred_at, data.after_id),
+    keysetCursorPairError('after_occurred_at'),
   );
 
 export class ListAssignmentEventsQueryDto extends createZodDto(
@@ -432,12 +395,7 @@ export class AssignmentDetailResponseDto extends createZodDto(
 export class ListAssignmentsResponseDto extends createZodDto(
   z.object({
     items: z.array(AssignmentItemSchema),
-    next_cursor: z
-      .object({
-        after_created_at: z.string().datetime(),
-        after_assignment_id: z.string(),
-      })
-      .nullable(),
+    next_cursor: KeysetCursorSchema.nullable(),
     has_more: z.boolean(),
   }),
 ) {}
@@ -448,7 +406,7 @@ export class ListAssignmentEventsResponseDto extends createZodDto(
     next_cursor: z
       .object({
         after_occurred_at: z.string().datetime(),
-        after_event_id: z.string(),
+        after_id: z.string(),
       })
       .nullable(),
     has_more: z.boolean(),
