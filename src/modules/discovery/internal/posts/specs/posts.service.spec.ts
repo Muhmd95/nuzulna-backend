@@ -149,6 +149,7 @@ describe('PostsService', () => {
       after_created_at: '2026-12-12T10:00:00.000Z',
       after_id: '15',
     });
+    expect(openPage.has_more).toBe(true);
 
     repositoryMock.findPostById.mockResolvedValueOnce(
       postRecord({ status: 'open' }),

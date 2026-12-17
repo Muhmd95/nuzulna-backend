@@ -102,11 +102,11 @@ describe('viewings.dto', () => {
   });
 
   it('validates query DTOs, keyset pairs, and moderation status restriction', () => {
-    expect(ListMyViewingsQuerySchema.parse({})).toEqual({ limit: 25 });
+    expect(ListMyViewingsQuerySchema.parse({})).toEqual({ limit: 20 });
     expect(ListLandlordViewingsQuerySchema.parse({ listing_id: '50' })).toEqual(
       {
         listing_id: '50',
-        limit: 25,
+        limit: 20,
       },
     );
     expect(
@@ -124,7 +124,7 @@ describe('viewings.dto', () => {
     ).toEqual({
       status: 'landlord_approved',
       unassigned: true,
-      limit: 25,
+      limit: 20,
     });
 
     expect(

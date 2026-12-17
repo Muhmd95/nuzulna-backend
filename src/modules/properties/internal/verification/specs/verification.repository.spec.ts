@@ -370,7 +370,7 @@ describe('VerificationRepository', () => {
     const staffPage = await repo.findStaffVerificationRequestsKeyset({
       staffId: 18n,
       status: 'assigned',
-      limit: 25,
+      limit: 20,
     });
     expect(staffPage.items).toHaveLength(1);
     expect(staffPage.nextCursor).toBeNull();

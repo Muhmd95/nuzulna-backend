@@ -256,7 +256,7 @@ describe('Properties Verification (e2e)', () => {
       staffId: 18n,
       status: 'assigned',
       cursor: undefined,
-      limit: 25,
+      limit: 20,
     });
 
     // Other staff cannot read an unassigned request -> 403.

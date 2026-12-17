@@ -102,7 +102,7 @@ describe('ViewingsRepository', () => {
 
     await repo.findStaffViewingsKeyset({
       staffId: 30n,
-      limit: 25,
+      limit: 20,
     });
     expect(findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -116,7 +116,7 @@ describe('ViewingsRepository', () => {
 
     await repo.findModerationViewingsKeyset({
       unassigned: true,
-      limit: 25,
+      limit: 20,
     });
     expect(findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({

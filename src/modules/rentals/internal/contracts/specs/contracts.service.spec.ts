@@ -245,7 +245,7 @@ describe('ContractsService', () => {
     });
 
     await expect(
-      service.listContractEvents(STRANGER, '100', { limit: 25 }),
+      service.listContractEvents(STRANGER, '100', { limit: 20 }),
     ).rejects.toMatchObject({
       code: 'CONTRACT_ACCESS_DENIED',
       category: 'FORBIDDEN',
@@ -267,6 +267,7 @@ describe('ContractsService', () => {
         after_event_time: eventTime.toISOString(),
         after_event_id: '9',
       },
+      has_more: true,
     });
   });
 

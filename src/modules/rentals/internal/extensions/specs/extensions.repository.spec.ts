@@ -75,7 +75,7 @@ describe('ExtensionsRepository', () => {
 
     await repo.findStaffExtensionsKeyset({
       staffId: 30n,
-      limit: 25,
+      limit: 20,
     });
     expect(findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({

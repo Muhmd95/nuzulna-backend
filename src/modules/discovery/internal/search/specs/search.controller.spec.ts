@@ -17,7 +17,7 @@ describe('SearchController', () => {
       amenity_ids: ['1', '2'],
       limit: 20,
     } as SearchListingsQueryDto;
-    const response = { items: [], next_cursor: null };
+    const response = { items: [], next_cursor: null, has_more: false };
     serviceMock.searchListings.mockResolvedValue(response);
 
     await expect(controller.searchListings(query)).resolves.toBe(response);

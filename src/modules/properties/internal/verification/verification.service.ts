@@ -85,6 +85,7 @@ export class VerificationService {
     return ListVerificationRequestsResponseDto.create({
       items: page.items.map(toVerificationRequestDto),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListVerificationRequestsResponseDto);
   }
 
@@ -168,6 +169,7 @@ export class VerificationService {
     return ListVerificationRequestsResponseDto.create({
       items: page.items.map(toVerificationRequestDto),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListVerificationRequestsResponseDto);
   }
 
@@ -226,6 +228,7 @@ export class VerificationService {
     return ListVerificationRequestsResponseDto.create({
       items: page.items.map(toVerificationRequestDto),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListVerificationRequestsResponseDto);
   }
 

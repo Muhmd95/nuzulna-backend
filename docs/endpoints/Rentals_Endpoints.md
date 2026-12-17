@@ -122,7 +122,7 @@ Applications, lease extensions, and viewing requests all follow a two-sided appr
 | Method | Path                                        | Auth                                                           | Description                                                                                                                                                                                             | Tables                                           |
 | ------ | ------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | `GET`  | `/rentals/listings/:listingId/availability` | Public                                                         | Check whether a listing is available for a half-open `[start, end)` window. Query: `{ start, end }` (ISO-8601 UTC, `end > start`). Returns `{ listing_id, is_available }`                               | `contracts`, `listings` (via `PropertiesFacade`) |
-| `GET`  | `/rentals/contracts/me`                     | Bearer (`standard`, `landlord`)                                | List contracts where caller is tenant or property landlord. Query: `{ status? (active\|completed\|cancelled), after_created_at?, after_id?, limit? (1–100, default 25) }`. Keyset on `(created_at, id)` | `contracts`, `rental_applications`               |
+| `GET`  | `/rentals/contracts/me`                     | Bearer (`standard`, `landlord`)                                | List contracts where caller is tenant or property landlord. Query: `{ status? (active\|completed\|cancelled), after_created_at?, after_id?, limit? (1–100, default 20) }`. Keyset on `(created_at, id)` | `contracts`, `rental_applications`               |
 | `GET`  | `/rentals/contracts`                        | Bearer (`staff`, `moderator`, `admin`)                         | Operational contract list across the platform. Query: `{ status?, apartment_id?, listing_id?, tenant_user_id?, after_created_at?, after_id?, limit? }`. Keyset on `(created_at, id)`                    | `contracts`, `rental_applications`               |
 | `GET`  | `/rentals/contracts/:contractId`            | Bearer (`standard`, `landlord`, `staff`, `moderator`, `admin`) | Full contract details including `contract_terms`, privacy-safe `tenant` summary, and `listing` summary (ownership-scoped for `standard` and `landlord`)                                                 | `contracts`, `rental_applications`               |
 | `GET`  | `/rentals/contracts/:contractId/events`     | Bearer (`standard`, `landlord`, `staff`, `moderator`, `admin`) | List immutable contract audit events newest first. Query: `{ after_event_time?, after_event_id?, limit? }`. Keyset on `(event_time, id)`                                                                | `contract_events`, `contracts`                   |
@@ -320,8 +320,8 @@ approved
 All list endpoints use **keyset pagination** on `(created_at, id)` (or `(event_time, id)` for `GET /rentals/contracts/:contractId/events`) — never `LIMIT/OFFSET`:
 
 ```text
-GET /rentals/applications/me?after_created_at=2026-12-01T12:00:00Z&after_id=420&limit=25
-GET /rentals/contracts/12/events?after_event_time=2026-12-01T12:00:00Z&after_event_id=99&limit=25
+GET /rentals/applications/me?after_created_at=2026-12-01T12:00:00Z&after_id=420&limit=20
+GET /rentals/contracts/12/events?after_event_time=2026-12-01T12:00:00Z&after_event_id=99&limit=20
 ```
 
 ---

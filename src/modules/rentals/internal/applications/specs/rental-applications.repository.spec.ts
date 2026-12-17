@@ -79,7 +79,7 @@ describe('RentalApplicationsRepository', () => {
 
     await repo.findStaffApplicationsKeyset({
       staffId: 30n,
-      limit: 25,
+      limit: 20,
     });
     expect(findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -93,7 +93,7 @@ describe('RentalApplicationsRepository', () => {
 
     await repo.findModerationApplicationsKeyset({
       unassigned: true,
-      limit: 25,
+      limit: 20,
     });
     expect(findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({

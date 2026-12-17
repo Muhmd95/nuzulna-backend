@@ -107,6 +107,7 @@ export class ContractsService {
         ),
       ),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListContractsResponseDto);
   }
 
@@ -142,6 +143,7 @@ export class ContractsService {
         ),
       ),
       next_cursor: toNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListContractsResponseDto);
   }
 
@@ -182,6 +184,7 @@ export class ContractsService {
     return ListContractEventsResponseDto.create({
       items: page.items.map(toContractEventResponse),
       next_cursor: toEventNextCursorDto(page.nextCursor),
+      has_more: page.nextCursor !== null,
     } satisfies ListContractEventsResponseDto);
   }
 

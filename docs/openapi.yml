@@ -1267,7 +1267,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -1406,7 +1406,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -1474,7 +1474,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -2259,7 +2259,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -2454,7 +2454,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -2545,7 +2545,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -2636,7 +2636,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -2789,7 +2789,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -2887,7 +2887,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -3147,7 +3147,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -3273,7 +3273,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -3413,7 +3413,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -3499,7 +3499,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -3654,7 +3654,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -3729,7 +3729,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -3827,7 +3827,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -3983,7 +3983,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -4103,7 +4103,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -4227,7 +4227,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -4310,7 +4310,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -4485,7 +4485,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -4602,7 +4602,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -4731,7 +4731,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -4815,7 +4815,7 @@ paths:
           schema:
             minimum: 1
             maximum: 100
-            default: 25
+            default: 20
             type: integer
       responses:
         "200":
@@ -8739,9 +8739,13 @@ components:
             - after_id
           description: Cursor for the next page, or null when no more items exist
           nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
       required:
         - items
         - next_cursor
+        - has_more
     AmenityResponseDto:
       type: object
       properties:
@@ -9006,9 +9010,13 @@ components:
             - after_id
           description: Cursor for the next page, or null when no more items exist
           nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
       required:
         - items
         - next_cursor
+        - has_more
     ApartmentDetailResponseDto:
       type: object
       properties:
@@ -9912,9 +9920,13 @@ components:
             - after_id
           description: Cursor for the next page, or null when no more items exist
           nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
       required:
         - items
         - next_cursor
+        - has_more
     UpdateListingDto:
       type: object
       properties:
@@ -10483,9 +10495,13 @@ components:
             - after_id
           description: Cursor for the next page, or null when no more items exist
           nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
       required:
         - items
         - next_cursor
+        - has_more
     CancelVerificationRequestDto:
       type: object
       properties:
@@ -11036,9 +11052,13 @@ components:
             - after_id
           description: Cursor for fetching the next page, or null when no more items exist
           nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
       required:
         - items
         - next_cursor
+        - has_more
     ApplicationDecisionNoteDto:
       type: object
       properties:
@@ -11602,9 +11622,13 @@ components:
             - after_id
           description: Cursor for fetching the next page, or null when no more items exist
           nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
       required:
         - items
         - next_cursor
+        - has_more
     ContractDetailResponseDto:
       type: object
       properties:
@@ -11808,9 +11832,13 @@ components:
             - after_event_id
           description: Cursor for fetching the next page, or null when no more events exist
           nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
       required:
         - items
         - next_cursor
+        - has_more
     CompleteContractDto:
       type: object
       properties:
@@ -12250,9 +12278,13 @@ components:
             - after_id
           description: Cursor for fetching the next page, or null when no more items exist
           nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
       required:
         - items
         - next_cursor
+        - has_more
     ViewingDecisionNoteDto:
       type: object
       properties:
@@ -12654,9 +12686,13 @@ components:
             - after_id
           description: Cursor for fetching the next page, or null when no more items exist
           nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
       required:
         - items
         - next_cursor
+        - has_more
     ExtensionDecisionNoteDto:
       type: object
       properties:
@@ -12954,9 +12990,13 @@ components:
             - after_id
           description: Cursor for the next page, or null when no more items exist
           nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
       required:
         - items
         - next_cursor
+        - has_more
     MatchPeopleResponseDto:
       type: object
       properties:
@@ -13411,9 +13451,13 @@ components:
             - after_id
           description: Cursor for the next page, or null when no more items exist
           nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
       required:
         - items
         - next_cursor
+        - has_more
     UpdatePostDto:
       type: object
       properties:
@@ -13761,9 +13805,13 @@ components:
             - after_id
           description: Cursor for the next page, or null when no more items exist
           nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
       required:
         - items
         - next_cursor
+        - has_more
     AdminListUsersResponseDto:
       type: object
       properties:

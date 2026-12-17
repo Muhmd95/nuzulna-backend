@@ -170,7 +170,7 @@ describe('VerificationService (landlord & request lifecycle)', () => {
 
     await expect(
       service.listApartmentVerificationRequests(OTHER_LANDLORD, '50', {
-        limit: 25,
+        limit: 20,
       }),
     ).rejects.toMatchObject({
       code: 'APARTMENT_ACCESS_DENIED',
@@ -180,9 +180,10 @@ describe('VerificationService (landlord & request lifecycle)', () => {
     const page = await service.listApartmentVerificationRequests(
       MODERATOR,
       '50',
-      { limit: 25 },
+      { limit: 20 },
     );
     expect(page.items).toHaveLength(1);
+    expect(page.has_more).toBe(true);
     expect(page.items[0]?.verification).toMatchObject({
       request_id: '101',
       result: 'passed',
@@ -252,7 +253,7 @@ describe('VerificationService (landlord & request lifecycle)', () => {
     const ts = new Date('2026-12-10T10:00:00.000Z');
 
     await expect(
-      service.listModerationVerificationRequests(LANDLORD, { limit: 25 }),
+      service.listModerationVerificationRequests(LANDLORD, { limit: 20 }),
     ).rejects.toMatchObject({
       code: 'INSUFFICIENT_ROLE',
       category: 'FORBIDDEN',
@@ -268,7 +269,7 @@ describe('VerificationService (landlord & request lifecycle)', () => {
       apartment_id: '50',
       created_from: '2026-12-01T00:00:00.000Z',
       created_to: '2026-12-12T00:00:00.000Z',
-      limit: 25,
+      limit: 20,
     });
 
     expect(
@@ -279,9 +280,10 @@ describe('VerificationService (landlord & request lifecycle)', () => {
       createdFrom: new Date('2026-12-01T00:00:00.000Z'),
       createdTo: new Date('2026-12-12T00:00:00.000Z'),
       cursor: undefined,
-      limit: 25,
+      limit: 20,
     });
     expect(page.items).toHaveLength(1);
+    expect(page.has_more).toBe(true);
     expect(page.next_cursor).toEqual({
       after_created_at: ts.toISOString(),
       after_id: '101',
@@ -351,7 +353,7 @@ describe('VerificationService (landlord & request lifecycle)', () => {
 
     const list = await service.listStaffVerificationRequests(STAFF, {
       status: 'assigned',
-      limit: 25,
+      limit: 20,
     });
     expect(
       repositoryMock.findStaffVerificationRequestsKeyset,
@@ -359,9 +361,10 @@ describe('VerificationService (landlord & request lifecycle)', () => {
       staffId: 18n,
       status: 'assigned',
       cursor: undefined,
-      limit: 25,
+      limit: 20,
     });
     expect(list.items).toHaveLength(1);
+    expect(list.has_more).toBe(false);
 
     repositoryMock.findVerificationRequestAccessById.mockResolvedValue(
       requestAccessRecord({
