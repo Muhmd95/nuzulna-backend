@@ -148,7 +148,7 @@ describe('PropertyReviews DTO schemas', () => {
       ListMyPropertyReviewsQuerySchema.safeParse({
         apartment_id: '42',
         after_created_at: '2026-12-10T00:00:00.000Z',
-        after_review_id: '12',
+        after_id: '12',
         limit: '10',
       }),
     ).toMatchObject({
@@ -156,7 +156,7 @@ describe('PropertyReviews DTO schemas', () => {
       data: {
         apartment_id: '42',
         after_created_at: '2026-12-10T00:00:00.000Z',
-        after_review_id: '12',
+        after_id: '12',
         limit: 10,
       },
     });

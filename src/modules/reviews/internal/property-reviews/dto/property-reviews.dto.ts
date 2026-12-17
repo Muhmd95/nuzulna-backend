@@ -1,10 +1,14 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import {
+  KEYSET_CURSOR_PAIR_ERROR as SHARED_KEYSET_CURSOR_PAIR_ERROR,
+  KeysetCursorSchema,
+  KeysetPaginationFields,
+  PositiveNumericIdSchema,
+  hasCompleteKeysetCursor as sharedHasCompleteKeysetCursor,
+} from '../../../../../shared/schemas/common.schemas.js';
 
-export const PropertyReviewIdStringSchema = z
-  .string()
-  .trim()
-  .regex(/^[1-9]\d*$/, 'ID must be a positive integer string.');
+export const PropertyReviewIdStringSchema = PositiveNumericIdSchema;
 
 const SubRatingSchema = z
   .number()
@@ -18,39 +22,11 @@ const ReviewCommentSchema = z
   .min(1, 'Comment cannot be empty.')
   .max(2000, 'Comment must be at most 2000 characters.');
 
-const PropertyReviewKeysetPaginationFields = {
-  after_created_at: z
-    .string()
-    .trim()
-    .datetime('after_created_at must be a valid ISO-8601 UTC timestamp.')
-    .optional()
-    .describe('Cursor created_at timestamp from the previous page last item'),
-  after_review_id: PropertyReviewIdStringSchema.optional().describe(
-    'Cursor review ID tie-breaker from the previous page last item',
-  ),
-  limit: z.coerce
-    .number()
-    .int('Limit must be an integer.')
-    .min(1, 'Limit must be at least 1.')
-    .max(50, 'Limit must be at most 50.')
-    .default(20)
-    .describe('Maximum number of reviews to return (1-50, default 20)'),
-};
+const PropertyReviewKeysetPaginationFields = KeysetPaginationFields;
 
-function hasCompleteKeysetCursor(query: {
-  readonly after_created_at?: string | undefined;
-  readonly after_review_id?: string | undefined;
-}): boolean {
-  return (
-    (query.after_created_at === undefined) ===
-    (query.after_review_id === undefined)
-  );
-}
+const hasCompleteKeysetCursor = sharedHasCompleteKeysetCursor;
 
-const KEYSET_CURSOR_PAIR_ERROR = {
-  message: 'after_created_at and after_review_id must be provided together.',
-  path: ['after_review_id'],
-};
+const KEYSET_CURSOR_PAIR_ERROR = SHARED_KEYSET_CURSOR_PAIR_ERROR;
 
 // =========================================================
 // Route Param Schemas & DTOs
@@ -200,15 +176,7 @@ export class ListModerationPropertyReviewsQueryDto extends createZodDto(
 // Response Schemas & DTOs
 // =========================================================
 
-export const PropertyReviewKeysetCursorSchema = z.object({
-  after_created_at: z
-    .string()
-    .datetime()
-    .describe('Cursor created_at timestamp for fetching the next page'),
-  after_review_id: z
-    .string()
-    .describe('Cursor review ID tie-breaker for fetching the next page'),
-});
+export const PropertyReviewKeysetCursorSchema = KeysetCursorSchema;
 
 export const PropertyReviewAuthorSummarySchema = z.object({
   user_id: z.string().describe('Author user ID'),

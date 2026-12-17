@@ -298,7 +298,7 @@ describe('PropertyReviewsService', () => {
     expect(page.has_more).toBe(true);
     expect(page.next_cursor).toEqual({
       after_created_at: '2026-12-17T10:00:00.000Z',
-      after_review_id: '55',
+      after_id: '55',
     });
 
     repositoryMock.getApartmentRatingSummary.mockResolvedValue({
