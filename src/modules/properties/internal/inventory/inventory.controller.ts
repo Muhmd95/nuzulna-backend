@@ -28,6 +28,7 @@ import {
   MAX_BATCH_UPLOAD_ASSETS,
   type MulterUploadedFile,
 } from '../../../../platform/cloudinary/cloudinary.types.js';
+import { ThrottleUpload } from '../../../../platform/rate-limit/rate-limit.decorators.js';
 import { createImageMulterOptions } from '../../../../platform/cloudinary/multer.config.js';
 import {
   CurrentUser,
@@ -725,6 +726,7 @@ export class InventoryController {
   }
 
   @Roles('landlord')
+  @ThrottleUpload()
   @Post('apartments/:apartmentId/photos')
   @HttpCode(HttpStatus.CREATED)
   @ApiBearerAuth('JWT-auth')

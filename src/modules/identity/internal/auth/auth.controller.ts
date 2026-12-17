@@ -20,6 +20,12 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import {
+  ThrottleAuthMutation,
+  ThrottleAuthRefresh,
+  ThrottleEmailAction,
+  ThrottleStrictAuth,
+} from '../../../../platform/rate-limit/rate-limit.decorators.js';
 import { CurrentUser, Public } from '../../public/auth.decorators.js';
 import type { AuthenticatedUser } from '../../public/auth.types.js';
 import { AuthenticationService } from './auth.service.js';
@@ -33,6 +39,7 @@ import {
   SESSION_ID_COOKIE_NAME,
 } from './domain/auth-crypto.js';
 import {
+  ChangePasswordDto,
   ForgotPasswordDto,
   ListSessionsResponseDto,
   LoginDto,
@@ -60,6 +67,7 @@ export class AuthenticationController {
   ) {}
 
   @Public()
+  @ThrottleAuthMutation()
   @Post('auth/register')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -83,6 +91,7 @@ export class AuthenticationController {
   }
 
   @Public()
+  @ThrottleAuthMutation()
   @Post('auth/register/landlord')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -109,6 +118,7 @@ export class AuthenticationController {
   }
 
   @Public()
+  @ThrottleAuthMutation()
   @Post('auth/verify-email')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -143,6 +153,7 @@ export class AuthenticationController {
   }
 
   @Public()
+  @ThrottleStrictAuth()
   @Post('auth/login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -181,6 +192,7 @@ export class AuthenticationController {
   }
 
   @Public()
+  @ThrottleEmailAction()
   @Post('auth/resend-otp')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -208,6 +220,7 @@ export class AuthenticationController {
   }
 
   @Public()
+  @ThrottleEmailAction()
   @Post('auth/forgot-password')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -226,6 +239,7 @@ export class AuthenticationController {
   }
 
   @Public()
+  @ThrottleAuthMutation()
   @Post('auth/reset-password')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -258,6 +272,7 @@ export class AuthenticationController {
 
   // Uses HttpOnly refresh/session credentials rather than a short-lived Bearer access token.
   @Public()
+  @ThrottleAuthRefresh()
   @Post('auth/refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -427,6 +442,48 @@ export class AuthenticationController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     const clearOptions = await this.service.revokeAllOwnSessions(user.userId);
+    this.clearSessionCookies(res, clearOptions);
+  }
+
+  @ThrottleAuthMutation()
+  @Post('auth/change-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Change current user password',
+    description:
+      'Verifies the current password, updates the stored password hash, revokes all active sessions via database trigger, and clears auth cookies.',
+  })
+  @ApiBody({ type: ChangePasswordDto })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Password changed and all active sessions revoked',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description:
+      'Validation failed (e.g. weak or identical new password) or password login unavailable',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description:
+      'Missing/invalid Bearer access token or incorrect current password',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Account is suspended, deleted, or unavailable',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description:
+      'Account state or credentials changed concurrently; please retry',
+  })
+  async changePassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ChangePasswordDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const clearOptions = await this.service.changePassword(user, dto);
     this.clearSessionCookies(res, clearOptions);
   }
 

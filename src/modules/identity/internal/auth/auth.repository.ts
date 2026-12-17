@@ -15,6 +15,7 @@ import type {
   IssuedPasswordResetTokenRecord,
   IssuePasswordResetTokenInput,
   LoginCredentialsRecord,
+  PasswordCredentialsRecord,
   RecordFailedLoginAttemptInput,
   ReissuedVerificationOtpRecord,
   ReissueVerificationOtpInput,
@@ -23,6 +24,7 @@ import type {
   RevokedUserSessionRecord,
   RevokeUserSessionByIdInput,
   RevokeUserSessionInput,
+  UpdateUserPasswordHashInput,
   RotatedUserSessionRecord,
   RotateUserSessionInput,
   VerifiedUserRecord,
@@ -555,6 +557,58 @@ export class AuthenticationRepository {
         // trg_user_credentials_revoke_sessions_on_password_change revokes active sessions atomically
         return { user_id };
       });
+    } catch (error: unknown) {
+      mapAuthPersistenceError(error);
+    }
+  }
+
+  async findPasswordCredentialsByUserId(
+    userId: bigint,
+  ): Promise<PasswordCredentialsRecord | null> {
+    return this.prisma.users.findUnique({
+      where: { user_id: userId },
+      select: {
+        user_id: true,
+        account_status: true,
+        user_credentials: {
+          select: {
+            password_hash: true,
+          },
+        },
+      },
+    });
+  }
+
+  async updateUserPasswordHash(
+    input: UpdateUserPasswordHashInput,
+  ): Promise<void> {
+    try {
+      const updated = await this.prisma.user_credentials.updateMany({
+        where: {
+          user_id: input.userId,
+          password_hash: input.expectedPasswordHash,
+          users: {
+            account_status: {
+              in: [AccountStatus.ACTIVE, AccountStatus.INCOMPLETE_PROFILE],
+            },
+          },
+        },
+        data: {
+          password_hash: input.newPasswordHash,
+          password_changed_at: input.changedAt,
+          failed_attempts: 0,
+          last_failed_at: null,
+          locked_until: null,
+          updated_at: input.changedAt,
+        },
+      });
+
+      if (updated.count !== 1) {
+        throw DomainError.conflict(
+          'PASSWORD_CHANGE_CONFLICT',
+          'Password could not be changed because the account state or credentials changed. Please try again.',
+        );
+      }
     } catch (error: unknown) {
       mapAuthPersistenceError(error);
     }

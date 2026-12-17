@@ -287,6 +287,36 @@ paths:
       summary: Revoke a specific active session belonging to the authenticated user
       tags:
         - Identity - Authentication
+  /api/v1/auth/change-password:
+    post:
+      description: Verifies the current password, updates the stored password hash,
+        revokes all active sessions via database trigger, and clears auth
+        cookies.
+      operationId: AuthenticationController_changePassword
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordDto"
+      responses:
+        "204":
+          description: Password changed and all active sessions revoked
+        "400":
+          description: Validation failed (e.g. weak or identical new password) or password
+            login unavailable
+        "401":
+          description: Missing/invalid Bearer access token or incorrect current password
+        "403":
+          description: Account is suspended, deleted, or unavailable
+        "409":
+          description: Account state or credentials changed concurrently; please retry
+      security:
+        - JWT-auth: []
+      summary: Change current user password
+      tags:
+        - Identity - Authentication
   /api/v1/me/profile:
     get:
       operationId: UsersController_getMyProfile
@@ -7822,6 +7852,22 @@ components:
           description: Active non-revoked sessions for the authenticated user
       required:
         - sessions
+    ChangePasswordDto:
+      type: object
+      properties:
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Current account password
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: New account password
+      required:
+        - current_password
+        - new_password
     ProfileResponseDto:
       type: object
       properties:

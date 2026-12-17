@@ -268,4 +268,95 @@ describe('AuthenticationRepository (Neon PostgreSQL)', () => {
       }
     });
   });
+
+  it('updates password with optimistic lock, revokes sessions via trigger, and rejects stale expectedPasswordHash', async () => {
+    const suffix = `chg_pwd_${Date.now()}`;
+    const passwordHash = await hashPassword('OldPassword123!');
+    const newPasswordHash = await hashPassword('NewPassword456!');
+    const codeHash = hashSha256Hex('123456');
+
+    await inRolledBackPrismaTx(async (repo, tx) => {
+      const user = await repo.createRegisteredUser({
+        userName: suffix,
+        nationalId: uniqueNationalId(),
+        birthDate: new Date('1999-01-01T00:00:00.000Z'),
+        gender: 'female',
+        email: `${suffix}@example.test`,
+        passwordHash,
+        verificationTokenId: randomUUID(),
+        verificationCodeHash: codeHash,
+        verificationExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      });
+
+      await tx.users.update({
+        where: { user_id: user.user_id },
+        data: { account_status: 'active' },
+      });
+
+      await tx.user_credentials.update({
+        where: { user_id: user.user_id },
+        data: {
+          failed_attempts: 3,
+          last_failed_at: new Date(),
+          locked_until: new Date(Date.now() + 10 * 60 * 1000),
+        },
+      });
+
+      const session = await repo.createUserSession({
+        sessionId: randomUUID(),
+        userId: user.user_id,
+        refreshTokenHash: hashSha256Hex('refresh-token-chg'),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      });
+
+      const loaded = await repo.findPasswordCredentialsByUserId(user.user_id);
+      expect(loaded).toEqual({
+        user_id: user.user_id,
+        account_status: 'active',
+        user_credentials: { password_hash: passwordHash },
+      });
+
+      const changedAt = new Date('2026-12-17T18:30:00.000Z');
+      await repo.updateUserPasswordHash({
+        userId: user.user_id,
+        expectedPasswordHash: passwordHash,
+        newPasswordHash,
+        changedAt,
+      });
+
+      const updatedCreds = await tx.user_credentials.findUniqueOrThrow({
+        where: { user_id: user.user_id },
+        select: {
+          password_hash: true,
+          failed_attempts: true,
+          last_failed_at: true,
+          locked_until: true,
+        },
+      });
+      expect(updatedCreds).toEqual({
+        password_hash: newPasswordHash,
+        failed_attempts: 0,
+        last_failed_at: null,
+        locked_until: null,
+      });
+
+      const updatedSession = await tx.user_sessions.findUniqueOrThrow({
+        where: { session_id: session.session_id },
+        select: { revoked_at: true },
+      });
+      expect(updatedSession.revoked_at?.getTime()).toBe(changedAt.getTime());
+
+      await expect(
+        repo.updateUserPasswordHash({
+          userId: user.user_id,
+          expectedPasswordHash: passwordHash,
+          newPasswordHash: await hashPassword('AnotherPass789!'),
+          changedAt: new Date(),
+        }),
+      ).rejects.toMatchObject({
+        code: 'PASSWORD_CHANGE_CONFLICT',
+        category: 'CONFLICT',
+      });
+    });
+  });
 });

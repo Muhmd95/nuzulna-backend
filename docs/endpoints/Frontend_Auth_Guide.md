@@ -215,6 +215,17 @@ Consumes the reset token, updates the password, clears any login lockout, revoke
 
 ---
 
+### 4.7.1 `POST /api/v1/auth/change-password`
+Changes the authenticated user's password after verifying `current_password`, clears any login lockout, revokes all active sessions, and sends `Set-Cookie` headers clearing `session_id` and `refresh_token`.
+
+- **Auth:** Bearer JWT (`Authorization: Bearer <access_token>`)
+- **Credentials cookie needed:** **Yes (`credentials: 'include'`)** so the browser processes the `Set-Cookie` clear headers
+- **Request Body:** `{ "current_password": "OldPassword123!", "new_password": "NewPassword456!" }` (`new_password` `8–128` chars, must differ from `current_password`)
+- **Response (`204 No Content`)** — clear any in-memory `access_token` / `user` and redirect user to `/login`.
+- **Errors:** `400 VALIDATION_ERROR`, `400 PASSWORD_LOGIN_UNAVAILABLE`, `401 INVALID_CURRENT_PASSWORD`, `403 ACCOUNT_UNAVAILABLE`, `409 PASSWORD_CHANGE_CONFLICT`
+
+---
+
 ### 4.8 `POST /api/v1/auth/refresh`
 Rotates the `HttpOnly` refresh cookie and issues a fresh `access_token` + updated `user` snapshot.
 
@@ -330,7 +341,9 @@ For `400 VALIDATION_ERROR`, `details` is an array of field issues:
 | HTTP | `errorCode` | Endpoints | Recommended Frontend Action |
 | :--- | :--- | :--- | :--- |
 | `400` | `VALIDATION_ERROR` | All | Map `details[].field` + `details[].message` to form inputs |
+| `400` | `PASSWORD_LOGIN_UNAVAILABLE` | `/auth/change-password` | Account has no local password credentials configured |
 | `401` | `INVALID_CREDENTIALS` | `/login` | Show generic *"Invalid email or password"* error |
+| `401` | `INVALID_CURRENT_PASSWORD` | `/auth/change-password` | Show incorrect current password error |
 | `401` | `INVALID_OR_EXPIRED_OTP` | `/verify-email` | Show OTP error and allow clicking **Resend OTP** |
 | `401` | `INVALID_OR_EXPIRED_RESET_TOKEN` | `/reset-password` | Show expired-link screen with link back to **Forgot Password** |
 | `401` | `INVALID_OR_EXPIRED_SESSION` | `/refresh`, `/logout` | Clear in-memory auth state and redirect to `/login` (silent on app boot) |
@@ -339,7 +352,7 @@ For `400 VALIDATION_ERROR`, `details` is an array of field issues:
 | `401` | `INVALID_OR_EXPIRED_ACCESS_TOKEN` | Protected routes | Run single-flight `POST /auth/refresh` and retry once; redirect to `/login` if refresh fails |
 | `403` | `EMAIL_NOT_VERIFIED` | `/login` | Redirect to OTP verification screen with the user's email and offer **Resend OTP** |
 | `403` | `ACCOUNT_LOCKED` | `/login` | Inform user their account is temporarily locked due to failed attempts |
-| `403` | `ACCOUNT_UNAVAILABLE` | `/login` | Show account suspended/deactivated message |
+| `403` | `ACCOUNT_UNAVAILABLE` | `/login`, `/auth/change-password` | Show account suspended/deactivated message |
 | `403` | `PASSWORD_RESET_UNAVAILABLE` | `/reset-password` | Show password reset unavailable message |
 | `404` | `USER_NOT_FOUND` | `/verify-email`, `/resend-otp` | Prompt user to check their email or register |
 | `404` | `SESSION_NOT_FOUND` | `DELETE /me/sessions/:sessionId` | Refresh the sessions list (session already revoked/expired) |
@@ -351,6 +364,8 @@ For `400 VALIDATION_ERROR`, `details` is an array of field issues:
 | `409` | `REGISTRATION_NO_ALREADY_EXISTS` | `/register/landlord` | Highlight `registration_no` field (`details.field === "registration_no"`) |
 | `409` | `PHONE_NUMBER_ALREADY_EXISTS` | `PUT/PATCH /me/profile` | Highlight `phone_number` field (`details.field === "phone_number"`) |
 | `409` | `ACCOUNT_ALREADY_VERIFIED` | `/verify-email`, `/resend-otp` | Prompt user to sign in instead |
+| `409` | `PASSWORD_CHANGE_CONFLICT` | `/auth/change-password` | Account state or credentials changed concurrently; prompt user to retry |
+| `429` | `RATE_LIMIT_EXCEEDED` | All (strictest on `/auth/*` & uploads) | Respect `Retry-After` header and show cooldown message |
 
 ---
 
@@ -417,4 +432,4 @@ Keep these current implementation boundaries in mind during integration:
 
 1. **Temporary Fixed OTP (`"123456"`) & Dev Email Delivery:** Until a real SMTP/email provider is wired behind `VERIFICATION_EMAIL_PORT`, registration (`/auth/register`, `/auth/register/landlord`) and OTP resend (`/auth/resend-otp`) use the fixed testing OTP `"123456"`. In `NODE_ENV=development`, `DevVerificationEmailAdapter` also prints password reset URLs (`resetUrl` from `/auth/forgot-password`) to the **backend server logs** instead of sending a real email.
 2. **Global JWT Auth, `RolesGuard` & Profile Endpoints Active:** Global `JwtAuthGuard`, `RolesGuard` (with live DB role/status checks for `admin`, `moderator`, `staff`), `/me/sessions` (`GET`, `DELETE /:sessionId`, `DELETE`), `/me/profile*`, `/users/:userId/profile`, and `/me/landlord` endpoints are live on `trunk`. Completing `PUT /me/profile` activates `incomplete_profile` accounts to `active`.
-3. **Remaining Pending Auth Endpoints:** Username/email availability (`GET /users/check`), `PATCH /auth/password`, `PATCH /auth/email`, and Google OAuth (`/auth/oauth/google`, `/me/oauth/*`) are not implemented yet.
+3. **Remaining Pending Auth Endpoints:** Username/email availability (`GET /users/check`), `PATCH /auth/email`, and Google OAuth (`/auth/oauth/google`, `/me/oauth/*`) are not implemented yet.

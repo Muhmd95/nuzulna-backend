@@ -268,6 +268,26 @@ export const ResetPasswordSchema = z.object({
 
 export class ResetPasswordDto extends createZodDto(ResetPasswordSchema) {}
 
+export const ChangePasswordSchema = z
+  .object({
+    current_password: z
+      .string()
+      .min(1, 'Current password is required.')
+      .max(128, 'Password must be at most 128 characters.')
+      .describe('Current account password'),
+    new_password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters.')
+      .max(128, 'Password must be at most 128 characters.')
+      .describe('New account password'),
+  })
+  .refine((data) => data.current_password !== data.new_password, {
+    message: 'New password must be different from the current password.',
+    path: ['new_password'],
+  });
+
+export class ChangePasswordDto extends createZodDto(ChangePasswordSchema) {}
+
 // =========================================================
 // Active Session Management DTOs
 // =========================================================

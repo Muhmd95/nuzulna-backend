@@ -374,4 +374,95 @@ describe('AuthenticationRepository', () => {
       },
     });
   });
+
+  it('finds password credentials by userId with explicit select', async () => {
+    const findUnique = vi.fn().mockResolvedValue({
+      user_id: 7n,
+      account_status: 'active',
+      user_credentials: { password_hash: 'hash-1' },
+    });
+    const prisma = {
+      users: { findUnique },
+    } as unknown as PrismaService;
+
+    const repo = new AuthenticationRepository(prisma);
+    const result = await repo.findPasswordCredentialsByUserId(7n);
+
+    expect(result).toEqual({
+      user_id: 7n,
+      account_status: 'active',
+      user_credentials: { password_hash: 'hash-1' },
+    });
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { user_id: 7n },
+      select: {
+        user_id: true,
+        account_status: true,
+        user_credentials: {
+          select: {
+            password_hash: true,
+          },
+        },
+      },
+    });
+  });
+
+  it('updates user_credentials password hash with optimistic lock and resets lockout counters', async () => {
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const prisma = {
+      user_credentials: { updateMany },
+    } as unknown as PrismaService;
+
+    const changedAt = new Date('2026-12-17T18:10:00.000Z');
+    const repo = new AuthenticationRepository(prisma);
+    await repo.updateUserPasswordHash({
+      userId: 7n,
+      expectedPasswordHash: 'old-argon2-hash',
+      newPasswordHash: 'new-argon2-hash',
+      changedAt,
+    });
+
+    expect(updateMany).toHaveBeenCalledWith({
+      where: {
+        user_id: 7n,
+        password_hash: 'old-argon2-hash',
+        users: {
+          account_status: {
+            in: ['active', 'incomplete_profile'],
+          },
+        },
+      },
+      data: {
+        password_hash: 'new-argon2-hash',
+        password_changed_at: changedAt,
+        failed_attempts: 0,
+        last_failed_at: null,
+        locked_until: null,
+        updated_at: changedAt,
+      },
+    });
+  });
+
+  it('throws PASSWORD_CHANGE_CONFLICT when conditional updateMany matches zero rows', async () => {
+    const updateMany = vi.fn().mockResolvedValue({ count: 0 });
+    const prisma = {
+      user_credentials: { updateMany },
+    } as unknown as PrismaService;
+
+    const repo = new AuthenticationRepository(prisma);
+
+    try {
+      await repo.updateUserPasswordHash({
+        userId: 7n,
+        expectedPasswordHash: 'old-argon2-hash',
+        newPasswordHash: 'new-argon2-hash',
+        changedAt: new Date('2026-12-17T18:10:00.000Z'),
+      });
+      expect.unreachable('Expected DomainError to be thrown');
+    } catch (error) {
+      expect(error).toBeInstanceOf(DomainError);
+      expect((error as DomainError).code).toBe('PASSWORD_CHANGE_CONFLICT');
+      expect((error as DomainError).category).toBe('CONFLICT');
+    }
+  });
 });
