@@ -36,7 +36,7 @@ on:
       kaggle_images_dataset:
         description: 'Kaggle slug for room/interior images'
         required: false
-        default: 'ipythonx/house-rooms-streets-image-dataset'
+        default: 'robinreni/house-rooms-image-dataset'
         type: string
 
 concurrency:
@@ -128,14 +128,21 @@ jobs:
           if [ "${KAGGLE_READY:-false}" = "true" ]; then
             for SLUG in \
               "${{ inputs.kaggle_images_dataset }}" \
-              "mikhailmazurov/house-rooms-streets-image-dataset" \
-              "galinakg/interior-design-images-metadata"; do
+              "mikmazurov/house-rooms-streets-image-dataset" \
+              "ananthu017/interior-design-images-metadata"; do
               echo "Trying Kaggle images dataset: $SLUG"
               if kaggle datasets download -d "$SLUG" -p .seed-cache/images-raw --unzip; then
                 IMG_DOWNLOADED=true
                 break
               fi
             done
+          fi
+
+          if [ "$IMG_DOWNLOADED" = "false" ]; then
+            echo "Kaggle image download skipped/failed; cloning public Houses-dataset from GitHub..."
+            if git clone --depth 1 https://github.com/emanhamed/Houses-dataset.git .seed-cache/images-raw/houses-dataset; then
+              IMG_DOWNLOADED=true
+            fi
           fi
 
           if [ "$IMG_DOWNLOADED" = "true" ]; then
@@ -148,7 +155,21 @@ jobs:
             rm -rf .seed-cache/images-raw
             echo "SEED_IMAGES_DIR=.seed-cache/images-webp" >> "$GITHUB_ENV"
           else
-            echo "No Kaggle image archive downloaded; seeding will fall back to placeholder image URLs unless KAGGLE_USERNAME/KAGGLE_KEY are set."
+            echo "ERROR: Could not download any room image dataset for Cloudinary upload."
+            exit 1
+          fi
+
+      - name: Fetch & convert cat and anime profile avatars to WebP
+        if: ${{ !inputs.skip_cloudinary && !inputs.dry_run }}
+        run: |
+          mkdir -p .seed-cache/avatars-webp
+          if python database/seeds/prepare-avatars.py \
+            --output-dir .seed-cache/avatars-webp \
+            --cats 40 \
+            --anime 40; then
+            echo "SEED_AVATARS_DIR=.seed-cache/avatars-webp" >> "$GITHUB_ENV"
+          else
+            echo "Warning: avatar preparation failed; profiles will be seeded without avatars."
           fi
 
       - name: Deploy pending SQL migrations to Neon
@@ -172,8 +193,9 @@ jobs:
           fi
           if [ -n "${SEED_IMAGES_DIR:-}" ]; then
             ARGS+=(--images-dir "$SEED_IMAGES_DIR")
-          else
-            ARGS+=(--skip-cloudinary)
+          fi
+          if [ -n "${SEED_AVATARS_DIR:-}" ]; then
+            ARGS+=(--avatars-dir "$SEED_AVATARS_DIR")
           fi
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             ARGS+=(--dry-run)

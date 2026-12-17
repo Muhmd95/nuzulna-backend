@@ -22,7 +22,7 @@ CATEGORY_RULES = [
     ('bathroom', ('bath', 'bathroom', 'wc', 'toilet')),
     ('kitchen', ('kitchen', 'cook')),
     ('living', ('living', 'din', 'dining', 'lounge', 'salon', 'interior')),
-    ('exterior', ('apartment', 'building', 'exterior', 'facade', 'house', 'street')),
+    ('exterior', ('apartment', 'building', 'exterior', 'facade', 'house', 'street', 'frontal')),
 ]
 
 

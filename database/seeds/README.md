@@ -13,7 +13,7 @@ npm run db:seed
 ## 2. Full Egyptian Dataset Seeder (`seed-egypt-data.mjs`)
 
 Normalizes real Egyptian apartment datasets (Cairo, Giza, Alexandria) and seeds:
-- `users`, `profiles`, `profile_languages`, `user_credentials`, `admins`, `moderators`, `staff`, `landlords`
+- `users`, `profiles` (cat & anime character WebP avatars uploaded under `<CLOUDINARY_BASE_FOLDER>/profiles/<userId>/avatar_0`), `profile_languages`, `user_credentials`, `admins`, `moderators`, `staff`, `landlords`
 - `universities`, `campuses`, `amenities`, `apartment_amenities`
 - `apartments`, `rooms`, `apartment_photos` (WebP uploaded to Cloudinary under `<CLOUDINARY_BASE_FOLDER>/apartments/<apartmentId>/apt_<order>`)
 - `staff_assignments`, `assignment_events`, `verification_requests`, `apartment_verifications`
