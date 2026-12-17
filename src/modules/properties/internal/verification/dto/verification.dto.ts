@@ -5,52 +5,30 @@ import {
   verification_request_status,
   verification_result,
 } from '../../../../../generated/prisma/enums.js';
+import {
+  KEYSET_CURSOR_PAIR_ERROR as SHARED_KEYSET_CURSOR_PAIR_ERROR,
+  KeysetCursorSchema as SharedKeysetCursorSchema,
+  KeysetPaginationFields as SharedKeysetPaginationFields,
+  PositiveNumericIdSchema,
+  hasCompleteKeysetCursor as sharedHasCompleteKeysetCursor,
+} from '../../../../../shared/schemas/common.schemas.js';
 
 // =========================================================
 // Shared Param, Filter & Keyset Pagination Schemas
 // =========================================================
 
-export const BigIntIdStringSchema = z
-  .string()
-  .trim()
-  .regex(/^[1-9]\d*$/, 'ID must be a positive integer string.');
+export const BigIntIdStringSchema = PositiveNumericIdSchema;
 
 const IsoDateTimeSchema = z
   .string()
   .trim()
   .datetime('Must be a valid ISO-8601 UTC timestamp.');
 
-const LimitField = z.coerce
-  .number()
-  .int('Limit must be an integer.')
-  .min(1, 'Limit must be at least 1.')
-  .max(100, 'Limit must be at most 100.')
-  .default(20)
-  .describe('Maximum number of items to return (1-100)');
+const KeysetPaginationFields = SharedKeysetPaginationFields;
 
-const KeysetPaginationFields = {
-  after_created_at: IsoDateTimeSchema.optional().describe(
-    'Cursor timestamp from the previous page last item',
-  ),
-  after_id: BigIntIdStringSchema.optional().describe(
-    'Cursor ID tie-breaker from the previous page last item',
-  ),
-  limit: LimitField,
-};
+const hasCompleteKeysetCursor = sharedHasCompleteKeysetCursor;
 
-function hasCompleteKeysetCursor(query: {
-  readonly after_created_at?: string | undefined;
-  readonly after_id?: string | undefined;
-}): boolean {
-  return (
-    (query.after_created_at === undefined) === (query.after_id === undefined)
-  );
-}
-
-const KEYSET_CURSOR_PAIR_ERROR = {
-  message: 'after_created_at and after_id must be provided together.',
-  path: ['after_id'],
-};
+const KEYSET_CURSOR_PAIR_ERROR = SHARED_KEYSET_CURSOR_PAIR_ERROR;
 
 function hasValidScheduleWindow(data: {
   readonly scheduled_start?: string | undefined;
@@ -65,13 +43,7 @@ function hasValidScheduleWindow(data: {
   );
 }
 
-export const KeysetCursorSchema = z.object({
-  after_created_at: z
-    .string()
-    .datetime()
-    .describe('Cursor timestamp for fetching the next page'),
-  after_id: z.string().describe('Cursor ID tie-breaker for the next page'),
-});
+export const KeysetCursorSchema = SharedKeysetCursorSchema;
 
 export const ApartmentIdParamSchema = z.object({
   apartmentId: BigIntIdStringSchema.describe('Apartment ID'),
