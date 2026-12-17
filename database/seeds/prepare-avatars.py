@@ -50,17 +50,28 @@ def save_square_webp(raw_bytes: bytes, dest: Path, size: int = 400, quality: int
 
 def gather_cat_urls(target: int) -> list[str]:
     urls: list[str] = []
-    try:
-        data = fetch_json(f'https://cataas.com/api/cats?limit={target + 20}', timeout=10)
-        if isinstance(data, list):
+    seen_ids: set[str] = set()
+    skip = 0
+    while len(urls) < target + 20 and skip <= 400:
+        try:
+            batch_limit = min(100, target + 20 - len(urls))
+            data = fetch_json(
+                f'https://cataas.com/api/cats?skip={skip}&limit={batch_limit}',
+                timeout=10,
+            )
+            if not isinstance(data, list) or len(data) == 0:
+                break
             for item in data:
                 if not isinstance(item, dict):
                     continue
                 cid = item.get('id') or item.get('_id')
-                if cid:
+                if cid and str(cid) not in seen_ids:
+                    seen_ids.add(str(cid))
                     urls.append(f'https://cataas.com/cat/{cid}?width=400&height=400')
-    except Exception as exc:
-        print(f'CATAAS lookup warning: {exc}')
+            skip += len(data)
+        except Exception as exc:
+            print(f'CATAAS lookup warning (skip={skip}): {exc}')
+            break
 
     if len(urls) < target:
         needed = min(30, target - len(urls))
@@ -77,7 +88,7 @@ def gather_cat_urls(target: int) -> list[str]:
                 except Exception:
                     continue
 
-    return urls[: target + 15]
+    return urls[: target + 20]
 
 
 def download_one(args: tuple[str, Path, int]) -> Path | None:

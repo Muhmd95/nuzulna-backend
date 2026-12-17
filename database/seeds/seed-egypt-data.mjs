@@ -23,6 +23,7 @@ import { normalizeEgyptApartments, parseCsv } from './egypt-districts.mjs';
 
 const DEFAULT_LIMIT = 300;
 const DEFAULT_PHOTOS_PER_APT = 3;
+const DEFAULT_TOUR_APARTMENTS = 4;
 const CLOUDINARY_CONCURRENCY = 12;
 const CLOUDINARY_MAX_RETRIES = 3;
 
@@ -57,10 +58,15 @@ function parseCliArgs() {
       csv: { type: 'string' },
       'images-dir': { type: 'string' },
       'avatars-dir': { type: 'string' },
+      'tours-dir': { type: 'string' },
       limit: { type: 'string', default: String(DEFAULT_LIMIT) },
       'photos-per-apartment': {
         type: 'string',
         default: String(DEFAULT_PHOTOS_PER_APT),
+      },
+      'tour-apartments': {
+        type: 'string',
+        default: String(DEFAULT_TOUR_APARTMENTS),
       },
       'dry-run': { type: 'boolean', default: false },
       'skip-cloudinary': { type: 'boolean', default: false },
@@ -73,7 +79,7 @@ function parseCliArgs() {
 
   const limit = Math.max(
     1,
-    Math.min(1000, Number.parseInt(values.limit, 10) || DEFAULT_LIMIT),
+    Math.min(2000, Number.parseInt(values.limit, 10) || DEFAULT_LIMIT),
   );
   const photosPerApartment = Math.max(
     1,
@@ -83,14 +89,24 @@ function parseCliArgs() {
         DEFAULT_PHOTOS_PER_APT,
     ),
   );
+  const tourApartments = Math.max(
+    0,
+    Math.min(
+      10,
+      Number.parseInt(values['tour-apartments'], 10) ||
+        DEFAULT_TOUR_APARTMENTS,
+    ),
+  );
   const seed = Number.parseInt(values.seed, 10) || 20261217;
 
   return {
     csvPath: values.csv ?? process.env.SEED_CSV_PATH,
     imagesDir: values['images-dir'] ?? process.env.SEED_IMAGES_DIR,
     avatarsDir: values['avatars-dir'] ?? process.env.SEED_AVATARS_DIR,
+    toursDir: values['tours-dir'] ?? process.env.SEED_TOURS_DIR,
     limit,
     photosPerApartment,
+    tourApartments,
     dryRun: values['dry-run'],
     skipCloudinary: values['skip-cloudinary'],
     reset: values.reset,
@@ -233,6 +249,35 @@ function selectAvatarForUser(pool, userIndex) {
   return pool.cats[userIndex % pool.cats.length];
 }
 
+/**
+ * Loads prepared 2:1 equirectangular 360 tour panoramas from manifest.json.
+ * @param {string | undefined} toursDir
+ */
+function loadTourPool(toursDir) {
+  if (!toursDir || !existsSync(toursDir)) {
+    return [];
+  }
+  const root = resolve(toursDir);
+  const manifestFile = join(root, 'manifest.json');
+  if (!existsSync(manifestFile)) {
+    return [];
+  }
+  const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+  if (!Array.isArray(manifest.panoramas)) {
+    return [];
+  }
+  return manifest.panoramas
+    .map((p) => ({
+      slug: String(p.slug || 'room'),
+      label: String(p.label || 'Room').slice(0, 40),
+      panoramaPath: join(root, String(p.panorama)),
+      thumbnailPath: join(root, String(p.thumbnail)),
+      width: Number(p.width) || 2048,
+      height: Number(p.height) || 1024,
+    }))
+    .filter((p) => existsSync(p.panoramaPath) && existsSync(p.thumbnailPath));
+}
+
 function buildFallbackSyntheticEgyptRows(count) {
   const cities = [
     { city: 'Cairo', region: 'New Cairo', area: 145, beds: 3, baths: 2, rent: 24000 },
@@ -270,7 +315,7 @@ function buildFallbackSyntheticEgyptRows(count) {
 
 /**
  * Generates deterministic Egyptian user accounts across all Nuzulna roles:
- * 1 admin, 3 moderators, 6 staff (4 field + 2 office), 25 landlords, 40 standard users.
+ * 2 admins, 25 moderators, 50 staff (35 field + 15 office), 100 landlords, 250 standard users.
  */
 function buildSyntheticUsers(rng, passwordHash) {
   const users = [];
@@ -330,7 +375,7 @@ function buildSyntheticUsers(rng, passwordHash) {
     return users[users.length - 1];
   };
 
-  // 1 Admin
+  // 2 Admins
   pushUser({
     role_type: 'admin',
     user_name: 'nuzulna_admin',
@@ -344,10 +389,23 @@ function buildSyntheticUsers(rng, passwordHash) {
     workplace: 'Nuzulna HQ',
     about: 'Platform administrator managing operations, staff, and quality gates.',
   });
+  pushUser({
+    role_type: 'admin',
+    user_name: 'nuzulna_admin_2',
+    email: 'admin2@nuzulna.eg',
+    first_name: 'Nour',
+    second_name: 'El-Sayed',
+    display_name: 'Nour El-Sayed (Admin)',
+    gender: 'female',
+    year: 1993,
+    location: 'Maadi, Cairo',
+    workplace: 'Nuzulna HQ',
+    about: 'Co-administrator overseeing trust & safety, moderation, and platform analytics.',
+  });
 
-  // 3 Moderators
-  const modCities = ['New Cairo, Cairo', 'Dokki, Giza', 'Smouha, Alexandria'];
-  for (let i = 0; i < 3; i += 1) {
+  // 25 Moderators
+  const modCities = ['New Cairo, Cairo', 'Dokki, Giza', 'Smouha, Alexandria', 'Maadi, Cairo', 'Sheikh Zayed, Giza'];
+  for (let i = 0; i < 25; i += 1) {
     const gender = i % 2 === 0 ? 'female' : 'male';
     const first = pick(rng, gender === 'male' ? MALE_FIRST_NAMES : FEMALE_FIRST_NAMES);
     const last = pick(rng, LAST_NAMES);
@@ -359,20 +417,20 @@ function buildSyntheticUsers(rng, passwordHash) {
       second_name: last,
       display_name: `${first} ${last}`,
       gender,
-      year: 1993 + i,
-      location: modCities[i],
+      year: 1990 + (i % 9),
+      location: modCities[i % modCities.length],
       workplace: 'Nuzulna Moderation Desk',
       about: 'Operational moderator overseeing property verifications and staff dispatch.',
     });
   }
 
-  // 6 Staff (4 field + 2 office)
+  // 50 Staff (35 field + 15 office)
   const staffMeta = [];
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 50; i += 1) {
     const gender = i % 2 === 0 ? 'male' : 'female';
     const first = pick(rng, gender === 'male' ? MALE_FIRST_NAMES : FEMALE_FIRST_NAMES);
     const last = pick(rng, LAST_NAMES);
-    const staffType = i < 4 ? 'field' : 'office';
+    const staffType = i < 35 ? 'field' : 'office';
     const u = pushUser({
       role_type: 'staff',
       user_name: `staff_${staffType}_${i + 1}`,
@@ -381,7 +439,7 @@ function buildSyntheticUsers(rng, passwordHash) {
       second_name: last,
       display_name: `${first} ${last}`,
       gender,
-      year: 1994 + (i % 5),
+      year: 1992 + (i % 8),
       location: modCities[i % modCities.length],
       workplace: 'Nuzulna Field Operations',
       about:
@@ -396,21 +454,23 @@ function buildSyntheticUsers(rng, passwordHash) {
         staffType === 'field'
           ? 'Field Inspection Specialist'
           : 'Tenancy Operations Coordinator',
-      salary: staffType === 'field' ? 12500 + i * 500 : 14000 + i * 500,
+      salary: staffType === 'field' ? 12500 + (i % 10) * 500 : 14000 + (i % 10) * 500,
       hire_date: `2025-0${(i % 8) + 1}-15`,
       working_hours: 40,
       status: 'active',
     });
   }
 
-  // 25 Landlords (mix of individual & agency)
+  // 100 Landlords (20 agencies + 80 individuals)
   const landlordMeta = [];
-  for (let i = 0; i < 25; i += 1) {
-    const isAgency = i < LANDLORD_AGENCIES.length;
+  for (let i = 0; i < 100; i += 1) {
+    const isAgency = i < 20;
     const gender = i % 2 === 0 ? 'male' : 'female';
     const first = pick(rng, gender === 'male' ? MALE_FIRST_NAMES : FEMALE_FIRST_NAMES);
     const last = pick(rng, LAST_NAMES);
-    const agencyName = isAgency ? LANDLORD_AGENCIES[i] : null;
+    const baseAgency = LANDLORD_AGENCIES[i % LANDLORD_AGENCIES.length];
+    const branchSuffix = i >= LANDLORD_AGENCIES.length ? ` Branch ${Math.floor(i / LANDLORD_AGENCIES.length) + 1}` : '';
+    const agencyName = isAgency ? `${baseAgency}${branchSuffix}` : null;
     const u = pushUser({
       role_type: 'landlord',
       user_name: `landlord_eg_${i + 1}`,
@@ -419,7 +479,7 @@ function buildSyntheticUsers(rng, passwordHash) {
       second_name: last,
       display_name: agencyName ?? `${first} ${last}`,
       gender,
-      year: 1978 + (i % 18),
+      year: 1974 + (i % 22),
       location: modCities[i % modCities.length],
       workplace: agencyName ?? 'Independent Property Owner',
       about: isAgency
@@ -436,7 +496,7 @@ function buildSyntheticUsers(rng, passwordHash) {
     });
   }
 
-  // 40 Standard Users (students & young professionals)
+  // 250 Standard Users (students & young professionals)
   const standardCities = [
     'Maadi, Cairo',
     'New Cairo, Cairo',
@@ -445,11 +505,11 @@ function buildSyntheticUsers(rng, passwordHash) {
     'Nasr City, Cairo',
     'Smouha, Alexandria',
   ];
-  for (let i = 0; i < 40; i += 1) {
+  for (let i = 0; i < 250; i += 1) {
     const gender = i % 2 === 0 ? 'male' : 'female';
     const first = pick(rng, gender === 'male' ? MALE_FIRST_NAMES : FEMALE_FIRST_NAMES);
     const last = pick(rng, LAST_NAMES);
-    const birthYear = 1996 + (i % 9); // 1996..2004 (22..30 yrs old)
+    const birthYear = 1995 + (i % 10); // 1995..2004
     pushUser({
       role_type: 'standard',
       user_name: `tenant_eg_${i + 1}`,
@@ -599,11 +659,19 @@ async function runReset(client, { useCloudinary }) {
     const avatarRes = await client.query(
       `SELECT DISTINCT profile_picture_public_id AS public_id FROM profiles WHERE profile_picture_public_id IS NOT NULL`,
     );
+    const tourPanoRes = await client.query(
+      `SELECT DISTINCT panorama_public_id AS public_id FROM apartment_tour_assets WHERE panorama_public_id IS NOT NULL`,
+    );
+    const tourThumbRes = await client.query(
+      `SELECT DISTINCT thumbnail_public_id AS public_id FROM apartment_tour_assets WHERE thumbnail_public_id IS NOT NULL`,
+    );
 
     const allPublicIds = [
       ...new Set([
         ...aptPhotosRes.rows.map((r) => r.public_id),
         ...avatarRes.rows.map((r) => r.public_id),
+        ...tourPanoRes.rows.map((r) => r.public_id),
+        ...tourThumbRes.rows.map((r) => r.public_id),
       ]),
     ].filter(Boolean);
 
@@ -628,6 +696,8 @@ async function runReset(client, { useCloudinary }) {
       listings,
       apartment_verifications,
       verification_requests,
+      apartment_tour_assets,
+      apartment_tours,
       apartment_amenities,
       apartment_photos,
       rooms,
@@ -688,8 +758,9 @@ async function main() {
   }
   const avatarPool = loadAvatarPool(opts.avatarsDir);
   const totalAvatarImages = avatarPool.cats.length;
+  const tourPool = loadTourPool(opts.toursDir);
   console.log(
-    `Normalized ${normalizedApts.length} Egyptian apartments (native rental rows: ${normalizedApts.filter((a) => a.is_native_rental).length}). Image pool files: ${totalPoolImages}. Cat avatar pool files: ${totalAvatarImages}.`,
+    `Normalized ${normalizedApts.length} Egyptian apartments (native rental rows: ${normalizedApts.filter((a) => a.is_native_rental).length}). Image pool files: ${totalPoolImages}. Cat avatar pool files: ${totalAvatarImages}. 360 tour panoramas: ${tourPool.length}.`,
   );
 
   const demoPassword = process.env.SEED_DEFAULT_PASSWORD || 'Nuzulna@2026!';
@@ -699,7 +770,7 @@ async function main() {
   const { users, staffMeta, landlordMeta } = buildSyntheticUsers(rng, sharedPasswordHash);
 
   // Split apartments: ~96% verified & listed, ~4% pending/assigned in verification queue
-  const unverifiedQueueCount = Math.min(10, Math.max(2, Math.floor(normalizedApts.length * 0.03)));
+  const unverifiedQueueCount = Math.max(4, Math.floor(normalizedApts.length * 0.04));
   const verifiedAptCount = normalizedApts.length - unverifiedQueueCount;
 
   // Plan rooms & listings per verified apartment
@@ -707,7 +778,7 @@ async function main() {
   const plannedRooms = [];
   for (let i = 0; i < verifiedAptCount; i += 1) {
     const apt = normalizedApts[i];
-    const useRoomsMode = apt.bedroom_count >= 2 && i % 10 < 3; // ~30% rooms mode
+    const useRoomsMode = apt.bedroom_count >= 2 && i % 10 < 4; // ~40% rooms mode
     const isPaused = i % 20 === 19; // ~5% paused listings
     const status = isPaused ? 'paused' : 'published';
 
@@ -760,11 +831,16 @@ async function main() {
   if (opts.dryRun) {
     const samplePhotos = selectPhotosForApartment(imagePool, 0, opts.photosPerApartment);
     const sampleAvatar = selectAvatarForUser(avatarPool, 0);
+    const estPublishedApts = Math.round(verifiedAptCount * 0.95);
+    const estPosts = Math.max(
+      40,
+      Math.floor(Math.max(users.filter((u) => u.role_type === 'standard').length * 0.45, normalizedApts.length * 0.35)),
+    );
     console.log('\n=== DRY RUN SUMMARY ===');
     console.log({
       users: users.length,
-      admins: 1,
-      moderators: 3,
+      admins: users.filter((u) => u.role_type === 'admin').length,
+      moderators: users.filter((u) => u.role_type === 'moderator').length,
       staff: staffMeta.length,
       landlords: landlordMeta.length,
       standard_users: users.filter((u) => u.role_type === 'standard').length,
@@ -775,8 +851,12 @@ async function main() {
       open_verification_queue: unverifiedQueueCount,
       rooms: plannedRooms.length,
       listings: plannedListings.length,
+      estimated_housing_posts: estPosts,
+      estimated_completed_stay_apts: Math.floor(estPublishedApts * 0.4),
+      estimated_active_contracts: Math.floor(estPublishedApts * 0.2),
       planned_photos: normalizedApts.length * opts.photosPerApartment,
       planned_avatars: users.length,
+      planned_tour_apartments: Math.min(opts.tourApartments, verifiedAptCount),
       sample_apartment: normalizedApts[0],
       sample_photos: samplePhotos,
       sample_avatar: sampleAvatar,
@@ -913,8 +993,13 @@ async function main() {
       ],
     );
 
-    const adminUserId = userIdByUsername.get('nuzulna_admin');
-    await client.query(`INSERT INTO admins (admin_id) VALUES ($1)`, [adminUserId]);
+    const adminIds = users
+      .filter((x) => x.role_type === 'admin')
+      .map((x) => userIdByUsername.get(x.user_name));
+    await client.query(
+      `INSERT INTO admins (admin_id) SELECT * FROM UNNEST($1::bigint[])`,
+      [adminIds],
+    );
 
     const moderatorIds = users
       .filter((x) => x.role_type === 'moderator')
@@ -1144,6 +1229,104 @@ async function main() {
       );
     }
 
+    const tourTargetCount = Math.min(opts.tourApartments, verifiedAptCount);
+    const tourNodeJobs = [];
+    const tourMetaByApt = new Map();
+    if (tourTargetCount > 0 && (tourPool.length >= 2 || opts.skipCloudinary)) {
+      const fallbackTemplates = [
+        { slug: 'living-room', label: 'Living Room', width: 2048, height: 1024 },
+        { slug: 'master-bedroom', label: 'Master Bedroom', width: 2048, height: 1024 },
+        { slug: 'kitchen-dining', label: 'Kitchen & Dining', width: 2048, height: 1024 },
+      ];
+      const nodesPerApt = tourPool.length >= 4 ? 4 : tourPool.length >= 2 ? tourPool.length : 3;
+
+      for (let tIdx = 0; tIdx < tourTargetCount; tIdx += 1) {
+        const aptId = apartmentIds[tIdx];
+        const status = tourTargetCount >= 3 && tIdx === tourTargetCount - 1 ? 'draft' : 'published';
+        const aptNodes = [];
+
+        for (let r = 0; r < nodesPerApt; r += 1) {
+          const tpl =
+            tourPool.length >= 2
+              ? tourPool[(tIdx * 3 + r) % tourPool.length]
+              : fallbackTemplates[r % fallbackTemplates.length];
+          const cleanSlug = String(tpl.slug || 'room')
+            .replace(/[^a-zA-Z0-9_-]/g, '_')
+            .slice(0, 80);
+          const nodeId = `${cleanSlug || 'room'}_${r + 1}`;
+          const rawName = String(tpl.label || `Room ${r + 1}`).trim();
+          const name = rawName.length >= 2 ? rawName.slice(0, 40) : `Room ${r + 1}`;
+
+          aptNodes.push({
+            node_id: nodeId,
+            name,
+            width: tpl.width || 2048,
+            height: tpl.height || 1024,
+            initialYaw: (r * 60) % 360,
+          });
+          tourNodeJobs.push({
+            apartment_id: aptId,
+            node_id: nodeId,
+            width: tpl.width || 2048,
+            height: tpl.height || 1024,
+            panoramaPath: tpl.panoramaPath || null,
+            thumbnailPath: tpl.thumbnailPath || null,
+          });
+        }
+
+        tourMetaByApt.set(aptId, {
+          apartment_id: aptId,
+          status,
+          start_node: aptNodes[0].node_id,
+          nodesMeta: aptNodes,
+        });
+      }
+    }
+
+    let uploadedTourAssets = [];
+    if (tourNodeJobs.length > 0) {
+      console.log(
+        `Processing ${tourNodeJobs.length} 360° tour panorama nodes across ${tourMetaByApt.size} apartments (${useCloudinary ? 'uploading WebP equirectangular panoramas to Cloudinary' : 'placeholder URLs'})...`,
+      );
+      uploadedTourAssets = await runWithConcurrency(
+        tourNodeJobs,
+        CLOUDINARY_CONCURRENCY,
+        async (job) => {
+          const folder = `${baseFolder}/apartments/${job.apartment_id}/tour`;
+          const panoPublicId = `pano_${job.node_id}`;
+          const thumbPublicId = `pano_thumb_${job.node_id}`;
+
+          if (useCloudinary && job.panoramaPath && job.thumbnailPath) {
+            const [panoUp, thumbUp] = await Promise.all([
+              uploadToCloudinaryWithRetry(job.panoramaPath, folder, panoPublicId),
+              uploadToCloudinaryWithRetry(job.thumbnailPath, folder, thumbPublicId),
+            ]);
+            return {
+              apartment_id: job.apartment_id,
+              node_id: job.node_id,
+              panorama_url: panoUp.photo_url,
+              panorama_public_id: panoUp.public_id,
+              thumbnail_url: thumbUp.photo_url,
+              thumbnail_public_id: thumbUp.public_id,
+              width: job.width,
+              height: job.height,
+            };
+          }
+
+          return {
+            apartment_id: job.apartment_id,
+            node_id: job.node_id,
+            panorama_url: `https://res.cloudinary.com/demo/image/upload/v1/${folder}/${panoPublicId}.webp`,
+            panorama_public_id: `${folder}/${panoPublicId}`,
+            thumbnail_url: `https://res.cloudinary.com/demo/image/upload/v1/${folder}/${thumbPublicId}.webp`,
+            thumbnail_public_id: `${folder}/${thumbPublicId}`,
+            width: job.width,
+            height: job.height,
+          };
+        },
+      );
+    }
+
     console.log(
       `Cloudinary uploads finished in ${((Date.now() - tUploadStart) / 1000).toFixed(2)}s.`,
     );
@@ -1177,6 +1360,89 @@ async function main() {
         `INSERT INTO apartment_photos (apartment_id, photo_url, public_id, caption, display_order)
          SELECT * FROM UNNEST($1::bigint[], $2::text[], $3::text[], $4::varchar[], $5::int[])`,
         [aptIdsArr, urlsArr, pidsArr, capsArr, ordArr],
+      );
+    }
+
+    const tourPlans = [];
+    if (uploadedTourAssets.length > 0) {
+      await client.query(
+        `INSERT INTO apartment_tour_assets (
+           apartment_id, node_id, panorama_url, panorama_public_id,
+           thumbnail_url, thumbnail_public_id, width, height
+         )
+         SELECT * FROM UNNEST(
+           $1::bigint[], $2::varchar[], $3::text[], $4::text[],
+           $5::text[], $6::text[], $7::int[], $8::int[]
+         )`,
+        [
+          uploadedTourAssets.map((a) => a.apartment_id),
+          uploadedTourAssets.map((a) => a.node_id),
+          uploadedTourAssets.map((a) => a.panorama_url),
+          uploadedTourAssets.map((a) => a.panorama_public_id),
+          uploadedTourAssets.map((a) => a.thumbnail_url),
+          uploadedTourAssets.map((a) => a.thumbnail_public_id),
+          uploadedTourAssets.map((a) => a.width),
+          uploadedTourAssets.map((a) => a.height),
+        ],
+      );
+
+      const assetsByApt = new Map();
+      for (const a of uploadedTourAssets) {
+        const list = assetsByApt.get(a.apartment_id) ?? [];
+        list.push(a);
+        assetsByApt.set(a.apartment_id, list);
+      }
+
+      for (const [aptId, meta] of tourMetaByApt.entries()) {
+        const assetList = assetsByApt.get(aptId) ?? [];
+        const assetByNode = new Map(assetList.map((a) => [a.node_id, a]));
+        const nodes = meta.nodesMeta.map((n, r) => {
+          const asset = assetByNode.get(n.node_id);
+          const links = [];
+          if (r > 0) {
+            links.push({
+              node_id: meta.nodesMeta[r - 1].node_id,
+              yaw: 180,
+              pitch: -5,
+            });
+          }
+          if (r < meta.nodesMeta.length - 1) {
+            links.push({
+              node_id: meta.nodesMeta[r + 1].node_id,
+              yaw: 25,
+              pitch: -4,
+            });
+          }
+          return {
+            id: n.node_id,
+            name: n.name,
+            panorama: asset.panorama_url,
+            thumbnail: asset.thumbnail_url,
+            width: asset.width,
+            height: asset.height,
+            initial_view: { yaw: n.initialYaw, pitch: 0 },
+            links,
+          };
+        });
+        tourPlans.push({
+          apartment_id: aptId,
+          status: meta.status,
+          start_node: meta.start_node,
+          nodes,
+        });
+      }
+
+      await client.query(
+        `INSERT INTO apartment_tours (apartment_id, status, start_node, nodes)
+         SELECT apt_id, st::tour_status, sn, nd::jsonb
+         FROM UNNEST($1::bigint[], $2::text[], $3::varchar[], $4::text[])
+           AS t(apt_id, st, sn, nd)`,
+        [
+          tourPlans.map((t) => t.apartment_id),
+          tourPlans.map((t) => t.status),
+          tourPlans.map((t) => t.start_node),
+          tourPlans.map((t) => JSON.stringify(t.nodes)),
+        ],
       );
     }
 
@@ -1237,42 +1503,71 @@ async function main() {
       [vrCompletedRes.rows.map((r) => r.id), verDaysAgo],
     );
 
-    // Open queue items for unverified apartments (no listings created for these)
+    // Open queue items for unverified apartments (no listings created for these) - batched via UNNEST
+    const openVerAssigned = [];
+    const openVerPending = [];
+    const openVerStatuses = ['assigned', 'accepted', 'in_progress'];
+    const openVerPriorities = ['high', 'normal', 'urgent'];
     for (let i = verifiedAptCount; i < apartmentIds.length; i += 1) {
       const aptId = apartmentIds[i];
-      const isAssigned = i % 2 === 0;
-      if (isAssigned) {
-        const staffId = fieldStaffIds[i % fieldStaffIds.length];
-        const modId = moderatorIds[i % moderatorIds.length];
-        const assignRes = await client.query(
-          `INSERT INTO staff_assignments (
-             concern_code, work_status, priority, scheduled_start, scheduled_end,
-             due_at, staff_id, assigned_by_mod_id, notes
-           ) VALUES (
-             'verification', 'assigned', 'high',
-             now() + interval '2 days', now() + interval '2 days 1 hour',
-             now() + interval '3 days', $1, $2, 'Scheduled initial field verification'
-           ) RETURNING assignment_id`,
-          [staffId, modId],
-        );
-        const assignmentId = assignRes.rows[0].assignment_id;
-        await client.query(
-          `INSERT INTO assignment_events (assignment_id, event_type, from_status, to_status, actor_user_id, note)
-           VALUES ($1, 'created', NULL, 'assigned', $2, 'Assigned for field verification')`,
-          [assignmentId, modId],
-        );
-        await client.query(
-          `INSERT INTO verification_requests (apartment_id, assignment_id, status, requested_date, notes)
-           VALUES ($1, $2, 'assigned', now() + interval '2 days', 'Doorman has spare keys ready.')`,
-          [aptId, assignmentId],
-        );
+      if (i % 2 === 0) {
+        const idx = openVerAssigned.length;
+        openVerAssigned.push({
+          aptId,
+          staffId: fieldStaffIds[i % fieldStaffIds.length],
+          modId: moderatorIds[i % moderatorIds.length],
+          workStatus: openVerStatuses[idx % openVerStatuses.length],
+          priority: openVerPriorities[idx % openVerPriorities.length],
+        });
       } else {
-        await client.query(
-          `INSERT INTO verification_requests (apartment_id, assignment_id, status, requested_date, notes)
-           VALUES ($1, NULL, 'pending', now() + interval '3 days', 'Available for morning inspection.')`,
-          [aptId],
-        );
+        openVerPending.push(aptId);
       }
+    }
+
+    if (openVerAssigned.length > 0) {
+      const openVerAssignRes = await client.query(
+        `INSERT INTO staff_assignments (
+           concern_code, work_status, priority, scheduled_start, scheduled_end,
+           due_at, accepted_at, started_at, staff_id, assigned_by_mod_id, notes
+         )
+         SELECT 'verification'::concern_type, ws::assignment_work_status, pr::assignment_priority,
+                now() + interval '2 days', now() + interval '2 days 1 hour', now() + interval '3 days',
+                CASE WHEN ws IN ('accepted', 'in_progress') THEN now() - interval '2 hours' ELSE NULL END,
+                CASE WHEN ws = 'in_progress' THEN now() - interval '20 minutes' ELSE NULL END,
+                sid, mid, 'Scheduled initial field verification'
+         FROM UNNEST($1::text[], $2::text[], $3::bigint[], $4::bigint[]) AS t(ws, pr, sid, mid)
+         RETURNING assignment_id`,
+        [
+          openVerAssigned.map((x) => x.workStatus),
+          openVerAssigned.map((x) => x.priority),
+          openVerAssigned.map((x) => x.staffId),
+          openVerAssigned.map((x) => x.modId),
+        ],
+      );
+      const openVerAssignIds = openVerAssignRes.rows.map((r) => r.assignment_id);
+
+      await client.query(
+        `INSERT INTO assignment_events (assignment_id, event_type, from_status, to_status, actor_user_id, note)
+         SELECT aid, 'created'::assignment_event_type, NULL, 'assigned'::assignment_work_status, mid, 'Assigned for field verification'
+         FROM UNNEST($1::bigint[], $2::bigint[]) AS t(aid, mid)`,
+        [openVerAssignIds, openVerAssigned.map((x) => x.modId)],
+      );
+
+      await client.query(
+        `INSERT INTO verification_requests (apartment_id, assignment_id, status, requested_date, notes)
+         SELECT apt_id, aid, 'assigned'::verification_request_status, now() + interval '2 days', 'Doorman has spare keys ready.'
+         FROM UNNEST($1::bigint[], $2::bigint[]) AS t(apt_id, aid)`,
+        [openVerAssigned.map((x) => x.aptId), openVerAssignIds],
+      );
+    }
+
+    if (openVerPending.length > 0) {
+      await client.query(
+        `INSERT INTO verification_requests (apartment_id, assignment_id, status, requested_date, notes)
+         SELECT apt_id, NULL, 'pending'::verification_request_status, now() + interval '3 days', 'Available for morning inspection.'
+         FROM UNNEST($1::bigint[]) AS t(apt_id)`,
+        [openVerPending],
+      );
     }
 
     // 7. Batch-insert Rooms & Listings
@@ -1344,11 +1639,20 @@ async function main() {
     const publishedListings = listingRecords.filter((l) => l.listing_status === 'published');
 
     // 8. Batch-insert Discovery: housing_wanted_posts & accommodation_proposals
+    const postsCount = Math.max(
+      40,
+      Math.floor(Math.max(standardUserIds.length * 0.45, normalizedApts.length * 0.35)),
+    );
     const postPlans = [];
-    for (let i = 0; i < 35; i += 1) {
+    for (let i = 0; i < postsCount; i += 1) {
       const authorId = standardUserIds[i % standardUserIds.length];
       const refListing = publishedListings[(i * 7) % publishedListings.length];
-      const status = i < 26 ? 'open' : i < 31 ? 'fulfilled' : 'expired';
+      const status =
+        i < Math.floor(postsCount * 0.74)
+          ? 'open'
+          : i < Math.floor(postsCount * 0.88)
+            ? 'fulfilled'
+            : 'expired';
       postPlans.push({
         authorId,
         title: `${HOUSING_POST_TITLES[i % HOUSING_POST_TITLES.length]} (${refListing.neighborhood})`,
@@ -1394,7 +1698,7 @@ async function main() {
         (l) => l.city === post.city && l.rental_mode === post.desired_rental_mode,
       );
       const candidates = matching.length > 0 ? matching : publishedListings;
-      for (let k = 0; k < Math.min(2, candidates.length); k += 1) {
+      for (let k = 0; k < Math.min(3, candidates.length); k += 1) {
         const listing = candidates[(propPlans.length + k * 5) % candidates.length];
         const key = `${post.id}:${listing.id}`;
         if (proposalPairs.has(key)) continue;
@@ -1436,15 +1740,28 @@ async function main() {
 
     const plannedStays = [];
     let staySeq = 0;
-    for (let a = 0; a < Math.min(60, distinctApts.length); a += 1) {
+    const completedEnd = Math.floor(distinctApts.length * 0.4);
+    const activeEnd = Math.min(
+      distinctApts.length,
+      completedEnd + Math.floor(distinctApts.length * 0.2),
+    );
+    for (let a = 0; a < completedEnd; a += 1) {
       const aptListings = distinctApts[a];
       const listingsToUse =
-        aptListings.length >= 2 ? aptListings.slice(0, 2) : aptListings.slice(0, 1);
+        aptListings.length >= 2 ? aptListings.slice(0, Math.min(3, aptListings.length)) : aptListings.slice(0, 1);
 
+      const aptUsedTenants = new Set();
       for (let k = 0; k < listingsToUse.length; k += 1) {
+        let tIdx = (staySeq * 3 + k) % standardUserIds.length;
+        while (aptUsedTenants.has(standardUserIds[tIdx])) {
+          tIdx = (tIdx + 1) % standardUserIds.length;
+        }
+        const tenantId = standardUserIds[tIdx];
+        aptUsedTenants.add(tenantId);
+
         plannedStays.push({
           listing: listingsToUse[k],
-          tenantId: standardUserIds[(staySeq * 3 + k) % standardUserIds.length],
+          tenantId,
           appStaffId: officeStaffIds[staySeq % officeStaffIds.length],
           viewStaffId: fieldStaffIds[staySeq % fieldStaffIds.length],
           modId: moderatorIds[staySeq % moderatorIds.length],
@@ -1457,7 +1774,7 @@ async function main() {
       }
     }
 
-    for (let a = 60; a < Math.min(82, distinctApts.length); a += 1) {
+    for (let a = completedEnd; a < activeEnd; a += 1) {
       const listing = distinctApts[a][0];
       plannedStays.push({
         listing,
@@ -1489,6 +1806,24 @@ async function main() {
         plannedStays.map((s) => s.startOffsetDays),
         plannedStays.map((s) => s.appStaffId),
         plannedStays.map((s) => s.modId),
+      ],
+    );
+
+    const stayAppAssignIds = appAssignRes.rows.map((r) => r.assignment_id);
+    await client.query(
+      `INSERT INTO assignment_events (assignment_id, event_type, from_status, to_status, occurred_at, actor_user_id, note)
+       SELECT aid, 'created'::assignment_event_type, NULL, 'assigned'::assignment_work_status,
+              now() + make_interval(days => d) - interval '7 days', mid, 'Application review assigned'
+       FROM UNNEST($1::bigint[], $2::int[], $3::bigint[]) AS t(aid, d, mid)
+       UNION ALL
+       SELECT aid, 'completed'::assignment_event_type, 'in_progress'::assignment_work_status, 'completed'::assignment_work_status,
+              now() + make_interval(days => d) - interval '3 days', sid, 'Application approved and closed'
+       FROM UNNEST($1::bigint[], $2::int[], $4::bigint[]) AS t(aid, d, sid)`,
+      [
+        stayAppAssignIds,
+        plannedStays.map((s) => s.startOffsetDays),
+        plannedStays.map((s) => s.modId),
+        plannedStays.map((s) => s.appStaffId),
       ],
     );
 
@@ -1528,6 +1863,24 @@ async function main() {
         plannedStays.map((s) => s.startOffsetDays),
         plannedStays.map((s) => s.viewStaffId),
         plannedStays.map((s) => s.modId),
+      ],
+    );
+
+    const stayViewAssignIds = viewAssignRes.rows.map((r) => r.assignment_id);
+    await client.query(
+      `INSERT INTO assignment_events (assignment_id, event_type, from_status, to_status, occurred_at, actor_user_id, note)
+       SELECT aid, 'created'::assignment_event_type, NULL, 'assigned'::assignment_work_status,
+              now() + make_interval(days => d) - interval '11 days', mid, 'Field viewing assigned'
+       FROM UNNEST($1::bigint[], $2::int[], $3::bigint[]) AS t(aid, d, mid)
+       UNION ALL
+       SELECT aid, 'completed'::assignment_event_type, 'in_progress'::assignment_work_status, 'completed'::assignment_work_status,
+              now() + make_interval(days => d) - interval '10 days' + interval '45 minutes', sid, 'Viewing completed'
+       FROM UNNEST($1::bigint[], $2::int[], $4::bigint[]) AS t(aid, d, sid)`,
+      [
+        stayViewAssignIds,
+        plannedStays.map((s) => s.startOffsetDays),
+        plannedStays.map((s) => s.modId),
+        plannedStays.map((s) => s.viewStaffId),
       ],
     );
 
@@ -1637,89 +1990,188 @@ async function main() {
 
     const openUserListingPairs = new Set();
 
-    // Seed ~10 extension requests on active contracts
-    for (let i = 0; i < Math.min(10, activeContracts.length); i += 1) {
-      const c = activeContracts[i];
-      const statuses = ['pending', 'landlord_approved', 'approved', 'refused'];
-      const status = statuses[i % statuses.length];
-      const staffId = officeStaffIds[i % officeStaffIds.length];
-      const modId = moderatorIds[i % moderatorIds.length];
-      const assignWorkStatus = status === 'approved' || status === 'refused' ? 'completed' : 'assigned';
+    // Seed extension requests on ~40% of active contracts (batched via UNNEST)
+    const extTargetCount = Math.min(
+      activeContracts.length,
+      Math.max(10, Math.floor(activeContracts.length * 0.4)),
+    );
+    if (extTargetCount > 0) {
+      const extPlans = [];
+      const extStatuses = ['pending', 'landlord_approved', 'approved', 'refused', 'withdrawn'];
+      for (let i = 0; i < extTargetCount; i += 1) {
+        const c = activeContracts[i];
+        const status = extStatuses[i % extStatuses.length];
+        const assignWorkStatus =
+          status === 'approved' || status === 'refused'
+            ? 'completed'
+            : status === 'withdrawn'
+              ? 'cancelled'
+              : i % 2 === 0
+                ? 'assigned'
+                : 'accepted';
+        extPlans.push({
+          contractId: c.contractId,
+          status,
+          assignWorkStatus,
+          staffId: officeStaffIds[i % officeStaffIds.length],
+          modId: moderatorIds[i % moderatorIds.length],
+        });
+      }
 
-      const assignRes = await client.query(
+      const extAssignRes = await client.query(
         `INSERT INTO staff_assignments (
-           concern_code, work_status, priority, closed_at, staff_id, assigned_by_mod_id, notes
-         ) VALUES (
-           'extension', $1::assignment_work_status, 'normal',
-           CASE WHEN $1::text = 'completed' THEN now() ELSE NULL END,
-           $2, $3, 'Extension request review'
-         ) RETURNING assignment_id`,
-        [assignWorkStatus, staffId, modId],
+           concern_code, work_status, priority, accepted_at, completed_at, closed_at,
+           staff_id, assigned_by_mod_id, notes
+         )
+         SELECT 'extension'::concern_type, ws::assignment_work_status, 'normal'::assignment_priority,
+                CASE WHEN ws IN ('accepted', 'completed') THEN now() - interval '1 day' ELSE NULL END,
+                CASE WHEN ws = 'completed' THEN now() ELSE NULL END,
+                CASE WHEN ws IN ('completed', 'cancelled') THEN now() ELSE NULL END,
+                sid, mid, 'Extension request review'
+         FROM UNNEST($1::text[], $2::bigint[], $3::bigint[]) AS t(ws, sid, mid)
+         RETURNING assignment_id`,
+        [
+          extPlans.map((p) => p.assignWorkStatus),
+          extPlans.map((p) => p.staffId),
+          extPlans.map((p) => p.modId),
+        ],
+      );
+      const extAssignIds = extAssignRes.rows.map((r) => r.assignment_id);
+
+      await client.query(
+        `INSERT INTO assignment_events (assignment_id, event_type, from_status, to_status, actor_user_id, note)
+         SELECT aid, 'created'::assignment_event_type, NULL, 'assigned'::assignment_work_status, mid, 'Extension review assigned'
+         FROM UNNEST($1::bigint[], $2::bigint[]) AS t(aid, mid)`,
+        [extAssignIds, extPlans.map((p) => p.modId)],
       );
 
       await client.query(
         `INSERT INTO extension_requests (contract_id, requested_end, status, note, assignment_id)
-         VALUES ($1, now() + interval '245 days', $2::extension_request_status, $3, $4)`,
+         SELECT cid, now() + interval '245 days', st::extension_request_status, 'Tenant requested 3-month lease extension.', aid
+         FROM UNNEST($1::bigint[], $2::text[], $3::bigint[]) AS t(cid, st, aid)`,
         [
-          c.contractId,
-          status,
-          'Tenant requested 3-month lease extension.',
-          assignRes.rows[0].assignment_id,
+          extPlans.map((p) => p.contractId),
+          extPlans.map((p) => p.status),
+          extAssignIds,
         ],
       );
     }
 
-    // Seed ~12 open/pending rental applications + viewing requests on remaining listings (indices 82..93)
-    for (let a = 82; a < Math.min(94, distinctApts.length); a += 1) {
+    // Seed open/pending/cancelled rental applications + viewing requests on remaining listings (batched via UNNEST)
+    const openAppsEnd = Math.min(
+      distinctApts.length,
+      activeEnd + Math.max(15, Math.floor(distinctApts.length * 0.12)),
+    );
+    const openAppPlans = [];
+    for (let a = activeEnd; a < openAppsEnd; a += 1) {
       const listing = distinctApts[a][0];
       const tenantId = standardUserIds[(a * 7) % standardUserIds.length];
       const pairKey = `${tenantId}:${listing.id}`;
       if (openUserListingPairs.has(pairKey)) continue;
       openUserListingPairs.add(pairKey);
 
-      const appStatus = a % 2 === 0 ? 'pending' : 'landlord_approved';
-      const appRes = await client.query(
+      const modBucket = a % 5;
+      const appStatus =
+        modBucket === 0 ? 'pending' : modBucket === 4 ? 'refused' : 'landlord_approved';
+      const vrStatus = modBucket === 0 ? 'pending' : modBucket === 4 ? 'cancelled' : 'approved';
+      const closedWorkStatuses = ['cancelled', 'declined', 'no_show'];
+      const openWorkStatuses = ['assigned', 'accepted', 'in_progress'];
+      const workStatus =
+        vrStatus === 'cancelled'
+          ? closedWorkStatuses[openAppPlans.length % closedWorkStatuses.length]
+          : vrStatus === 'approved'
+            ? openWorkStatuses[openAppPlans.length % openWorkStatuses.length]
+            : null;
+
+      openAppPlans.push({
+        tenantId,
+        listingId: listing.id,
+        appStatus,
+        vrStatus,
+        workStatus,
+        staffId: fieldStaffIds[a % fieldStaffIds.length],
+        modId: moderatorIds[a % moderatorIds.length],
+      });
+    }
+
+    if (openAppPlans.length > 0) {
+      const openAppRes = await client.query(
         `INSERT INTO rental_applications (
            user_id, status, listing_id, requested_start, requested_end, note
-         ) VALUES (
-           $1, $2::rental_application_status, $3,
-           now() + interval '10 days', now() + interval '190 days',
-           'Interested in moving in early next month.'
-         ) RETURNING id`,
-        [tenantId, appStatus, listing.id],
+         )
+         SELECT uid, st::rental_application_status, lid,
+                now() + interval '10 days', now() + interval '190 days',
+                'Interested in moving in early next month.'
+         FROM UNNEST($1::bigint[], $2::text[], $3::bigint[]) AS t(uid, st, lid)
+         RETURNING id`,
+        [
+          openAppPlans.map((p) => p.tenantId),
+          openAppPlans.map((p) => p.appStatus),
+          openAppPlans.map((p) => p.listingId),
+        ],
       );
+      openAppPlans.forEach((p, idx) => {
+        p.applicationId = openAppRes.rows[idx].id;
+      });
 
-      const vrStatus = a % 2 === 0 ? 'pending' : 'approved';
-      const staffId = fieldStaffIds[a % fieldStaffIds.length];
-      const modId = moderatorIds[a % moderatorIds.length];
-      let assignId = null;
-
-      if (vrStatus === 'approved') {
-        const assignRes = await client.query(
+      const withAssign = openAppPlans.filter((p) => p.workStatus !== null);
+      if (withAssign.length > 0) {
+        const openViewAssignRes = await client.query(
           `INSERT INTO staff_assignments (
-             concern_code, work_status, priority, scheduled_start, scheduled_end, staff_id, assigned_by_mod_id
-           ) VALUES (
-             'viewing', 'assigned', 'normal',
-             now() + interval '2 days', now() + interval '2 days 1 hour',
-             $1, $2
-           ) RETURNING assignment_id`,
-          [staffId, modId],
+             concern_code, work_status, priority, scheduled_start, scheduled_end,
+             accepted_at, started_at, closed_at, staff_id, assigned_by_mod_id, notes
+           )
+           SELECT 'viewing'::concern_type, ws::assignment_work_status, 'normal'::assignment_priority,
+                  now() + interval '2 days', now() + interval '2 days 1 hour',
+                  CASE WHEN ws IN ('accepted', 'in_progress') THEN now() - interval '3 hours' ELSE NULL END,
+                  CASE WHEN ws = 'in_progress' THEN now() - interval '15 minutes' ELSE NULL END,
+                  CASE WHEN ws IN ('cancelled', 'declined', 'no_show') THEN now() ELSE NULL END,
+                  sid, mid, 'Viewing appointment assignment'
+           FROM UNNEST($1::text[], $2::bigint[], $3::bigint[]) AS t(ws, sid, mid)
+           RETURNING assignment_id`,
+          [
+            withAssign.map((p) => p.workStatus),
+            withAssign.map((p) => p.staffId),
+            withAssign.map((p) => p.modId),
+          ],
         );
-        assignId = assignRes.rows[0].assignment_id;
+        withAssign.forEach((p, idx) => {
+          p.assignmentId = openViewAssignRes.rows[idx].assignment_id;
+        });
+
+        await client.query(
+          `INSERT INTO assignment_events (assignment_id, event_type, from_status, to_status, actor_user_id, note)
+           SELECT aid, 'created'::assignment_event_type, NULL, 'assigned'::assignment_work_status, mid, 'Viewing assigned'
+           FROM UNNEST($1::bigint[], $2::bigint[]) AS t(aid, mid)`,
+          [
+            withAssign.map((p) => p.assignmentId),
+            withAssign.map((p) => p.modId),
+          ],
+        );
       }
 
-      const vrRes = await client.query(
+      const openVrRes = await client.query(
         `INSERT INTO viewing_requests (assignment_id, status, rental_application_id, requested_time, note)
-         VALUES ($1, $2::viewing_request_status, $3, now() + interval '2 days', 'Would like to inspect appliances and internet speed.')
+         SELECT aid, st::viewing_request_status, raid, now() + interval '2 days', 'Would like to inspect appliances and internet speed.'
+         FROM UNNEST($1::bigint[], $2::text[], $3::bigint[]) AS t(aid, st, raid)
          RETURNING id`,
-        [assignId, vrStatus, appRes.rows[0].id],
+        [
+          openAppPlans.map((p) => p.assignmentId ?? null),
+          openAppPlans.map((p) => p.vrStatus),
+          openAppPlans.map((p) => p.applicationId),
+        ],
       );
+      openAppPlans.forEach((p, idx) => {
+        p.viewingRequestId = openVrRes.rows[idx].id;
+      });
 
-      if (vrStatus === 'approved') {
+      const approvedViewings = openAppPlans.filter((p) => p.vrStatus === 'approved');
+      if (approvedViewings.length > 0) {
         await client.query(
           `INSERT INTO viewing_appointments (request_id, scheduled_start, scheduled_end, outcome, note)
-           VALUES ($1, now() + interval '2 days', now() + interval '2 days 1 hour', NULL, 'Confirmed with landlord & field agent')`,
-          [vrRes.rows[0].id],
+           SELECT rid, now() + interval '2 days', now() + interval '2 days 1 hour', NULL, 'Confirmed with landlord & field agent'
+           FROM UNNEST($1::bigint[]) AS t(rid)`,
+          [approvedViewings.map((p) => p.viewingRequestId)],
         );
       }
     }
@@ -1727,7 +2179,7 @@ async function main() {
     // 10. Batch-insert Property Reviews & Person Reviews (triggers automatically sync apartments.rating & profiles.rating_value)
     const propRevRows = [];
     for (let i = 0; i < completedContracts.length; i += 1) {
-      if (i % 5 === 4) continue; // leave ~20% unreviewed for variety
+      if (i % 7 === 6) continue; // leave ~14% unreviewed for variety
       const c = completedContracts[i];
       const cond = randInt(rng, 3, 5);
       const acc = randInt(rng, 4, 5);
@@ -1765,29 +2217,33 @@ async function main() {
     const propertyReviewsCount = propRevRows.length;
 
     const personRevRows = [];
+    let personPairSeq = 0;
     for (const stays of completedByRoomApt.values()) {
       if (stays.length < 2) continue;
-      const [firstStay, secondStay] = stays;
-      if (firstStay.tenantId === secondStay.tenantId) continue;
+      for (let i = 0; i < stays.length; i += 1) {
+        for (let j = 0; j < stays.length; j += 1) {
+          if (i === j) continue;
+          const reviewerStay = stays[i];
+          const targetStay = stays[j];
+          if (reviewerStay.tenantId === targetStay.tenantId) continue;
+          personPairSeq += 1;
+          if (personPairSeq % 7 === 6) continue; // leave ~14% unreviewed for variety
 
-      for (const [reviewerStay, targetStay] of [
-        [firstStay, secondStay],
-        [secondStay, firstStay],
-      ]) {
-        const comm = randInt(rng, 4, 5);
-        const resp = randInt(rng, 4, 5);
-        const clean = randInt(rng, 3, 5);
-        const rules = randInt(rng, 4, 5);
-        personRevRows.push({
-          reviewedUserId: targetStay.tenantId,
-          contractId: reviewerStay.contractId,
-          rating: Number(((comm + resp + clean + rules) / 4).toFixed(1)),
-          comment: PERSON_REVIEW_COMMENTS[personRevRows.length % PERSON_REVIEW_COMMENTS.length],
-          comm,
-          resp,
-          clean,
-          rules,
-        });
+          const comm = randInt(rng, 4, 5);
+          const resp = randInt(rng, 4, 5);
+          const clean = randInt(rng, 3, 5);
+          const rules = randInt(rng, 4, 5);
+          personRevRows.push({
+            reviewedUserId: targetStay.tenantId,
+            contractId: reviewerStay.contractId,
+            rating: Number(((comm + resp + clean + rules) / 4).toFixed(1)),
+            comment: PERSON_REVIEW_COMMENTS[personRevRows.length % PERSON_REVIEW_COMMENTS.length],
+            comm,
+            resp,
+            clean,
+            rules,
+          });
+        }
       }
     }
     if (personRevRows.length > 0) {
@@ -1824,13 +2280,18 @@ async function main() {
       users: users.length,
       apartments: apartmentIds.length,
       apartment_photos: uploadedPhotos.length,
+      apartment_tours: tourPlans.length,
+      apartment_tour_assets: uploadedTourAssets.length,
       profile_avatars: uploadedAvatars.length,
       rooms: plannedRooms.length,
       listings: listingRecords.length,
-      housing_wanted_posts: 35,
+      housing_wanted_posts: postPlans.length,
       accommodation_proposals: proposalCount,
       completed_contracts: completedContracts.length,
       active_contracts: activeContracts.length,
+      extension_requests: extTargetCount,
+      open_applications: openAppPlans.length,
+      verification_requests: apartmentIds.length,
       property_reviews: propertyReviewsCount,
       person_reviews: personReviewsCount,
       demo_login_password: demoPassword,
