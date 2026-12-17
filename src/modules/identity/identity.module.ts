@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { AppThrottlerGuard } from '../../platform/rate-limit/app-throttler.guard.js';
 import { AuthenticationModule } from './internal/auth/auth.module.js';
 import { JwtAuthGuard } from './internal/auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from './internal/auth/guards/roles.guard.js';
@@ -15,7 +16,12 @@ import { IdentityFacade } from './identity.facade.js';
       provide: APP_GUARD,
       useExisting: JwtAuthGuard,
     },
-    // Register RolesGuard globally after JwtAuthGuard to enforce `@Roles(...)` metadata.
+    // Register AppThrottlerGuard after JwtAuthGuard (so `req.user` is populated) and before RolesGuard (to block spam before DB role checks).
+    {
+      provide: APP_GUARD,
+      useExisting: AppThrottlerGuard,
+    },
+    // Register RolesGuard globally after AppThrottlerGuard to enforce `@Roles(...)` metadata.
     {
       provide: APP_GUARD,
       useExisting: RolesGuard,

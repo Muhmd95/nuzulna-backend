@@ -4,6 +4,7 @@ import { AppService } from './app.service.js';
 import { ConfigurationModule } from './platform/configuration/configuration.module.js';
 import { DatabaseModule } from './platform/database/database.module.js';
 import { PlatformHttpModule } from './platform/http/http.module.js';
+import { RateLimitModule } from './platform/rate-limit/rate-limit.module.js';
 import { TelemetryModule } from './platform/telemetry/telemetry.module.js';
 import { AppLoggerModule } from './platform/logger/logger.module.js';
 import { NotificationsModule } from './platform/notifications/notifications.module.js';
@@ -24,6 +25,7 @@ import { AdminModule } from './modules/admin/admin.module.js';
     ConfigurationModule,
     DatabaseModule,
     PlatformHttpModule,
+    RateLimitModule,
     TelemetryModule,
     AppLoggerModule,
     NotificationsModule,
