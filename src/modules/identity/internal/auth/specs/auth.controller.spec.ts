@@ -312,4 +312,37 @@ describe('AuthenticationController', () => {
     expect(clearCookieSpy).toHaveBeenCalledWith('session_id', clearOptions);
     expect(clearCookieSpy).toHaveBeenCalledWith('refresh_token', clearOptions);
   });
+
+  it('delegates changePassword to AuthenticationService and clears session cookies', async () => {
+    const clearOptions = {
+      httpOnly: true as const,
+      secure: false,
+      sameSite: 'lax' as const,
+      path: '/api/v1/auth',
+    };
+    const changePasswordMock = vi.fn().mockResolvedValue(clearOptions);
+    const service = {
+      changePassword: changePasswordMock,
+    } as unknown as AuthenticationService;
+    const controller = new AuthenticationController(service);
+    const currentUser: AuthenticatedUser = {
+      userId: '1',
+      roleType: 'standard',
+      roles: ['standard'],
+      sessionId: '11111111-1111-4111-8111-111111111111',
+    };
+    const payload = {
+      current_password: 'OldPassword123!',
+      new_password: 'NewPassword456!',
+    };
+    const clearCookieSpy = vi.fn();
+    const res = { clearCookie: clearCookieSpy } as unknown as Response;
+
+    await expect(
+      controller.changePassword(currentUser, payload, res),
+    ).resolves.toBeUndefined();
+    expect(changePasswordMock).toHaveBeenCalledWith(currentUser, payload);
+    expect(clearCookieSpy).toHaveBeenCalledWith('session_id', clearOptions);
+    expect(clearCookieSpy).toHaveBeenCalledWith('refresh_token', clearOptions);
+  });
 });

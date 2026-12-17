@@ -6,7 +6,11 @@ import { TracingService } from '../../../../../platform/telemetry/tracing.servic
 import { DomainError } from '../../../../../shared/errors/index.js';
 import type { AuthenticationRepository } from '../auth.repository.js';
 import { AuthenticationService } from '../auth.service.js';
-import { hashSha256Hex, verifyPassword } from '../domain/auth-crypto.js';
+import {
+  hashPassword,
+  hashSha256Hex,
+  verifyPassword,
+} from '../domain/auth-crypto.js';
 import type { VerificationEmailPort } from '../ports/verification-email.port.js';
 
 describe('AuthenticationService', () => {
@@ -26,6 +30,8 @@ describe('AuthenticationService', () => {
     const findActiveUserSessions = vi.fn();
     const revokeUserSessionById = vi.fn();
     const revokeAllUserSessions = vi.fn();
+    const findPasswordCredentialsByUserId = vi.fn();
+    const updateUserPasswordHash = vi.fn();
     const repository = {
       createRegisteredUser,
       rotateUserSession,
@@ -34,6 +40,8 @@ describe('AuthenticationService', () => {
       findActiveUserSessions,
       revokeUserSessionById,
       revokeAllUserSessions,
+      findPasswordCredentialsByUserId,
+      updateUserPasswordHash,
     } as unknown as AuthenticationRepository;
 
     const config = {
@@ -79,6 +87,8 @@ describe('AuthenticationService', () => {
       findActiveUserSessions,
       revokeUserSessionById,
       revokeAllUserSessions,
+      findPasswordCredentialsByUserId,
+      updateUserPasswordHash,
       signAsync,
       withSpanSpy,
       setAttributesSpy,
@@ -425,5 +435,185 @@ describe('AuthenticationService', () => {
       { userId: '101', revokedCount: 2 },
       'All active user sessions revoked',
     );
+  });
+
+  it('changes password when current password matches, updates hash, clears cookies, and logs safely', async () => {
+    const {
+      service,
+      findPasswordCredentialsByUserId,
+      updateUserPasswordHash,
+      logSpy,
+    } = createSut();
+    const currentHash = await hashPassword('OldPassword123!');
+    findPasswordCredentialsByUserId.mockResolvedValue({
+      user_id: 101n,
+      account_status: 'active',
+      user_credentials: {
+        password_hash: currentHash,
+      },
+    });
+    updateUserPasswordHash.mockResolvedValue(undefined);
+
+    const before = Date.now();
+    const clearOptions = await service.changePassword(
+      {
+        userId: '101',
+        roleType: 'standard',
+        roles: ['standard'],
+        sessionId: '11111111-1111-4111-8111-111111111111',
+      },
+      {
+        current_password: 'OldPassword123!',
+        new_password: 'NewPassword456!',
+      },
+    );
+    const after = Date.now();
+
+    expect(findPasswordCredentialsByUserId).toHaveBeenCalledWith(101n);
+    expect(updateUserPasswordHash).toHaveBeenCalledTimes(1);
+    const updateCall = updateUserPasswordHash.mock.calls[0]?.[0] as {
+      userId: bigint;
+      expectedPasswordHash: string;
+      newPasswordHash: string;
+      changedAt: Date;
+    };
+    expect(updateCall.userId).toBe(101n);
+    expect(updateCall.expectedPasswordHash).toBe(currentHash);
+    expect(updateCall.newPasswordHash).toMatch(/^\$argon2id\$/);
+    await expect(
+      verifyPassword('NewPassword456!', updateCall.newPasswordHash),
+    ).resolves.toBe(true);
+    expect(updateCall.changedAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(updateCall.changedAt.getTime()).toBeLessThanOrEqual(after);
+
+    expect(clearOptions).toEqual({
+      httpOnly: true,
+      secure: false,
+      sameSite: 'lax',
+      path: '/api/v1/auth',
+    });
+    expect(logSpy).toHaveBeenCalledWith(
+      { userId: '101' },
+      'User password changed; active sessions revoked',
+    );
+    const serializedLog = JSON.stringify(logSpy.mock.calls);
+    expect(serializedLog).not.toContain('OldPassword123!');
+    expect(serializedLog).not.toContain('NewPassword456!');
+    expect(serializedLog).not.toContain(updateCall.newPasswordHash);
+  });
+
+  it('throws INVALID_CURRENT_PASSWORD when current password does not match', async () => {
+    const { service, findPasswordCredentialsByUserId, updateUserPasswordHash } =
+      createSut();
+    const currentHash = await hashPassword('OldPassword123!');
+    findPasswordCredentialsByUserId.mockResolvedValue({
+      user_id: 101n,
+      account_status: 'active',
+      user_credentials: {
+        password_hash: currentHash,
+      },
+    });
+
+    await expect(
+      service.changePassword(
+        {
+          userId: '101',
+          roleType: 'standard',
+          roles: ['standard'],
+          sessionId: '11111111-1111-4111-8111-111111111111',
+        },
+        {
+          current_password: 'WrongPassword123!',
+          new_password: 'NewPassword456!',
+        },
+      ),
+    ).rejects.toThrowError(DomainError);
+
+    try {
+      await service.changePassword(
+        {
+          userId: '101',
+          roleType: 'standard',
+          roles: ['standard'],
+          sessionId: '11111111-1111-4111-8111-111111111111',
+        },
+        {
+          current_password: 'WrongPassword123!',
+          new_password: 'NewPassword456!',
+        },
+      );
+    } catch (error) {
+      expect(error).toBeInstanceOf(DomainError);
+      expect((error as DomainError).code).toBe('INVALID_CURRENT_PASSWORD');
+      expect((error as DomainError).category).toBe('UNAUTHORIZED');
+    }
+
+    expect(updateUserPasswordHash).not.toHaveBeenCalled();
+  });
+
+  it('throws ACCOUNT_UNAVAILABLE when account is missing or unavailable', async () => {
+    const { service, findPasswordCredentialsByUserId, updateUserPasswordHash } =
+      createSut();
+    findPasswordCredentialsByUserId.mockResolvedValue({
+      user_id: 101n,
+      account_status: 'suspended',
+      user_credentials: {
+        password_hash: '$argon2id$dummy',
+      },
+    });
+
+    try {
+      await service.changePassword(
+        {
+          userId: '101',
+          roleType: 'standard',
+          roles: ['standard'],
+          sessionId: '11111111-1111-4111-8111-111111111111',
+        },
+        {
+          current_password: 'OldPassword123!',
+          new_password: 'NewPassword456!',
+        },
+      );
+      expect.unreachable('Expected DomainError to be thrown');
+    } catch (error) {
+      expect(error).toBeInstanceOf(DomainError);
+      expect((error as DomainError).code).toBe('ACCOUNT_UNAVAILABLE');
+      expect((error as DomainError).category).toBe('FORBIDDEN');
+    }
+
+    expect(updateUserPasswordHash).not.toHaveBeenCalled();
+  });
+
+  it('throws PASSWORD_LOGIN_UNAVAILABLE when user has no password credentials', async () => {
+    const { service, findPasswordCredentialsByUserId, updateUserPasswordHash } =
+      createSut();
+    findPasswordCredentialsByUserId.mockResolvedValue({
+      user_id: 101n,
+      account_status: 'incomplete_profile',
+      user_credentials: null,
+    });
+
+    try {
+      await service.changePassword(
+        {
+          userId: '101',
+          roleType: 'standard',
+          roles: ['standard'],
+          sessionId: '11111111-1111-4111-8111-111111111111',
+        },
+        {
+          current_password: 'OldPassword123!',
+          new_password: 'NewPassword456!',
+        },
+      );
+      expect.unreachable('Expected DomainError to be thrown');
+    } catch (error) {
+      expect(error).toBeInstanceOf(DomainError);
+      expect((error as DomainError).code).toBe('PASSWORD_LOGIN_UNAVAILABLE');
+      expect((error as DomainError).category).toBe('VALIDATION');
+    }
+
+    expect(updateUserPasswordHash).not.toHaveBeenCalled();
   });
 });
