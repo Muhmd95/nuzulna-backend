@@ -6,6 +6,7 @@ import type { App } from 'supertest/types.js';
 import { vi } from 'vitest';
 import { AppModule } from './../src/app.module.js';
 import { ManagementRepository } from '../src/modules/admin/internal/management/management.repository.js';
+import { DashboardRepository } from '../src/modules/admin/internal/dashboard/dashboard.repository.js';
 import { AuthenticationRepository } from '../src/modules/identity/internal/auth/auth.repository.js';
 import { UsersRepository } from '../src/modules/identity/internal/users/users.repository.js';
 import { AssignmentsRepository } from '../src/modules/operations/internal/assignments/assignments.repository.js';
@@ -2279,5 +2280,202 @@ describe('Reviews API (e2e)', () => {
       .delete('/api/v1/reviews/people-reviews/201')
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(204);
+  });
+});
+
+describe('Admin Dashboard & Reports (e2e)', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+  const getDashboardStatsSnapshotMock = vi.fn();
+  const getPropertiesByCityReportMock = vi.fn();
+  const getStaffPerformanceReportMock = vi.fn();
+  const getLandlordRevenueReportMock = vi.fn();
+  const prismaFindUserMock = vi.fn();
+
+  beforeEach(async () => {
+    getDashboardStatsSnapshotMock.mockReset();
+    getPropertiesByCityReportMock.mockReset();
+    getStaffPerformanceReportMock.mockReset();
+    getLandlordRevenueReportMock.mockReset();
+    prismaFindUserMock.mockReset();
+
+    prismaFindUserMock.mockImplementation(
+      ({ where }: { where: { user_id: bigint } }) => {
+        if (where.user_id === 20n) {
+          return Promise.resolve({
+            role_type: 'moderator',
+            account_status: 'active',
+            admins: null,
+            moderators: { moderator_id: 20n },
+            staff: null,
+          });
+        }
+        return Promise.resolve({
+          role_type: 'admin',
+          account_status: 'active',
+          admins: { admin_id: where.user_id },
+          moderators: null,
+          staff: null,
+        });
+      },
+    );
+
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(PrismaService)
+      .useValue({
+        users: { findUnique: prismaFindUserMock },
+      })
+      .overrideProvider(DashboardRepository)
+      .useValue({
+        getDashboardStatsSnapshot: getDashboardStatsSnapshotMock,
+        getPropertiesByCityReport: getPropertiesByCityReportMock,
+        getStaffPerformanceReport: getStaffPerformanceReportMock,
+        getLandlordRevenueReport: getLandlordRevenueReportMock,
+      })
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    configureHttp(app);
+    await app.init();
+    jwtService = moduleFixture.get(JwtService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('enforces admin-only access, validates query params, and serves dashboard stats and 3 reports', async () => {
+    const adminToken = await jwtService.signAsync({
+      sub: '1',
+      user_id: '1',
+      session_id: '11111111-1111-4111-8111-111111111111',
+      roles: ['admin'],
+    });
+    const modToken = await jwtService.signAsync({
+      sub: '20',
+      user_id: '20',
+      session_id: '22222222-2222-4222-8222-222222222222',
+      roles: ['moderator'],
+    });
+
+    await request(app.getHttpServer())
+      .get('/api/v1/admin/dashboard/stats')
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/admin/dashboard/stats')
+      .set('Authorization', `Bearer ${modToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/admin/reports/properties-by-city?limit=51')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+
+    getDashboardStatsSnapshotMock.mockResolvedValueOnce({
+      kpis: {
+        generated_at: new Date('2026-12-17T12:00:00.000Z'),
+        users_total: 12,
+        users_standard: 6,
+        users_landlord: 3,
+        users_staff: 1,
+        users_moderator: 1,
+        users_admin: 1,
+        users_new_last_7_days: 2,
+        landlords_new_last_7_days: 1,
+        users_locked: 0,
+        verifications_total: 3,
+        verifications_pending: 1,
+        verifications_assigned: 0,
+        verifications_completed: 2,
+        verifications_cancelled: 0,
+        listings_total: 4,
+        listings_published: 3,
+        listings_paused: 1,
+        listings_archived: 0,
+        listings_rent_min: 3500,
+        listings_rent_max: 7000,
+        listings_rent_avg: 5000,
+        apartments_total: 3,
+        apartments_new_last_7_days: 1,
+        apartments_rated_count: 2,
+        apartments_rating_avg: 4.5,
+        apartments_rating_min: 4.0,
+        apartments_rating_max: 5.0,
+        contracts_active: 2,
+        contracts_ending_this_month: 1,
+        rent_due_this_month: 9500,
+        contracts_rent_min: 4500,
+        contracts_rent_max: 5000,
+        contracts_rent_avg: 4750,
+        property_reviews_total: 2,
+        property_reviews_avg_rating: 4.5,
+        property_reviews_min_rating: 4.0,
+        property_reviews_max_rating: 5.0,
+        person_reviews_total: 1,
+        person_reviews_avg_rating: 4.8,
+        person_reviews_min_rating: 4.8,
+        person_reviews_max_rating: 4.8,
+        assignments_total: 5,
+        assignments_assigned: 1,
+        assignments_accepted: 0,
+        assignments_in_progress: 1,
+        assignments_completed: 3,
+        assignments_declined: 0,
+        assignments_no_show: 0,
+        assignments_cancelled: 0,
+      },
+      signupsByDay: [{ signup_date: '2026-12-17', signup_count: 2 }],
+      topApartments: [],
+      topTenants: [],
+      newestMembers: [],
+      oldestPendingVerifications: [],
+      lockedUsers: [],
+    });
+
+    const statsRes = await request(app.getHttpServer())
+      .get('/api/v1/admin/dashboard/stats')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(statsRes.body).toMatchObject({
+      timezone: 'Africa/Cairo',
+      users: { total: 12, locked: 0 },
+      rentals: { active_contracts: 2, rent_due_this_month: 9500 },
+    });
+
+    getPropertiesByCityReportMock.mockResolvedValueOnce([
+      {
+        city: 'Cairo',
+        neighborhood: 'Maadi',
+        apartments_count: 2,
+        published_listings_count: 2,
+        active_contracts_count: 1,
+        min_rent: 4000,
+        avg_rent: 4500,
+        max_rent: 5000,
+        avg_rating: 4.5,
+      },
+    ]);
+    const cityRes = await request(app.getHttpServer())
+      .get(
+        '/api/v1/admin/reports/properties-by-city?sort_by=avg_rent&sort_dir=asc',
+      )
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(cityRes.body.items).toHaveLength(1);
+
+    getStaffPerformanceReportMock.mockResolvedValueOnce([]);
+    await request(app.getHttpServer())
+      .get('/api/v1/admin/reports/staff-performance?staff_type=field')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
+    getLandlordRevenueReportMock.mockResolvedValueOnce([]);
+    await request(app.getHttpServer())
+      .get('/api/v1/admin/reports/landlord-revenue?owner_type=agency')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
   });
 });
