@@ -56,6 +56,7 @@ function parseCliArgs() {
     options: {
       csv: { type: 'string' },
       'images-dir': { type: 'string' },
+      'avatars-dir': { type: 'string' },
       limit: { type: 'string', default: String(DEFAULT_LIMIT) },
       'photos-per-apartment': {
         type: 'string',
@@ -87,6 +88,7 @@ function parseCliArgs() {
   return {
     csvPath: values.csv ?? process.env.SEED_CSV_PATH,
     imagesDir: values['images-dir'] ?? process.env.SEED_IMAGES_DIR,
+    avatarsDir: values['avatars-dir'] ?? process.env.SEED_AVATARS_DIR,
     limit,
     photosPerApartment,
     dryRun: values['dry-run'],
@@ -190,6 +192,62 @@ function selectPhotosForApartment(pool, aptIndex, count) {
     });
   }
   return chosen;
+}
+
+/**
+ * Loads prepared cat & anime avatar manifest (preferred) or walks raw avatar directories.
+ * @param {string | undefined} avatarsDir
+ */
+function loadAvatarPool(avatarsDir) {
+  /** @type {{ cats: string[], anime: string[] }} */
+  const pool = { cats: [], anime: [] };
+  if (!avatarsDir || !existsSync(avatarsDir)) {
+    return pool;
+  }
+
+  const root = resolve(avatarsDir);
+  const manifestFile = join(root, 'manifest.json');
+  if (existsSync(manifestFile)) {
+    const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+    for (const key of ['cats', 'anime']) {
+      if (Array.isArray(manifest[key])) {
+        pool[key] = manifest[key]
+          .map((rel) => join(root, rel))
+          .filter((p) => existsSync(p));
+      }
+    }
+    return pool;
+  }
+
+  const validExt = new Set(['.webp', '.jpg', '.jpeg', '.png']);
+  /** @param {string} dir */
+  function walk(dir) {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      const st = statSync(full);
+      if (st.isDirectory()) {
+        walk(full);
+      } else if (validExt.has(extname(entry).toLowerCase())) {
+        if (full.toLowerCase().includes('cat')) pool.cats.push(full);
+        else pool.anime.push(full);
+      }
+    }
+  }
+  walk(root);
+  return pool;
+}
+
+function selectAvatarForUser(pool, userIndex) {
+  const preferCats = userIndex % 2 === 0;
+  const primary = preferCats ? pool.cats : pool.anime;
+  const secondary = preferCats ? pool.anime : pool.cats;
+  if (primary.length > 0) {
+    return primary[Math.floor(userIndex / 2) % primary.length];
+  }
+  if (secondary.length > 0) {
+    return secondary[userIndex % secondary.length];
+  }
+  return null;
 }
 
 function buildFallbackSyntheticEgyptRows(count) {
@@ -585,8 +643,10 @@ async function main() {
       `No image files found in --images-dir (${opts.imagesDir ?? 'unset'}). Pass a valid image directory or --skip-cloudinary.`,
     );
   }
+  const avatarPool = loadAvatarPool(opts.avatarsDir);
+  const totalAvatarImages = avatarPool.cats.length + avatarPool.anime.length;
   console.log(
-    `Normalized ${normalizedApts.length} Egyptian apartments (native rental rows: ${normalizedApts.filter((a) => a.is_native_rental).length}). Image pool files found: ${totalPoolImages}.`,
+    `Normalized ${normalizedApts.length} Egyptian apartments (native rental rows: ${normalizedApts.filter((a) => a.is_native_rental).length}). Image pool files: ${totalPoolImages}. Avatar pool files: ${totalAvatarImages} (cats: ${avatarPool.cats.length}, anime: ${avatarPool.anime.length}).`,
   );
 
   const demoPassword = process.env.SEED_DEFAULT_PASSWORD || 'Nuzulna@2026!';
@@ -656,6 +716,7 @@ async function main() {
 
   if (opts.dryRun) {
     const samplePhotos = selectPhotosForApartment(imagePool, 0, opts.photosPerApartment);
+    const sampleAvatar = selectAvatarForUser(avatarPool, 0);
     console.log('\n=== DRY RUN SUMMARY ===');
     console.log({
       users: users.length,
@@ -672,8 +733,10 @@ async function main() {
       rooms: plannedRooms.length,
       listings: plannedListings.length,
       planned_photos: normalizedApts.length * opts.photosPerApartment,
+      planned_avatars: users.length,
       sample_apartment: normalizedApts[0],
       sample_photos: samplePhotos,
+      sample_avatar: sampleAvatar,
     });
     return;
   }
@@ -953,7 +1016,64 @@ async function main() {
       },
     );
 
+    const avatarJobs = [];
+    if (totalAvatarImages > 0 || opts.skipCloudinary) {
+      for (let i = 0; i < users.length; i += 1) {
+        const userId = userIdByUsername.get(users[i].user_name);
+        const filePath = selectAvatarForUser(avatarPool, i);
+        if (useCloudinary && !filePath) continue;
+        avatarJobs.push({ user_id: userId, filePath });
+      }
+    }
+
+    let uploadedAvatars = [];
+    if (avatarJobs.length > 0) {
+      console.log(
+        `Processing ${avatarJobs.length} profile avatars (${useCloudinary ? 'uploading cats & anime to Cloudinary' : 'placeholder URLs'})...`,
+      );
+      uploadedAvatars = await runWithConcurrency(
+        avatarJobs,
+        CLOUDINARY_CONCURRENCY,
+        async (job) => {
+          if (useCloudinary && job.filePath) {
+            const folder = `${baseFolder}/profiles/${job.user_id}`;
+            const uploaded = await uploadToCloudinaryWithRetry(
+              job.filePath,
+              folder,
+              'avatar_0',
+            );
+            return {
+              user_id: job.user_id,
+              profile_picture_url: uploaded.photo_url,
+              profile_picture_public_id: uploaded.public_id,
+            };
+          }
+          const pid = `${baseFolder}/profiles/${job.user_id}/avatar_0`;
+          return {
+            user_id: job.user_id,
+            profile_picture_url: `https://res.cloudinary.com/demo/image/upload/v1/${pid}.webp`,
+            profile_picture_public_id: pid,
+          };
+        },
+      );
+    }
+
     await client.query('BEGIN');
+
+    if (uploadedAvatars.length > 0) {
+      await client.query(
+        `UPDATE profiles p
+         SET profile_picture_url = v.url,
+             profile_picture_public_id = v.pid
+         FROM UNNEST($1::bigint[], $2::text[], $3::text[]) AS v(uid, url, pid)
+         WHERE p.user_id = v.uid`,
+        [
+          uploadedAvatars.map((a) => a.user_id),
+          uploadedAvatars.map((a) => a.profile_picture_url),
+          uploadedAvatars.map((a) => a.profile_picture_public_id),
+        ],
+      );
+    }
 
     for (let i = 0; i < uploadedPhotos.length; i += 200) {
       const batch = uploadedPhotos.slice(i, i + 200);
@@ -1538,6 +1658,7 @@ async function main() {
       users: users.length,
       apartments: apartmentIds.length,
       apartment_photos: uploadedPhotos.length,
+      profile_avatars: uploadedAvatars.length,
       rooms: plannedRooms.length,
       listings: listingRecords.length,
       housing_wanted_posts: 35,

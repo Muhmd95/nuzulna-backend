@@ -159,6 +159,19 @@ jobs:
             exit 1
           fi
 
+      - name: Fetch & convert cat and anime profile avatars to WebP
+        if: ${{ !inputs.skip_cloudinary && !inputs.dry_run }}
+        run: |
+          mkdir -p .seed-cache/avatars-webp
+          if python database/seeds/prepare-avatars.py \
+            --output-dir .seed-cache/avatars-webp \
+            --cats 40 \
+            --anime 40; then
+            echo "SEED_AVATARS_DIR=.seed-cache/avatars-webp" >> "$GITHUB_ENV"
+          else
+            echo "Warning: avatar preparation failed; profiles will be seeded without avatars."
+          fi
+
       - name: Deploy pending SQL migrations to Neon
         if: ${{ !inputs.dry_run }}
         env:
@@ -180,6 +193,9 @@ jobs:
           fi
           if [ -n "${SEED_IMAGES_DIR:-}" ]; then
             ARGS+=(--images-dir "$SEED_IMAGES_DIR")
+          fi
+          if [ -n "${SEED_AVATARS_DIR:-}" ]; then
+            ARGS+=(--avatars-dir "$SEED_AVATARS_DIR")
           fi
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             ARGS+=(--dry-run)
