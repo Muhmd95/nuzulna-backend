@@ -286,4 +286,71 @@ describe('InventoryRepository', () => {
       select: { id: true },
     });
   });
+
+  it('deletes an apartment, returns collected public_ids, and maps missing/contract errors', async () => {
+    const findPhotos = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { public_id: 'nuzulna/apartments/50/apt_1' },
+        { public_id: '  ' },
+        { public_id: 'nuzulna/apartments/50/apt_1' },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ public_id: 'nuzulna/apartments/51/apt_1' }]);
+    const findTourAssets = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          panorama_public_id: 'nuzulna/apartments/50/tour/pano_1',
+          thumbnail_public_id: 'nuzulna/apartments/50/tour/thumb_1',
+        },
+        {
+          panorama_public_id: 'nuzulna/apartments/50/tour/pano_2',
+          thumbnail_public_id: null,
+        },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    const del = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 50n })
+      .mockRejectedValueOnce({ code: 'P2025' })
+      .mockRejectedValueOnce({
+        code: 'P2003',
+        meta: {
+          driverAdapterError: {
+            cause: {
+              originalCode: '23503',
+              constraint: 'fk_contracts_rental_application',
+            },
+          },
+        },
+      });
+
+    const repo = new InventoryRepository({
+      apartment_photos: { findMany: findPhotos },
+      apartment_tour_assets: { findMany: findTourAssets },
+      apartments: { delete: del },
+    } as unknown as PrismaService);
+
+    await expect(repo.deleteApartment(50n)).resolves.toEqual({
+      public_ids: [
+        'nuzulna/apartments/50/apt_1',
+        'nuzulna/apartments/50/tour/pano_1',
+        'nuzulna/apartments/50/tour/thumb_1',
+        'nuzulna/apartments/50/tour/pano_2',
+      ],
+    });
+    expect(del).toHaveBeenNthCalledWith(1, { where: { id: 50n } });
+
+    await expect(repo.deleteApartment(999n)).rejects.toMatchObject({
+      code: 'APARTMENT_NOT_FOUND',
+      category: 'NOT_FOUND',
+    });
+
+    await expect(repo.deleteApartment(51n)).rejects.toMatchObject({
+      code: 'RESOURCE_HAS_ACTIVE_CONTRACTS',
+      category: 'CONFLICT',
+    });
+  });
 });

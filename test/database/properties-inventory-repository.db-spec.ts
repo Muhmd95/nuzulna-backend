@@ -194,6 +194,132 @@ describe('InventoryRepository (PostgreSQL)', () => {
           expect(detail?.apartment_photos).toHaveLength(2);
           expect(apt2.id).toBeGreaterThan(apt1.id);
 
+          // Add a photo without public_id and virtual tour assets on apt1
+          await tx.apartment_photos.create({
+            data: {
+              apartment_id: apt1.id,
+              photo_url: 'https://cdn.example/no-public-id.webp',
+              public_id: null,
+              display_order: 2,
+            },
+          });
+          await tx.apartment_tour_assets.createMany({
+            data: [
+              {
+                apartment_id: apt1.id,
+                node_id: 'living',
+                panorama_url: 'https://cdn.example/pano_living.webp',
+                panorama_public_id: 'nuzulna/apartments/1/tour/pano_living',
+                thumbnail_url: 'https://cdn.example/thumb_living.webp',
+                thumbnail_public_id: 'nuzulna/apartments/1/tour/thumb_living',
+                width: 4096,
+                height: 2048,
+              },
+              {
+                apartment_id: apt1.id,
+                node_id: 'kitchen',
+                panorama_url: 'https://cdn.example/pano_kitchen.webp',
+                panorama_public_id: 'nuzulna/apartments/1/tour/pano_kitchen',
+                thumbnail_url: 'https://cdn.example/pano_kitchen.webp',
+                thumbnail_public_id: null,
+                width: 4096,
+                height: 2048,
+              },
+            ],
+          });
+
+          // Contract restriction: deleting apt2 with an active contract must fail 409 and keep apt2 + photos
+          await repository.createApartmentPhotos({
+            apartmentId: apt2.id,
+            items: [
+              {
+                photoUrl: 'https://cdn.example/apt2.webp',
+                publicId: 'nuzulna/apartments/2/apt2_a',
+                displayOrder: 0,
+              },
+            ],
+          });
+          const apt2Listing = await tx.listings.create({
+            data: {
+              apartment_id: apt2.id,
+              title: 'Contracted apt',
+              rental_mode: 'whole',
+              description: 'Test',
+              rent: 5000,
+              deposit: 5000,
+            },
+            select: { id: true },
+          });
+          const tenantSuffix = unique('inv_tenant');
+          const tenantUser = await tx.users.create({
+            data: {
+              user_name: tenantSuffix,
+              email: `${tenantSuffix}@example.test`,
+              national_id: uniqueNationalId(),
+              role_type: 'standard',
+              account_status: 'active',
+            },
+            select: { user_id: true },
+          });
+          const application = await tx.rental_applications.create({
+            data: {
+              user_id: tenantUser.user_id,
+              listing_id: apt2Listing.id,
+              status: 'approved',
+              requested_start: new Date('2026-12-10T00:00:00.000Z'),
+              requested_end: new Date('2027-06-10T00:00:00.000Z'),
+            },
+            select: { id: true },
+          });
+          await tx.contracts.create({
+            data: {
+              rental_application_id: application.id,
+              planned_start: new Date('2026-12-10T00:00:00.000Z'),
+              planned_end: new Date('2027-06-10T00:00:00.000Z'),
+              deposit_amount: 5000,
+              agreed_rent: 5000,
+              contract_terms: 'Standard lease',
+            },
+          });
+
+          await tx.$executeRawUnsafe('SAVEPOINT delete_contracted_apt');
+          await expect(
+            repository.deleteApartment(apt2.id),
+          ).rejects.toMatchObject({
+            code: 'RESOURCE_HAS_ACTIVE_CONTRACTS',
+            category: 'CONFLICT',
+          });
+          await tx.$executeRawUnsafe(
+            'ROLLBACK TO SAVEPOINT delete_contracted_apt',
+          );
+          expect(await repository.findApartmentPhotos(apt2.id)).toHaveLength(1);
+
+          // Deleting apt1 succeeds, cascades child rows, and returns all unique non-null public_ids
+          const deletedApt1 = await repository.deleteApartment(apt1.id);
+          expect([...deletedApt1.public_ids].sort()).toEqual(
+            [
+              'nuzulna/apartments/1/a',
+              'nuzulna/apartments/1/b',
+              'nuzulna/apartments/1/tour/pano_kitchen',
+              'nuzulna/apartments/1/tour/pano_living',
+              'nuzulna/apartments/1/tour/thumb_living',
+            ].sort(),
+          );
+          expect(await repository.apartmentExists(apt1.id)).toBe(false);
+          expect(await repository.findApartmentPhotos(apt1.id)).toEqual([]);
+          expect(
+            await tx.apartment_tour_assets.findMany({
+              where: { apartment_id: apt1.id },
+            }),
+          ).toEqual([]);
+
+          await expect(
+            repository.deleteApartment(apt1.id),
+          ).rejects.toMatchObject({
+            code: 'APARTMENT_NOT_FOUND',
+            category: 'NOT_FOUND',
+          });
+
           throw new RollbackTransactionSignal();
         },
         { maxWait: 10_000, timeout: 30_000 },

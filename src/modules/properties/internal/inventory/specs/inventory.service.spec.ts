@@ -3,6 +3,7 @@ import type { Logger } from 'nestjs-pino';
 import { Prisma } from '../../../../../generated/prisma/client.js';
 import type { CloudinaryService } from '../../../../../platform/cloudinary/cloudinary.service.js';
 import type { MulterUploadedFile } from '../../../../../platform/cloudinary/cloudinary.types.js';
+import { DomainError } from '../../../../../shared/errors/index.js';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
 import type { InventoryRepository } from '../inventory.repository.js';
 import { InventoryService } from '../inventory.service.js';
@@ -267,6 +268,78 @@ describe('InventoryService', () => {
       service.deleteApartmentPhoto(LANDLORD, '50', '8'),
     ).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalled();
+  });
+
+  it('cleans up photo and tour assets in batches when deleting an apartment', async () => {
+    const { service, repositoryMock, cloudinaryMock, warn } = createSut();
+    repositoryMock.findApartmentAccessInfo.mockResolvedValue({
+      id: 50n,
+      landlord_id: 10n,
+    });
+
+    // 1. 101 unique assets (plus a duplicate and blank) -> chunked into [100, 1]
+    const manyIds = Array.from(
+      { length: 101 },
+      (_, idx) => `nuzulna/apartments/50/img_${idx + 1}`,
+    );
+    repositoryMock.deleteApartment.mockResolvedValueOnce({
+      public_ids: [...manyIds, manyIds[0]!, '   '],
+    });
+    cloudinaryMock.deleteImages.mockResolvedValueOnce({ items: [] });
+    cloudinaryMock.deleteImage.mockResolvedValueOnce({
+      public_id: manyIds[100]!,
+      deleted: true,
+      result: 'ok',
+    });
+
+    await expect(
+      service.deleteApartment(LANDLORD, '50'),
+    ).resolves.toBeUndefined();
+    expect(cloudinaryMock.deleteImages).toHaveBeenCalledTimes(1);
+    expect(cloudinaryMock.deleteImages).toHaveBeenCalledWith(
+      manyIds.slice(0, 100),
+      { invalidate: true },
+    );
+    expect(cloudinaryMock.deleteImage).toHaveBeenCalledWith({
+      publicId: manyIds[100],
+      invalidate: true,
+    });
+
+    // 2. Best-effort cleanup: Cloudinary failure after DB delete logs warning without failing
+    repositoryMock.deleteApartment.mockResolvedValueOnce({
+      public_ids: [
+        'nuzulna/apartments/50/apt_1',
+        'nuzulna/apartments/50/tour/pano_1',
+      ],
+    });
+    cloudinaryMock.deleteImages.mockRejectedValueOnce(new Error('CDN timeout'));
+
+    await expect(
+      service.deleteApartment(LANDLORD, '50'),
+    ).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+
+    // 3. Conflict / failure during DB delete must NOT clean up Cloudinary assets
+    vi.clearAllMocks();
+    repositoryMock.findApartmentAccessInfo.mockResolvedValue({
+      id: 50n,
+      landlord_id: 10n,
+    });
+    repositoryMock.deleteApartment.mockRejectedValueOnce(
+      DomainError.conflict(
+        'RESOURCE_HAS_ACTIVE_CONTRACTS',
+        'Cannot delete apartment while contracts exist.',
+      ),
+    );
+
+    await expect(service.deleteApartment(LANDLORD, '50')).rejects.toMatchObject(
+      {
+        code: 'RESOURCE_HAS_ACTIVE_CONTRACTS',
+        category: 'CONFLICT',
+      },
+    );
+    expect(cloudinaryMock.deleteImage).not.toHaveBeenCalled();
+    expect(cloudinaryMock.deleteImages).not.toHaveBeenCalled();
   });
 
   it('verifies landlord apartment ownership for PropertiesFacade', async () => {

@@ -2,7 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
 import type { Prisma } from '../../../../generated/prisma/client.js';
 import { CloudinaryService } from '../../../../platform/cloudinary/cloudinary.service.js';
-import type { MulterUploadedFile } from '../../../../platform/cloudinary/cloudinary.types.js';
+import {
+  MAX_BATCH_DELETE_ASSETS,
+  type MulterUploadedFile,
+} from '../../../../platform/cloudinary/cloudinary.types.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type {
   AuthenticatedUser,
@@ -318,10 +321,15 @@ export class InventoryService {
       'write',
     );
 
-    await this.repository.deleteApartment(apartmentId);
+    const deleted = await this.repository.deleteApartment(apartmentId);
+    await this.cleanupCloudinaryAssets(deleted.public_ids);
 
     this.logger.log(
-      { actorId: actorId.toString(), apartmentId: apartmentIdRaw },
+      {
+        actorId: actorId.toString(),
+        apartmentId: apartmentIdRaw,
+        cleanedAssetsCount: deleted.public_ids.length,
+      },
       'Apartment deleted',
     );
   }
@@ -774,26 +782,43 @@ export class InventoryService {
   private async cleanupCloudinaryAssets(
     publicIds: readonly string[],
   ): Promise<void> {
-    if (publicIds.length === 0) {
+    const uniquePublicIds = Array.from(
+      new Set(
+        publicIds
+          .map((publicId) => publicId.trim())
+          .filter((publicId) => publicId.length > 0),
+      ),
+    );
+    if (uniquePublicIds.length === 0) {
       return;
     }
 
-    try {
-      if (publicIds.length === 1 && publicIds[0]) {
-        await this.cloudinary.deleteImage({
-          publicId: publicIds[0],
-          invalidate: true,
-        });
-      } else {
-        await this.cloudinary.deleteImages(publicIds, { invalidate: true });
-      }
-    } catch (error: unknown) {
-      // The database transaction is already consistent; a remote orphan is preferable
-      // to failing the HTTP request on cleanup.
-      this.logger.warn(
-        { err: error, publicIds },
-        'Failed to clean up Cloudinary apartment photo asset(s)',
+    for (
+      let offset = 0;
+      offset < uniquePublicIds.length;
+      offset += MAX_BATCH_DELETE_ASSETS
+    ) {
+      const batch = uniquePublicIds.slice(
+        offset,
+        offset + MAX_BATCH_DELETE_ASSETS,
       );
+      try {
+        if (batch.length === 1 && batch[0]) {
+          await this.cloudinary.deleteImage({
+            publicId: batch[0],
+            invalidate: true,
+          });
+        } else {
+          await this.cloudinary.deleteImages(batch, { invalidate: true });
+        }
+      } catch (error: unknown) {
+        // The database transaction is already consistent; a remote orphan is preferable
+        // to failing the HTTP request on cleanup.
+        this.logger.warn(
+          { err: error, publicIds: batch },
+          'Failed to clean up Cloudinary apartment asset(s)',
+        );
+      }
     }
   }
 
