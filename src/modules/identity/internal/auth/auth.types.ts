@@ -105,6 +105,21 @@ export interface ResetPasswordRecord {
   readonly user_id: bigint;
 }
 
+export interface PasswordCredentialsRecord {
+  readonly user_id: bigint;
+  readonly account_status: account_status;
+  readonly user_credentials: {
+    readonly password_hash: string;
+  } | null;
+}
+
+export interface UpdateUserPasswordHashInput {
+  readonly userId: bigint;
+  readonly expectedPasswordHash: string;
+  readonly newPasswordHash: string;
+  readonly changedAt: Date;
+}
+
 export interface LoginCredentialsRecord {
   readonly user_id: bigint;
   readonly user_name: string;
