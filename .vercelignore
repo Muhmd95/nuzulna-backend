@@ -1,0 +1,20 @@
+# Exclude non-runtime files from Vercel uploads and build context
+.git
+.github
+.agents
+.vscode
+.idea
+.env
+.env.*
+!.env.example
+.seed-cache
+coverage
+database
+docs
+test
+prisma/dbml
+src/**/*.spec.ts
+vitest.config*.ts
+*.md
+*.tsbuildinfo
+*.log
