@@ -33,6 +33,7 @@ import {
 } from './domain/auth-crypto.js';
 import { AccountStatus, UserRoleType } from './domain/identity.enums.js';
 import {
+  type ChangePasswordDto,
   type ForgotPasswordDto,
   ListSessionsResponseDto,
   type LoginDto,
@@ -661,6 +662,58 @@ export class AuthenticationService {
     this.logger.log(
       { userId: result.user_id.toString() },
       'User password reset; active sessions revoked',
+    );
+    return this.getClearSessionCookieOptions();
+  }
+
+  async changePassword(
+    user: AuthenticatedUser,
+    dto: ChangePasswordDto,
+  ): Promise<ClearSessionCookieOptions> {
+    const userId = parseBigIntUserId(user.userId);
+    const record =
+      await this.repository.findPasswordCredentialsByUserId(userId);
+
+    if (
+      !record ||
+      (record.account_status !== AccountStatus.ACTIVE &&
+        record.account_status !== AccountStatus.INCOMPLETE_PROFILE)
+    ) {
+      throw DomainError.forbidden(
+        'ACCOUNT_UNAVAILABLE',
+        'This account is not allowed to change its password.',
+      );
+    }
+
+    if (!record.user_credentials) {
+      throw DomainError.validation(
+        'PASSWORD_LOGIN_UNAVAILABLE',
+        'Password authentication is not configured for this account.',
+      );
+    }
+
+    const passwordMatches = await verifyPassword(
+      dto.current_password,
+      record.user_credentials.password_hash,
+    );
+    if (!passwordMatches) {
+      throw DomainError.unauthorized(
+        'INVALID_CURRENT_PASSWORD',
+        'Current password is incorrect.',
+      );
+    }
+
+    const newPasswordHash = await hashPassword(dto.new_password);
+    await this.repository.updateUserPasswordHash({
+      userId,
+      expectedPasswordHash: record.user_credentials.password_hash,
+      newPasswordHash,
+      changedAt: new Date(),
+    });
+
+    this.logger.log(
+      { userId: user.userId },
+      'User password changed; active sessions revoked',
     );
     return this.getClearSessionCookieOptions();
   }

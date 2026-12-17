@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ChangePasswordSchema,
   RegisterSchema,
   SessionCredentialsSchema,
   SessionIdParamSchema,
@@ -137,6 +138,45 @@ describe('Auth DTO schemas', () => {
       expect(
         SessionIdParamSchema.safeParse({ sessionId: 'not-a-uuid' }).success,
       ).toBe(false);
+    });
+  });
+
+  describe('ChangePasswordSchema', () => {
+    it('accepts distinct current and new passwords meeting length bounds', () => {
+      const result = ChangePasswordSchema.safeParse({
+        current_password: 'OldPassword123!',
+        new_password: 'NewPassword123!',
+      });
+
+      expect(result.success).toBe(true);
+    });
+
+    it('rejects empty current_password or short new_password', () => {
+      expect(
+        ChangePasswordSchema.safeParse({
+          current_password: '',
+          new_password: 'NewPassword123!',
+        }).success,
+      ).toBe(false);
+
+      expect(
+        ChangePasswordSchema.safeParse({
+          current_password: 'OldPassword123!',
+          new_password: 'short',
+        }).success,
+      ).toBe(false);
+    });
+
+    it('rejects new_password identical to current_password with path on new_password', () => {
+      const result = ChangePasswordSchema.safeParse({
+        current_password: 'SamePassword123!',
+        new_password: 'SamePassword123!',
+      });
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]?.path).toEqual(['new_password']);
+      }
     });
   });
 });

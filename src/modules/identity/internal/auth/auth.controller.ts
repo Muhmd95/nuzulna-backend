@@ -33,6 +33,7 @@ import {
   SESSION_ID_COOKIE_NAME,
 } from './domain/auth-crypto.js';
 import {
+  ChangePasswordDto,
   ForgotPasswordDto,
   ListSessionsResponseDto,
   LoginDto,
@@ -427,6 +428,47 @@ export class AuthenticationController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     const clearOptions = await this.service.revokeAllOwnSessions(user.userId);
+    this.clearSessionCookies(res, clearOptions);
+  }
+
+  @Post('auth/change-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Change current user password',
+    description:
+      'Verifies the current password, updates the stored password hash, revokes all active sessions via database trigger, and clears auth cookies.',
+  })
+  @ApiBody({ type: ChangePasswordDto })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Password changed and all active sessions revoked',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description:
+      'Validation failed (e.g. weak or identical new password) or password login unavailable',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description:
+      'Missing/invalid Bearer access token or incorrect current password',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Account is suspended, deleted, or unavailable',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description:
+      'Account state or credentials changed concurrently; please retry',
+  })
+  async changePassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ChangePasswordDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const clearOptions = await this.service.changePassword(user, dto);
     this.clearSessionCookies(res, clearOptions);
   }
 
