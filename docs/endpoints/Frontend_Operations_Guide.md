@@ -69,7 +69,7 @@ Keep the landing dashboard focused on **3 simple overview sections**. Every sect
 ### 2.2 Assignments List & Detail Drawer (`/moderator/assignments`)
 
 - **Filter Bar:** `concern_code`, `work_status`, `priority`, `staff_id`, `mine` (toggle: *"Created by me"*), `active` (toggle: *"Open tasks only"*), `needs_reassign` (toggle: *"Declined / No-show"*), `scheduled_from`, `scheduled_to`.
-- **Pagination:** Infinite scroll or **"Load More"** button using `next_cursor` (`after_created_at`, `after_assignment_id`) when `has_more === true`.
+- **Pagination:** Infinite scroll or **"Load More"** button using `next_cursor` (`after_created_at`, `after_id`) when `has_more === true`.
 - **Detail Drawer / Page:**
   - Displays assignment metadata, assignee info, timestamps, and `row_version`.
   - **Actions (when not terminal):**
@@ -296,17 +296,17 @@ export interface AssignmentDetailResponse extends AssignmentItem {
 
 export interface AssignmentKeysetCursor {
   after_created_at: string;
-  after_assignment_id: string;
+  after_id: string;
 }
 
 export interface EventKeysetCursor {
   after_occurred_at: string;
-  after_event_id: string;
+  after_id: string;
 }
 
 export interface StaffKeysetCursor {
   after_created_at: string;
-  after_staff_id: string;
+  after_id: string;
 }
 
 export interface KeysetPage<TItem, TCursor> {
@@ -427,7 +427,7 @@ Lists staff for dispatch and directory views (backed by `v_moderator_staff_direc
   - `concern_code`: `ConcernCode` (optional — auto-filters to matching `staff_type`)
   - `search`: `string` (matches `user_name`, `display_name`, `job_title`)
   - `available_start` & `available_end`: paired ISO UTC strings (optional — computes `is_available_in_window` and `conflicting_slots_count`)
-  - `after_created_at` & `after_staff_id` (paired keyset cursor for `(created_at DESC, staff_id DESC)`), `limit` (`1–100`, default `20`)
+  - `after_created_at` & `after_id` (paired keyset cursor for `(created_at DESC, staff_id DESC)`), `limit` (`1–50`, default `20`)
 - **Response (`200 OK`):**
   ```json
   {
@@ -525,7 +525,7 @@ Lists assignments with filters and keyset pagination.
   - `active`: `boolean` (`true` filters `assigned`, `accepted`, `in_progress`)
   - `needs_reassign`: `boolean` (`true` filters `declined`, `no_show`)
   - `scheduled_from`, `scheduled_to`: ISO UTC datetimes
-  - `after_created_at`, `after_assignment_id`, `limit` (`1–100`, default `20`)
+  - `after_created_at`, `after_id`, `limit` (`1–50`, default `20`)
 - **Response (`200 OK`):** `KeysetPage<AssignmentItem, AssignmentKeysetCursor>`
 
 ---
@@ -595,7 +595,7 @@ Cancels any non-terminal assignment with a mandatory reason.
 Returns the append-only lifecycle audit timeline for an assignment.
 
 - **Allowed roles:** `moderator`, `staff` (own assignment only)
-- **Query Params:** `after_occurred_at`, `after_event_id`, `limit` (`1–100`, default `20`)
+- **Query Params:** `after_occurred_at`, `after_id`, `limit` (`1–50`, default `20`)
 - **Response (`200 OK`):**
   ```json
   {
@@ -625,7 +625,7 @@ Returns the append-only lifecycle audit timeline for an assignment.
 Lists assignments assigned to the authenticated staff user.
 
 - **Allowed roles:** `staff`
-- **Query Params:** `work_status`, `priority`, `concern_code`, `active` (`boolean`), `scheduled_from`, `scheduled_to`, `after_created_at`, `after_assignment_id`, `limit` (`1–100`, default `20`)
+- **Query Params:** `work_status`, `priority`, `concern_code`, `active` (`boolean`), `scheduled_from`, `scheduled_to`, `after_created_at`, `after_id`, `limit` (`1–50`, default `20`)
 - **Response (`200 OK`):** `KeysetPage<AssignmentItem, AssignmentKeysetCursor>`
 
 ---
@@ -676,7 +676,7 @@ Returns the authenticated staff member's own scheduled assignment slots inside a
    - Always read `row_version` from the currently displayed assignment and pass it in `PATCH`, `reassign`, `cancel`, and every staff lifecycle action.
    - If the backend returns `409 ASSIGNMENT_VERSION_CONFLICT`, show a toast (*"This task was updated by someone else. Refreshing latest data..."*) and re-fetch `GET /operations/assignments/:assignmentId`.
 2. **Paired Keyset Pagination Cursors:**
-   - Send `after_created_at` **and** `after_assignment_id` together (or `after_occurred_at` **and** `after_event_id` for events). Sending only one fails with `400 VALIDATION_ERROR`.
+   - Send `after_created_at` **and** `after_id` together (or `after_occurred_at` **and** `after_id` for events). Sending only one fails with `400 VALIDATION_ERROR`.
    - Always clear `next_cursor` and reset `items` to `[]` whenever any filter or sort parameter changes.
 3. **Smart Staff Picker:**
    - When opening the Assign or Reassign modal for a given `concern_code`, call `GET /operations/staff?concern_code=${concernCode}&status=active` (and pass `available_start` + `available_end` if a schedule slot is entered).
@@ -779,7 +779,7 @@ export const operationsApi = {
     available_start?: string;
     available_end?: string;
     after_created_at?: string;
-    after_staff_id?: string;
+    after_id?: string;
     limit?: number;
   } = {}) =>
     apiFetch(`/operations/staff${buildQuery(params)}`).then((r) =>
@@ -826,7 +826,7 @@ export const operationsApi = {
     scheduled_from?: string;
     scheduled_to?: string;
     after_created_at?: string;
-    after_assignment_id?: string;
+    after_id?: string;
     limit?: number;
   } = {}) =>
     apiFetch(`/operations/assignments${buildQuery(params)}`).then((r) =>
@@ -858,7 +858,7 @@ export const operationsApi = {
 
   listAssignmentEvents: (
     assignmentId: string,
-    params: { after_occurred_at?: string; after_event_id?: string; limit?: number } = {},
+    params: { after_occurred_at?: string; after_id?: string; limit?: number } = {},
   ) =>
     apiFetch(`/operations/assignments/${assignmentId}/events${buildQuery(params)}`).then((r) =>
       parseJson<KeysetPage<AssignmentEventItem, EventKeysetCursor>>(r),
@@ -872,7 +872,7 @@ export const operationsApi = {
     scheduled_from?: string;
     scheduled_to?: string;
     after_created_at?: string;
-    after_assignment_id?: string;
+    after_id?: string;
     limit?: number;
   } = {}) =>
     apiFetch(`/operations/me/assignments${buildQuery(params)}`).then((r) =>

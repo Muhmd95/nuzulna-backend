@@ -47,7 +47,7 @@ flowchart TD
    - On `PATCH /discovery/posts/:postId`, send `null` explicitly to clear optional fields. Note that `UpdatePostDto` uses `.strict()`, so never send unknown keys.
 3. **Paired Keyset Pagination Cursors:**
    - `GET /discovery/search`: `(after_published_at, after_id)` (`limit` `1–50`, default `20`).
-   - `GET /discovery/matching`: `(after_created_at, after_user_id)` (`limit` `1–50`, default `20`).
+   - `GET /discovery/matching`: `(after_created_at, after_id)` (`limit` `1–50`, default `20`).
    - `GET /discovery/posts*` & `proposals*`: `(after_created_at, after_id)` (`limit` `1–50`, default `20`).
    - Always reset `next_cursor` when filters change, and always send both cursor fields together.
 4. **Amenity Filter Formatting:** `GET /discovery/search` accepts `amenity_ids` either comma-separated (`?amenity_ids=1,2,3`) or repeated (`?amenity_ids=1&amenity_ids=2`), max `20` unique IDs.
@@ -144,7 +144,7 @@ export interface MatchPersonItem {
 
 export interface MatchPeopleResponse {
   items: MatchPersonItem[];
-  next_cursor: { after_created_at: string; after_user_id: string } | null;
+  next_cursor: { after_created_at: string; after_id: string } | null;
   has_more: boolean;
 }
 

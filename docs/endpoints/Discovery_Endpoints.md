@@ -132,7 +132,7 @@ flowchart TD
 - `language` (`english` | `arabic`)
 - `location`, `workplace` (string, `1..150`, trimmed)
 - `q` (string, `1..150`, trimmed; case-insensitive substring across `display_name`, `location`, `workplace`, `about`)
-- `after_created_at` (ISO-8601 UTC datetime), `after_user_id` (`^[1-9]\d*$`), `limit` (`1..50`, default `20`; paired cursor refinement).
+- `after_created_at` (ISO-8601 UTC datetime), `after_id` (`^[1-9]\d*$`), `limit` (`1..50`, default `20`; paired cursor refinement).
 
 ### Compatibility Scoring & Response (`200 OK`)
 
@@ -144,7 +144,7 @@ flowchart TD
   - If the caller has no profile or `comparableCount === 0`, returns `compatibility_score: null` and `matched_preferences: []`. Otherwise `compatibility_score = Math.round((matchedCount / comparableCount) * 100)`.
 - **Response `{ items, next_cursor, has_more }`:**
   - Each item exposes `user_id`, `display_name`, `first_name`, `second_name`, `about`, `location`, `is_public`, `profile_picture_url`, `open_to_housemates`, `ok_with_smoking`, `ok_with_pets`, `ok_with_guests`, `ok_with_late_hours`, `workplace`, `rating_value`, `profile_languages`, `compatibility_score`, `matched_preferences`, `created_at`, `updated_at`.
-  - `next_cursor`: `{ after_created_at, after_user_id } | null`, plus `has_more` (`boolean`).
+  - `next_cursor`: `{ after_created_at, after_id } | null`, plus `has_more` (`boolean`).
 
 ---
 
@@ -304,7 +304,7 @@ flowchart TD
 | Proposal rent | `proposed_rent` sourced live from `listing.rent` (`>= 0`, `chk_listings_rent`) | `ProposalsService` + `PropertiesFacade` |
 | Proposal prerequisites | Post must be `open`; listing must be `published` and owned by caller landlord | `ProposalsService` (`PostsService`, `PropertiesFacade`) |
 | Active proposal uniqueness | At most one non-withdrawn proposal per `(post_id, listing_id)` | DB partial index `uq_accommodation_proposals_active_post_listing` (`409 PROPOSAL_ALREADY_EXISTS`) |
-| Keyset cursor pairing | `after_published_at`+`after_id` or `after_created_at`+`after_id`/`after_user_id` must be paired | Zod `.refine(...)` (`400`) |
+| Keyset cursor pairing | `after_published_at`+`after_id` or `after_created_at`+`after_id` must be paired | Zod `.refine(...)` (`400`) |
 
 ---
 
@@ -329,7 +329,7 @@ All 7 collection endpoints use **keyset pagination** (no `LIMIT/OFFSET`):
   ```
 - **Matching (`GET /discovery/matching`):** Ordered by `(created_at DESC, user_id DESC)`. Pass `next_cursor` as:
   ```text
-  ?limit=20&after_created_at=2026-12-12T10:00:00.000Z&after_user_id=108
+  ?limit=20&after_created_at=2026-12-12T10:00:00.000Z&after_id=108
   ```
 - **Posts & Proposals (`GET /discovery/posts`, `/discovery/posts/me`, `/discovery/proposals/me`, `/discovery/posts/me/:postId/proposals`, `/discovery/posts/:postId/proposals`):** Ordered by `(created_at DESC, id DESC)`. Pass `next_cursor` as:
   ```text
