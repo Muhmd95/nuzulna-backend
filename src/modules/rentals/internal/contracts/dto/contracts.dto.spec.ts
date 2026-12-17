@@ -90,21 +90,21 @@ describe('Contracts DTO schemas', () => {
 
     expect(
       ListContractEventsQuerySchema.safeParse({
-        after_event_id: '9',
+        after_id: '9',
       }).success,
     ).toBe(false);
 
     expect(
       ListContractEventsQuerySchema.safeParse({
         after_event_time: '2027-01-01T00:00:00.000Z',
-        after_event_id: '9',
+        after_id: '9',
         limit: '50',
       }),
     ).toMatchObject({
       success: true,
       data: {
         after_event_time: '2027-01-01T00:00:00.000Z',
-        after_event_id: '9',
+        after_id: '9',
         limit: 50,
       },
     });

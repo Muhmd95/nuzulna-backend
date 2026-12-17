@@ -479,17 +479,14 @@ function parseKeysetCursor(query: {
 
 function parseEventKeysetCursor(query: {
   readonly after_event_time?: string | undefined;
-  readonly after_event_id?: string | undefined;
+  readonly after_id?: string | undefined;
 }): EventKeysetCursorInput | undefined {
-  if (
-    query.after_event_time === undefined ||
-    query.after_event_id === undefined
-  ) {
+  if (query.after_event_time === undefined || query.after_id === undefined) {
     return undefined;
   }
   return {
     afterEventTime: new Date(query.after_event_time),
-    afterEventId: parseBigIntId(query.after_event_id, 'after_event_id'),
+    afterEventId: parseBigIntId(query.after_id, 'after_id'),
   };
 }
 
@@ -508,14 +505,14 @@ function toNextCursorDto(cursor: KeysetCursorInput | null): {
 
 function toEventNextCursorDto(cursor: EventKeysetCursorInput | null): {
   readonly after_event_time: string;
-  readonly after_event_id: string;
+  readonly after_id: string;
 } | null {
   if (!cursor) {
     return null;
   }
   return {
     after_event_time: cursor.afterEventTime.toISOString(),
-    after_event_id: cursor.afterEventId.toString(),
+    after_id: cursor.afterEventId.toString(),
   };
 }
 

@@ -266,7 +266,7 @@ describe('ContractsService', () => {
       ],
       next_cursor: {
         after_event_time: eventTime.toISOString(),
-        after_event_id: '9',
+        after_id: '9',
       },
       has_more: true,
     });

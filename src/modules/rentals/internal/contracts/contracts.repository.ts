@@ -9,6 +9,7 @@ import {
 } from '../../../../platform/database/prisma-error.mapper.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import { toKeysetPage } from '../../../../shared/schemas/common.schemas.js';
 import { throwIfOperationsPgRaiseError } from '../../../operations/public/operations-pg-error.js';
 import type {
   CheckAvailabilityInput,
@@ -417,17 +418,11 @@ function buildEventKeysetWhere(cursor: EventKeysetCursorInput): {
 function toCreatedAtKeysetPageResult<
   TRecord extends { readonly created_at: Date; readonly id: bigint },
 >(rows: readonly TRecord[], limit: number): KeysetPageResult<TRecord> {
-  const hasMore = rows.length > limit;
-  const items = hasMore ? rows.slice(0, limit) : rows;
-  const lastItem = items[items.length - 1];
-
-  return {
-    items,
-    nextCursor:
-      hasMore && lastItem
-        ? { afterCreatedAt: lastItem.created_at, afterId: lastItem.id }
-        : null,
-  };
+  const page = toKeysetPage(rows, limit, (lastItem) => ({
+    afterCreatedAt: lastItem.created_at,
+    afterId: lastItem.id,
+  }));
+  return { items: page.items, nextCursor: page.nextCursor };
 }
 
 function toEventKeysetPageResult<
@@ -436,20 +431,11 @@ function toEventKeysetPageResult<
   rows: readonly TRecord[],
   limit: number,
 ): KeysetPageResult<TRecord, EventKeysetCursorInput> {
-  const hasMore = rows.length > limit;
-  const items = hasMore ? rows.slice(0, limit) : rows;
-  const lastItem = items[items.length - 1];
-
-  return {
-    items,
-    nextCursor:
-      hasMore && lastItem
-        ? {
-            afterEventTime: lastItem.event_time,
-            afterEventId: lastItem.event_id,
-          }
-        : null,
-  };
+  const page = toKeysetPage(rows, limit, (lastItem) => ({
+    afterEventTime: lastItem.event_time,
+    afterEventId: lastItem.event_id,
+  }));
+  return { items: page.items, nextCursor: page.nextCursor };
 }
 
 function mapContractsPersistenceError(error: unknown): never {
