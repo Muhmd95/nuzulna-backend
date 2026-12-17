@@ -31,14 +31,7 @@ async function bootstrap() {
   }
 
   app.enableShutdownHooks();
-  if (process.env.VERCEL === '1') {
-    await app.listen(config.port);
-  } else {
-    await app.listen(config.port, config.host);
-  }
+  await app.listen(config.port, config.host);
 }
 
-void bootstrap().catch((error: unknown) => {
-  console.error('Failed to bootstrap NestJS application:', error);
-  process.exit(1);
-});
+await bootstrap();

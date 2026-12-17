@@ -1,6 +1,5 @@
 node_modules/
 dist/
-.vercel/
 coverage/
 .env
 .env.*
@@ -17,6 +16,3 @@ __pycache__/
 *.py[cod]
 
 /src/generated/prisma
-
-.vercel
-.env*

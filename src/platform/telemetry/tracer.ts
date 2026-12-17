@@ -19,13 +19,8 @@ export function initTracer(): NodeSDK | null {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const logSpansToConsole = process.env.OTEL_LOG_SPANS === 'true';
 
-  // Do not export telemetry in test environment, or on Vercel when no exporter is configured
-  // (avoids monkey-patching http.Server.listen and holding unbounded spans in serverless memory).
-  if (
-    (nodeEnv === 'test' || process.env.VERCEL === '1') &&
-    !endpoint &&
-    !logSpansToConsole
-  ) {
+  // Do not export telemetry in test environment or when endpoint is not configured
+  if (nodeEnv === 'test' && !endpoint) {
     return null;
   }
 

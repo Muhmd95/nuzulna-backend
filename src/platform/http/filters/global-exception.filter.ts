@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { Logger } from 'nestjs-pino';
-import { ThrottlerException } from '../../rate-limit/app-throttler.guard.js';
+import { ThrottlerException } from '@nestjs/throttler';
 import { trace } from '@opentelemetry/api';
 import { ZodValidationException } from 'nestjs-zod';
 import type { ZodError } from 'zod';
