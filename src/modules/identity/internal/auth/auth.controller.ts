@@ -458,6 +458,11 @@ export class AuthenticationController {
     status: HttpStatus.FORBIDDEN,
     description: 'Account is suspended, deleted, or unavailable',
   })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description:
+      'Account state or credentials changed concurrently; please retry',
+  })
   async changePassword(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: ChangePasswordDto,

@@ -8,6 +8,7 @@ import { AppModule } from './../src/app.module.js';
 import { ManagementRepository } from '../src/modules/admin/internal/management/management.repository.js';
 import { DashboardRepository } from '../src/modules/admin/internal/dashboard/dashboard.repository.js';
 import { AuthenticationRepository } from '../src/modules/identity/internal/auth/auth.repository.js';
+import { hashPassword } from '../src/modules/identity/internal/auth/domain/auth-crypto.js';
 import { UsersRepository } from '../src/modules/identity/internal/users/users.repository.js';
 import { AssignmentsRepository } from '../src/modules/operations/internal/assignments/assignments.repository.js';
 import { SchedulesRepository } from '../src/modules/operations/internal/schedules/schedules.repository.js';
@@ -422,6 +423,202 @@ describe('Me Sessions (e2e)', () => {
         ? revokeAllCookies.join(';')
         : (revokeAllCookies ?? ''),
     ).toContain('refresh_token=;');
+  });
+});
+
+describe('Change Password (e2e)', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+  const findPasswordCredentialsByUserIdMock = vi.fn();
+  const updateUserPasswordHashMock = vi.fn();
+
+  beforeEach(async () => {
+    findPasswordCredentialsByUserIdMock.mockReset();
+    updateUserPasswordHashMock.mockReset();
+
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(AuthenticationRepository)
+      .useValue({
+        findPasswordCredentialsByUserId: findPasswordCredentialsByUserIdMock,
+        updateUserPasswordHash: updateUserPasswordHashMock,
+      })
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    configureHttp(app);
+    await app.init();
+    jwtService = app.get(JwtService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('rejects unauthenticated POST /api/v1/auth/change-password with 401 MISSING_ACCESS_TOKEN', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/change-password')
+      .send({
+        current_password: 'OldPassword123!',
+        new_password: 'NewPassword456!',
+      })
+      .expect(401);
+
+    expect(res.body).toMatchObject({
+      statusCode: 401,
+      errorCode: 'MISSING_ACCESS_TOKEN',
+    });
+  });
+
+  it('rejects invalid payloads (weak or identical new_password) with 400 VALIDATION_ERROR', async () => {
+    const token = await jwtService.signAsync({
+      sub: '42',
+      user_id: '42',
+      session_id: '11111111-1111-4111-8111-111111111111',
+      roles: ['standard'],
+    });
+
+    const identicalRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        current_password: 'SamePassword123!',
+        new_password: 'SamePassword123!',
+      })
+      .expect(400);
+
+    expect(identicalRes.body).toMatchObject({
+      statusCode: 400,
+      errorCode: 'VALIDATION_ERROR',
+    });
+
+    const weakRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        current_password: 'OldPassword123!',
+        new_password: 'short',
+      })
+      .expect(400);
+
+    expect(weakRes.body).toMatchObject({
+      statusCode: 400,
+      errorCode: 'VALIDATION_ERROR',
+    });
+  });
+
+  it('rejects wrong current_password with 401 INVALID_CURRENT_PASSWORD', async () => {
+    const currentHash = await hashPassword('OldPassword123!');
+    findPasswordCredentialsByUserIdMock.mockResolvedValueOnce({
+      user_id: 42n,
+      account_status: 'active',
+      user_credentials: { password_hash: currentHash },
+    });
+
+    const token = await jwtService.signAsync({
+      sub: '42',
+      user_id: '42',
+      session_id: '11111111-1111-4111-8111-111111111111',
+      roles: ['standard'],
+    });
+
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        current_password: 'WrongPassword123!',
+        new_password: 'NewPassword456!',
+      })
+      .expect(401);
+
+    expect(res.body).toMatchObject({
+      statusCode: 401,
+      errorCode: 'INVALID_CURRENT_PASSWORD',
+    });
+    expect(updateUserPasswordHashMock).not.toHaveBeenCalled();
+  });
+
+  it('changes password, clears session cookies, and passes expectedPasswordHash', async () => {
+    const currentHash = await hashPassword('OldPassword123!');
+    findPasswordCredentialsByUserIdMock.mockResolvedValueOnce({
+      user_id: 42n,
+      account_status: 'active',
+      user_credentials: { password_hash: currentHash },
+    });
+    updateUserPasswordHashMock.mockResolvedValueOnce(undefined);
+
+    const token = await jwtService.signAsync({
+      sub: '42',
+      user_id: '42',
+      session_id: '11111111-1111-4111-8111-111111111111',
+      roles: ['standard'],
+    });
+
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        current_password: 'OldPassword123!',
+        new_password: 'NewPassword456!',
+      })
+      .expect(204);
+
+    expect(updateUserPasswordHashMock).toHaveBeenCalledTimes(1);
+    const updateArg = updateUserPasswordHashMock.mock.calls[0]?.[0] as {
+      userId: bigint;
+      expectedPasswordHash: string;
+      newPasswordHash: string;
+      changedAt: Date;
+    };
+    expect(updateArg.userId).toBe(42n);
+    expect(updateArg.expectedPasswordHash).toBe(currentHash);
+    expect(updateArg.newPasswordHash).toMatch(/^\$argon2id\$/);
+
+    const setCookie = res.headers['set-cookie'];
+    expect(Array.isArray(setCookie)).toBe(true);
+    if (Array.isArray(setCookie)) {
+      const joined = setCookie.join(';');
+      expect(joined).toContain('session_id=;');
+      expect(joined).toContain('refresh_token=;');
+      expect(joined).toContain('Path=/api/v1/auth');
+    }
+  });
+
+  it('propagates 409 PASSWORD_CHANGE_CONFLICT on concurrent password/status change', async () => {
+    const currentHash = await hashPassword('OldPassword123!');
+    findPasswordCredentialsByUserIdMock.mockResolvedValueOnce({
+      user_id: 42n,
+      account_status: 'active',
+      user_credentials: { password_hash: currentHash },
+    });
+    updateUserPasswordHashMock.mockRejectedValueOnce(
+      DomainError.conflict(
+        'PASSWORD_CHANGE_CONFLICT',
+        'Password could not be changed because the account state or credentials changed. Please try again.',
+      ),
+    );
+
+    const token = await jwtService.signAsync({
+      sub: '42',
+      user_id: '42',
+      session_id: '11111111-1111-4111-8111-111111111111',
+      roles: ['standard'],
+    });
+
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        current_password: 'OldPassword123!',
+        new_password: 'NewPassword456!',
+      })
+      .expect(409);
+
+    expect(res.body).toMatchObject({
+      statusCode: 409,
+      errorCode: 'PASSWORD_CHANGE_CONFLICT',
+    });
   });
 });
 
