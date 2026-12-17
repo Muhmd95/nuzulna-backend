@@ -70,8 +70,8 @@ export class SchedulesService {
       ...(query.after_created_at !== undefined
         ? { afterCreatedAt: new Date(query.after_created_at) }
         : {}),
-      ...(query.after_staff_id !== undefined
-        ? { afterStaffId: BigInt(query.after_staff_id) }
+      ...(query.after_id !== undefined
+        ? { afterStaffId: BigInt(query.after_id) }
         : {}),
     });
 
@@ -82,7 +82,7 @@ export class SchedulesService {
         page.hasMore && last
           ? {
               after_created_at: last.created_at.toISOString(),
-              after_staff_id: last.staff_id.toString(),
+              after_id: last.staff_id.toString(),
             }
           : null,
       has_more: page.hasMore,
