@@ -98,6 +98,7 @@ function createSut() {
     transitionContractAtomic: vi.fn(),
     softDeleteContract: vi.fn(),
     getContractReviewContext: vi.fn(),
+    hasOverlappingCompletedContract: vi.fn(),
   };
 
   const propertiesFacadeMock = {
@@ -363,5 +364,134 @@ describe('ContractsService', () => {
         plannedEnd: end.toISOString(),
       },
     );
+  });
+
+  describe('hasOverlappingCompletedContractForFacade', () => {
+    it('validates reviewerContractId and reviewedUserId with parseBigIntId', async () => {
+      const { service, repositoryMock } = createSut();
+
+      await expect(
+        service.hasOverlappingCompletedContractForFacade('0', '14'),
+      ).rejects.toMatchObject({
+        code: 'INVALID_ID',
+        category: 'VALIDATION',
+      });
+
+      await expect(
+        service.hasOverlappingCompletedContractForFacade('100', 'abc'),
+      ).rejects.toMatchObject({
+        code: 'INVALID_ID',
+        category: 'VALIDATION',
+      });
+
+      expect(repositoryMock.getContractReviewContext).not.toHaveBeenCalled();
+      expect(
+        repositoryMock.hasOverlappingCompletedContract,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('returns false when reviewer contract is missing, not completed, or has an empty window', async () => {
+      const { service, repositoryMock } = createSut();
+      const start = new Date('2027-02-01T00:00:00.000Z');
+      const end = new Date('2027-06-01T00:00:00.000Z');
+
+      repositoryMock.getContractReviewContext.mockResolvedValueOnce(null);
+      await expect(
+        service.hasOverlappingCompletedContractForFacade('100', '14'),
+      ).resolves.toBe(false);
+
+      for (const status of ['active', 'cancelled', 'deleted'] as const) {
+        repositoryMock.getContractReviewContext.mockResolvedValueOnce({
+          id: 100n,
+          status,
+          planned_start: start,
+          planned_end: end,
+          rental_applications: {
+            user_id: 10n,
+            listing_id: 50n,
+            listings: {
+              apartment_id: 40n,
+              apartments: { landlord_id: 20n },
+            },
+          },
+        });
+        await expect(
+          service.hasOverlappingCompletedContractForFacade('100', '14'),
+        ).resolves.toBe(false);
+      }
+
+      repositoryMock.getContractReviewContext.mockResolvedValueOnce({
+        id: 100n,
+        status: 'completed',
+        planned_start: end,
+        planned_end: start,
+        rental_applications: {
+          user_id: 10n,
+          listing_id: 50n,
+          listings: {
+            apartment_id: 40n,
+            apartments: { landlord_id: 20n },
+          },
+        },
+      });
+      await expect(
+        service.hasOverlappingCompletedContractForFacade('100', '14'),
+      ).resolves.toBe(false);
+
+      expect(
+        repositoryMock.hasOverlappingCompletedContract,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('queries repository for same-apartment overlapping completed contract when reviewer contract is completed', async () => {
+      const { service, repositoryMock } = createSut();
+      const start = new Date('2027-02-01T00:00:00.000Z');
+      const end = new Date('2027-06-01T00:00:00.000Z');
+
+      repositoryMock.getContractReviewContext.mockResolvedValue({
+        id: 100n,
+        status: 'completed',
+        planned_start: start,
+        planned_end: end,
+        rental_applications: {
+          user_id: 10n,
+          listing_id: 50n,
+          listings: {
+            apartment_id: 40n,
+            apartments: { landlord_id: 20n },
+          },
+        },
+      });
+
+      repositoryMock.hasOverlappingCompletedContract
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(false);
+
+      await expect(
+        service.hasOverlappingCompletedContractForFacade('100', '14'),
+      ).resolves.toBe(true);
+      expect(
+        repositoryMock.hasOverlappingCompletedContract,
+      ).toHaveBeenCalledWith({
+        excludeContractId: 100n,
+        reviewedUserId: 14n,
+        apartmentId: 40n,
+        plannedStart: start,
+        plannedEnd: end,
+      });
+
+      await expect(
+        service.hasOverlappingCompletedContractForFacade('100', '99'),
+      ).resolves.toBe(false);
+      expect(
+        repositoryMock.hasOverlappingCompletedContract,
+      ).toHaveBeenLastCalledWith({
+        excludeContractId: 100n,
+        reviewedUserId: 99n,
+        apartmentId: 40n,
+        plannedStart: start,
+        plannedEnd: end,
+      });
+    });
   });
 });

@@ -9,6 +9,7 @@ describe('RentalsFacade', () => {
       isListingAvailableForFacade: vi.fn(),
       findUnavailableListingIdsForFacade: vi.fn(),
       getContractForReviewForFacade: vi.fn(),
+      hasOverlappingCompletedContractForFacade: vi.fn(),
     };
 
     const facade = new RentalsFacade(
@@ -74,5 +75,27 @@ describe('RentalsFacade', () => {
     expect(
       contractsServiceMock.getContractForReviewForFacade,
     ).toHaveBeenCalledWith('999');
+  });
+
+  it('delegates overlapping completed contract checks to ContractsService', async () => {
+    const { facade, contractsServiceMock } = createSut();
+
+    contractsServiceMock.hasOverlappingCompletedContractForFacade
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+
+    await expect(
+      facade.hasOverlappingCompletedContract('500', '14'),
+    ).resolves.toBe(true);
+    expect(
+      contractsServiceMock.hasOverlappingCompletedContractForFacade,
+    ).toHaveBeenCalledWith('500', '14');
+
+    await expect(
+      facade.hasOverlappingCompletedContract('500', '99'),
+    ).resolves.toBe(false);
+    expect(
+      contractsServiceMock.hasOverlappingCompletedContractForFacade,
+    ).toHaveBeenCalledWith('500', '99');
   });
 });

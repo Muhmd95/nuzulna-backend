@@ -36,6 +36,14 @@ export interface CheckAvailabilityInput {
   readonly excludeContractId?: bigint | undefined;
 }
 
+export interface OverlappingCompletedContractInput {
+  readonly excludeContractId: bigint;
+  readonly reviewedUserId: bigint;
+  readonly apartmentId: bigint;
+  readonly plannedStart: Date;
+  readonly plannedEnd: Date;
+}
+
 export interface ListMyContractsInput {
   readonly callerUserId: bigint;
   readonly status?: contract_status | undefined;

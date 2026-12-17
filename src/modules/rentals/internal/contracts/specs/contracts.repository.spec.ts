@@ -132,4 +132,52 @@ describe('ContractsRepository', () => {
       category: 'NOT_FOUND',
     });
   });
+
+  it('checks overlapping completed contracts via prisma.contracts.findFirst with exact filters', async () => {
+    const findFirst = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 202n })
+      .mockResolvedValueOnce(null);
+
+    const repo = new ContractsRepository({
+      contracts: { findFirst },
+    } as unknown as PrismaService);
+
+    await expect(
+      repo.hasOverlappingCompletedContract({
+        excludeContractId: 100n,
+        reviewedUserId: 14n,
+        apartmentId: 40n,
+        plannedStart: start,
+        plannedEnd: end,
+      }),
+    ).resolves.toBe(true);
+
+    expect(findFirst).toHaveBeenCalledWith({
+      where: {
+        id: { not: 100n },
+        status: 'completed',
+        planned_start: { lt: end },
+        planned_end: { gt: start },
+        rental_applications: {
+          user_id: 14n,
+          listings: {
+            apartment_id: 40n,
+          },
+        },
+      },
+      select: { id: true },
+    });
+
+    await expect(
+      repo.hasOverlappingCompletedContract({
+        excludeContractId: 100n,
+        reviewedUserId: 99n,
+        apartmentId: 40n,
+        plannedStart: start,
+        plannedEnd: end,
+      }),
+    ).resolves.toBe(false);
+    expect(findFirst).toHaveBeenCalledTimes(2);
+  });
 });

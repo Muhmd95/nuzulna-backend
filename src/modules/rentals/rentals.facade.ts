@@ -39,4 +39,14 @@ export class RentalsFacade {
   ): Promise<PublicContractReviewContext | null> {
     return this.contractsService.getContractForReviewForFacade(contractId);
   }
+
+  async hasOverlappingCompletedContract(
+    reviewerContractId: string,
+    reviewedUserId: string,
+  ): Promise<boolean> {
+    return this.contractsService.hasOverlappingCompletedContractForFacade(
+      reviewerContractId,
+      reviewedUserId,
+    );
+  }
 }
