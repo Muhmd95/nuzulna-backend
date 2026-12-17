@@ -36,7 +36,7 @@ on:
       kaggle_images_dataset:
         description: 'Kaggle slug for room/interior images'
         required: false
-        default: 'robinreni/house-rooms-image-dataset'
+        default: 'annielu21/house-rooms'
         type: string
 
 concurrency:
@@ -128,8 +128,8 @@ jobs:
           if [ "${KAGGLE_READY:-false}" = "true" ]; then
             for SLUG in \
               "${{ inputs.kaggle_images_dataset }}" \
-              "mikmazurov/house-rooms-streets-image-dataset" \
-              "ananthu017/interior-design-images-metadata"; do
+              "robinreni/house-rooms-image-dataset" \
+              "mikmazurov/house-rooms-streets-image-dataset"; do
               echo "Trying Kaggle images dataset: $SLUG"
               if kaggle datasets download -d "$SLUG" -p .seed-cache/images-raw --unzip; then
                 IMG_DOWNLOADED=true
@@ -149,8 +149,9 @@ jobs:
             python database/seeds/prepare-images.py \
               --input-dir .seed-cache/images-raw \
               --output-dir .seed-cache/images-webp \
-              --max-per-category 200 \
-              --max-width 1000 \
+              --max-per-category 300 \
+              --width 1280 \
+              --height 720 \
               --quality 78
             rm -rf .seed-cache/images-raw
             echo "SEED_IMAGES_DIR=.seed-cache/images-webp" >> "$GITHUB_ENV"
@@ -159,14 +160,13 @@ jobs:
             exit 1
           fi
 
-      - name: Fetch & convert cat and anime profile avatars to WebP
+      - name: Fetch & convert cat profile avatars to WebP
         if: ${{ !inputs.skip_cloudinary && !inputs.dry_run }}
         run: |
           mkdir -p .seed-cache/avatars-webp
           if python database/seeds/prepare-avatars.py \
             --output-dir .seed-cache/avatars-webp \
-            --cats 40 \
-            --anime 40; then
+            --cats 75; then
             echo "SEED_AVATARS_DIR=.seed-cache/avatars-webp" >> "$GITHUB_ENV"
           else
             echo "Warning: avatar preparation failed; profiles will be seeded without avatars."
