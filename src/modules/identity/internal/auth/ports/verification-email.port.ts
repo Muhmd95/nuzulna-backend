@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
 import { ConfigurationService } from '../../../../../platform/configuration/configuration.service.js';
 import { MailerService } from '../../../../../platform/mailer/mailer.service.js';
+import { DomainError } from '../../../../../shared/errors/index.js';
 
 export const VERIFICATION_EMAIL_PORT = Symbol('VERIFICATION_EMAIL_PORT');
 
@@ -114,14 +115,24 @@ export class SmtpVerificationEmailAdapter implements VerificationEmailPort {
     payload: VerificationEmailPayload,
   ): Promise<void> {
     if (!this.config.isMailerConfigured) {
+      if (this.config.isProduction) {
+        throw DomainError.internal(
+          'MAILER_NOT_CONFIGURED',
+          'SMTP mailer is not configured.',
+        );
+      }
       return this.devFallback.sendAccountVerificationOtp(payload);
     }
+
+    const safeUserName = escapeHtml(payload.userName);
+    const safeOtp = escapeHtml(payload.otp);
+    const expiresIso = payload.expiresAt.toISOString();
 
     await this.mailer.sendMail({
       to: payload.email,
       subject: 'Nuzulna — Verify your email address',
-      text: `Hi ${payload.userName},\n\nYour Nuzulna verification code is: ${payload.otp}\n\nThis code expires at ${payload.expiresAt.toISOString()}.\n`,
-      html: `<p>Hi ${payload.userName},</p><p>Your Nuzulna verification code is: <strong>${payload.otp}</strong></p><p>This code expires at ${payload.expiresAt.toISOString()}.</p>`,
+      text: `Hi ${payload.userName},\n\nYour Nuzulna verification code is: ${payload.otp}\n\nThis code expires at ${expiresIso}.\n`,
+      html: `<p>Hi ${safeUserName},</p><p>Your Nuzulna verification code is: <strong>${safeOtp}</strong></p><p>This code expires at ${expiresIso}.</p>`,
     });
   }
 
@@ -129,14 +140,33 @@ export class SmtpVerificationEmailAdapter implements VerificationEmailPort {
     payload: PasswordResetEmailPayload,
   ): Promise<void> {
     if (!this.config.isMailerConfigured) {
+      if (this.config.isProduction) {
+        throw DomainError.internal(
+          'MAILER_NOT_CONFIGURED',
+          'SMTP mailer is not configured.',
+        );
+      }
       return this.devFallback.sendPasswordResetLink(payload);
     }
+
+    const safeUserName = escapeHtml(payload.userName);
+    const safeResetUrl = escapeHtml(payload.resetUrl);
+    const expiresIso = payload.expiresAt.toISOString();
 
     await this.mailer.sendMail({
       to: payload.email,
       subject: 'Nuzulna — Reset your password',
-      text: `Hi ${payload.userName},\n\nReset your Nuzulna password using this link:\n${payload.resetUrl}\n\nThis link expires at ${payload.expiresAt.toISOString()}.\n`,
-      html: `<p>Hi ${payload.userName},</p><p>Reset your Nuzulna password using this link:</p><p><a href="${payload.resetUrl}">${payload.resetUrl}</a></p><p>This link expires at ${payload.expiresAt.toISOString()}.</p>`,
+      text: `Hi ${payload.userName},\n\nReset your Nuzulna password using this link:\n${payload.resetUrl}\n\nThis link expires at ${expiresIso}.\n`,
+      html: `<p>Hi ${safeUserName},</p><p>Reset your Nuzulna password using this link:</p><p><a href="${safeResetUrl}">${safeResetUrl}</a></p><p>This link expires at ${expiresIso}.</p>`,
     });
   }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }

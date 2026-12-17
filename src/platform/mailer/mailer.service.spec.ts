@@ -18,10 +18,11 @@ describe('MailerService', () => {
     vi.restoreAllMocks();
   });
 
-  it('skips SMTP transport when MAIL_HOST is not configured', async () => {
+  it('skips SMTP transport in non-production when MAIL_HOST is not configured', async () => {
     const createTransportSpy = vi.spyOn(nodemailer, 'createTransport');
     const config = {
       isMailerConfigured: false,
+      isProduction: false,
     } as unknown as ConfigurationService;
     const logger = createLoggerMock();
     const service = new MailerService(config, logger);
@@ -30,6 +31,29 @@ describe('MailerService', () => {
       to: 'user@example.com',
       subject: 'Test',
       text: 'Hello',
+    });
+
+    expect(createTransportSpy).not.toHaveBeenCalled();
+  });
+
+  it('throws MAILER_NOT_CONFIGURED in production when MAIL_HOST is not configured', async () => {
+    const createTransportSpy = vi.spyOn(nodemailer, 'createTransport');
+    const config = {
+      isMailerConfigured: false,
+      isProduction: true,
+    } as unknown as ConfigurationService;
+    const logger = createLoggerMock();
+    const service = new MailerService(config, logger);
+
+    await expect(
+      service.sendMail({
+        to: 'user@example.com',
+        subject: 'Test',
+        text: 'Hello',
+      }),
+    ).rejects.toMatchObject({
+      code: 'MAILER_NOT_CONFIGURED',
+      category: 'INTERNAL',
     });
 
     expect(createTransportSpy).not.toHaveBeenCalled();
@@ -45,6 +69,7 @@ describe('MailerService', () => {
 
     const config = {
       isMailerConfigured: true,
+      isProduction: true,
       mailHost: 'smtp.example.com',
       mailPort: 587,
       mailSecure: false,
@@ -66,6 +91,9 @@ describe('MailerService', () => {
       host: 'smtp.example.com',
       port: 587,
       secure: false,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
       auth: {
         user: 'smtp-user',
         pass: 'smtp-pass',
@@ -77,6 +105,39 @@ describe('MailerService', () => {
       subject: 'Verify your account',
       text: 'Your code is 123456',
       html: '<p>Your code is <strong>123456</strong></p>',
+    });
+  });
+
+  it('maps SMTP send failures to DomainError.internal EMAIL_DELIVERY_FAILED', async () => {
+    const sendMailMock = vi
+      .fn()
+      .mockRejectedValue(new Error('SMTP connection refused'));
+    vi.spyOn(nodemailer, 'createTransport').mockReturnValue({
+      sendMail: sendMailMock,
+    } as unknown as ReturnType<typeof nodemailer.createTransport>);
+
+    const config = {
+      isMailerConfigured: true,
+      isProduction: true,
+      mailHost: 'smtp.example.com',
+      mailPort: 587,
+      mailSecure: false,
+      mailUser: 'smtp-user',
+      mailPass: 'smtp-pass',
+      mailFrom: 'Nuzulna <no-reply@nuzulna.app>',
+    } as unknown as ConfigurationService;
+    const logger = createLoggerMock();
+    const service = new MailerService(config, logger);
+
+    await expect(
+      service.sendMail({
+        to: 'user@example.com',
+        subject: 'Verify your account',
+        text: 'Your code is 654321',
+      }),
+    ).rejects.toMatchObject({
+      code: 'EMAIL_DELIVERY_FAILED',
+      category: 'INTERNAL',
     });
   });
 });

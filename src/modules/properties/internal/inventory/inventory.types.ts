@@ -121,6 +121,10 @@ export interface ApartmentAccessRecord {
   readonly landlord_id: bigint;
 }
 
+export interface DeletedApartmentRecord {
+  readonly public_ids: readonly string[];
+}
+
 // =========================================================
 // Apartment Photos Inputs & Records
 // =========================================================

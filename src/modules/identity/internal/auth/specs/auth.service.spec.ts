@@ -24,6 +24,11 @@ describe('AuthenticationService', () => {
       account_status: 'pending_verification',
       created_at: createdAt,
     });
+    const reissueVerificationOtp = vi.fn().mockResolvedValue({
+      user_id: 101n,
+      user_name: 'mohamed95',
+      email: 'mohamed@example.com',
+    });
     const rotateUserSession = vi.fn();
     const revokeUserSession = vi.fn();
     const resetPasswordWithToken = vi.fn();
@@ -34,6 +39,7 @@ describe('AuthenticationService', () => {
     const updateUserPasswordHash = vi.fn();
     const repository = {
       createRegisteredUser,
+      reissueVerificationOtp,
       rotateUserSession,
       revokeUserSession,
       resetPasswordWithToken,
@@ -81,6 +87,7 @@ describe('AuthenticationService', () => {
     return {
       service,
       createRegisteredUser,
+      reissueVerificationOtp,
       rotateUserSession,
       revokeUserSession,
       resetPasswordWithToken,
@@ -193,6 +200,55 @@ describe('AuthenticationService', () => {
     });
 
     expect(sendOtpSpy).not.toHaveBeenCalled();
+  });
+
+  it('generates random 6-digit OTPs across registration and resendOtp without logging them', async () => {
+    const {
+      service,
+      createRegisteredUser,
+      reissueVerificationOtp,
+      sendOtpSpy,
+      logSpy,
+    } = createSut();
+
+    await service.register({
+      user_name: 'mohamed95',
+      email: 'mohamed@example.com',
+      national_id: '29901011234567',
+      password: 'Password123!',
+    });
+
+    const beforeResend = Date.now();
+    await service.resendOtp({ email: 'mohamed@example.com' });
+    await service.resendOtp({ email: 'mohamed@example.com' });
+    await service.resendOtp({ email: 'mohamed@example.com' });
+    await service.resendOtp({ email: 'mohamed@example.com' });
+    const afterResend = Date.now();
+
+    expect(createRegisteredUser).toHaveBeenCalledTimes(1);
+    expect(reissueVerificationOtp).toHaveBeenCalledTimes(4);
+    expect(sendOtpSpy).toHaveBeenCalledTimes(5);
+
+    const otps = sendOtpSpy.mock.calls.map((call) => call[0].otp);
+    for (const otp of otps) {
+      expect(otp).toMatch(/^\d{6}$/);
+    }
+    expect(new Set(otps).size).toBeGreaterThan(1);
+
+    const resendRepoArg = reissueVerificationOtp.mock.calls[0]?.[0];
+    expect(resendRepoArg.verificationCodeHash).toBe(hashSha256Hex(otps[1]!));
+    const ttlMs = 15 * 60 * 1000;
+    expect(
+      resendRepoArg.verificationExpiresAt.getTime(),
+    ).toBeGreaterThanOrEqual(beforeResend + ttlMs);
+    expect(resendRepoArg.verificationExpiresAt.getTime()).toBeLessThanOrEqual(
+      afterResend + ttlMs,
+    );
+
+    const allLogged = JSON.stringify(logSpy.mock.calls);
+    for (const otp of otps) {
+      expect(allLogged).not.toContain(otp);
+    }
   });
 
   it('refreshes an active session, rotates refresh token hash, signs new JWT, and logs safely', async () => {

@@ -17,6 +17,7 @@ import type {
   CreateRoomInput,
   DeleteApartmentAmenityInput,
   DeleteApartmentPhotoInput,
+  DeletedApartmentRecord,
   KeysetCursorInput,
   KeysetPageResult,
   ListAmenitiesInput,
@@ -351,12 +352,52 @@ export class InventoryRepository {
     }
   }
 
-  async deleteApartment(apartmentId: bigint): Promise<void> {
+  async deleteApartment(apartmentId: bigint): Promise<DeletedApartmentRecord> {
     try {
+      const photos = await this.prisma.apartment_photos.findMany({
+        where: {
+          apartment_id: apartmentId,
+          public_id: { not: null },
+        },
+        select: { public_id: true },
+      });
+
+      const tourAssets = await this.prisma.apartment_tour_assets.findMany({
+        where: { apartment_id: apartmentId },
+        select: {
+          panorama_public_id: true,
+          thumbnail_public_id: true,
+        },
+      });
+
       await this.prisma.apartments.delete({
         where: { id: apartmentId },
       });
+
+      const publicIds = Array.from(
+        new Set(
+          [
+            ...photos.map((photo) => photo.public_id),
+            ...tourAssets.flatMap((asset) => [
+              asset.panorama_public_id,
+              asset.thumbnail_public_id,
+            ]),
+          ]
+            .filter((publicId): publicId is string => publicId !== null)
+            .map((publicId) => publicId.trim())
+            .filter((publicId) => publicId.length > 0),
+        ),
+      );
+
+      return { public_ids: publicIds };
     } catch (error: unknown) {
+      const dbError = parsePrismaError(error);
+      if (dbError?.kind === 'NOT_FOUND') {
+        throw DomainError.notFound(
+          'APARTMENT_NOT_FOUND',
+          'Apartment not found.',
+        );
+      }
       mapInventoryPersistenceError(error);
     }
   }
