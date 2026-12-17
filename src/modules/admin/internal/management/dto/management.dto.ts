@@ -8,6 +8,12 @@ import {
   user_role_type,
 } from '../../../../../generated/prisma/enums.js';
 import { parseEgyptianNationalId } from '../../../../identity/public/auth.crypto.js';
+import {
+  KEYSET_CURSOR_PAIR_ERROR,
+  KeysetCursorSchema,
+  KeysetPaginationFields,
+  hasCompleteKeysetCursor,
+} from '../../../../../shared/schemas/common.schemas.js';
 
 // =========================================================
 // Shared Primitives & Pagination
@@ -74,43 +80,13 @@ const SearchSchema = z
   .optional()
   .describe('Case-insensitive search query');
 
-const KeysetFields = {
-  after_created_at: z
-    .string()
-    .datetime()
-    .optional()
-    .describe('Keyset cursor: created_at of the last item on previous page'),
-  after_user_id: PositiveIdSchema.optional().describe(
-    'Keyset cursor: user_id of the last item on previous page',
-  ),
-  limit: z.coerce
-    .number()
-    .int()
-    .min(1, 'Limit must be at least 1.')
-    .max(50, 'Limit must be at most 50.')
-    .default(20)
-    .describe('Maximum items to return (1-50, default 20)'),
-};
+const KeysetFields = KeysetPaginationFields;
 
-const CursorSchema = z.object({
-  after_created_at: z.string().datetime(),
-  after_user_id: z.string(),
-});
+const CursorSchema = KeysetCursorSchema;
 
-function hasValidKeysetPair(data: {
-  readonly after_created_at?: string | undefined;
-  readonly after_user_id?: string | undefined;
-}): boolean {
-  return (
-    (data.after_created_at === undefined) === (data.after_user_id === undefined)
-  );
-}
+const hasValidKeysetPair = hasCompleteKeysetCursor;
 
-const KEYSET_PAIR_ERROR = {
-  message:
-    'after_created_at and after_user_id must be provided together for keyset pagination.',
-  path: ['after_created_at'],
-};
+const KEYSET_PAIR_ERROR = KEYSET_CURSOR_PAIR_ERROR;
 
 const BaseProvisionSchema = z.object({
   user_name: UserNameSchema,
