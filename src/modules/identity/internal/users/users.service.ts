@@ -256,10 +256,7 @@ export class UsersService {
         : {}),
       ...(input.afterUserId !== undefined
         ? {
-            afterUserId: parsePositiveBigInt(
-              input.afterUserId,
-              'after_user_id',
-            ),
+            afterUserId: parsePositiveBigInt(input.afterUserId, 'after_id'),
           }
         : {}),
     };
