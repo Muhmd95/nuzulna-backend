@@ -7121,6 +7121,214 @@ paths:
       summary: Delete a catalog amenity (admin only)
       tags:
         - Admin
+  /api/v1/admin/dashboard/stats:
+    get:
+      operationId: DashboardController_getDashboardStats
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDashboardStatsResponseDto"
+        "401":
+          description: Unauthorized
+        "403":
+          description: Admin role required
+      security:
+        - JWT-auth: []
+      summary: Get aggregated platform-wide KPIs and previews for admin dashboard
+      tags:
+        - Admin
+  /api/v1/admin/reports/properties-by-city:
+    get:
+      operationId: DashboardController_getPropertiesByCityReport
+      parameters:
+        - name: sort_by
+          required: false
+          in: query
+          description: Metric column to sort by
+          schema:
+            default: apartments_count
+            type: string
+            enum:
+              - apartments_count
+              - published_listings_count
+              - active_contracts_count
+              - min_rent
+              - avg_rent
+              - max_rent
+              - avg_rating
+              - city
+        - name: sort_dir
+          required: false
+          in: query
+          description: Sort direction (asc or desc)
+          schema:
+            default: desc
+            type: string
+            enum:
+              - asc
+              - desc
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items per page (1-50)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PropertiesByCityReportResponseDto"
+        "400":
+          description: Invalid query
+        "401":
+          description: Unauthorized
+        "403":
+          description: Admin role required
+      security:
+        - JWT-auth: []
+      summary: "Detailed statistical report: apartments, listings, contracts, rent &
+        ratings grouped by city and neighborhood"
+      tags:
+        - Admin
+  /api/v1/admin/reports/staff-performance:
+    get:
+      operationId: DashboardController_getStaffPerformanceReport
+      parameters:
+        - name: staff_type
+          required: false
+          in: query
+          description: Optional filter by staff specialization (field or office)
+          schema:
+            type: string
+            enum:
+              - field
+              - office
+        - name: sort_by
+          required: false
+          in: query
+          description: Metric column to sort by
+          schema:
+            default: completed_count
+            type: string
+            enum:
+              - completed_count
+              - total_assignments
+              - completion_rate
+              - active_count
+              - declined_count
+              - user_name
+        - name: sort_dir
+          required: false
+          in: query
+          description: Sort direction (asc or desc)
+          schema:
+            default: desc
+            type: string
+            enum:
+              - asc
+              - desc
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items per page (1-50)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffPerformanceReportResponseDto"
+        "400":
+          description: Invalid query
+        "401":
+          description: Unauthorized
+        "403":
+          description: Admin role required
+      security:
+        - JWT-auth: []
+      summary: "Detailed statistical report: staff assignment workload and completion
+        rates grouped by staff member"
+      tags:
+        - Admin
+  /api/v1/admin/reports/landlord-revenue:
+    get:
+      operationId: DashboardController_getLandlordRevenueReport
+      parameters:
+        - name: owner_type
+          required: false
+          in: query
+          description: Optional filter by landlord ownership type
+          schema:
+            type: string
+            enum:
+              - individual
+              - agency
+        - name: sort_by
+          required: false
+          in: query
+          description: Metric column to sort by
+          schema:
+            default: active_monthly_rent
+            type: string
+            enum:
+              - active_monthly_rent
+              - active_contracts_count
+              - apartments_count
+              - published_listings_count
+              - avg_apartment_rating
+              - user_name
+        - name: sort_dir
+          required: false
+          in: query
+          description: Sort direction (asc or desc)
+          schema:
+            default: desc
+            type: string
+            enum:
+              - asc
+              - desc
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items per page (1-50)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LandlordRevenueReportResponseDto"
+        "400":
+          description: Invalid query
+        "401":
+          description: Unauthorized
+        "403":
+          description: Admin role required
+      security:
+        - JWT-auth: []
+      summary: "Detailed statistical report: landlord inventory, active contracts,
+        monthly rent, and ratings"
+      tags:
+        - Admin
 info:
   title: Nuzulna Backend API
   description: Modular Monolith API Specification
@@ -16024,3 +16232,681 @@ components:
           maxLength: 50
           description: Updated amenity category or null to clear
           nullable: true
+    AdminDashboardStatsResponseDto:
+      type: object
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC timestamp when the snapshot was computed
+        timezone:
+          type: string
+          description: IANA time zone used for calendar buckets
+        users:
+          type: object
+          properties:
+            total:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            by_role:
+              type: object
+              properties:
+                standard:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                landlord:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                staff:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                moderator:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                admin:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+              required:
+                - standard
+                - landlord
+                - staff
+                - moderator
+                - admin
+            new_last_7_days:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            landlords_new_last_7_days:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            locked:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            signups_by_day:
+              type: array
+              items:
+                type: object
+                properties:
+                  date:
+                    type: string
+                    pattern: ^\d{4}-\d{2}-\d{2}$
+                    description: Local calendar day (YYYY-MM-DD)
+                  count:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                required:
+                  - date
+                  - count
+          required:
+            - total
+            - by_role
+            - new_last_7_days
+            - landlords_new_last_7_days
+            - locked
+            - signups_by_day
+        verification_requests:
+          type: object
+          properties:
+            total:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            by_status:
+              type: object
+              properties:
+                pending:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                assigned:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                completed:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                cancelled:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+              required:
+                - pending
+                - assigned
+                - completed
+                - cancelled
+          required:
+            - total
+            - by_status
+        listings:
+          type: object
+          properties:
+            total:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            by_status:
+              type: object
+              properties:
+                published:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                paused:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                archived:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+              required:
+                - published
+                - paused
+                - archived
+            rent_stats:
+              type: object
+              properties:
+                min:
+                  description: Minimum value, or null when empty
+                  type: number
+                  nullable: true
+                max:
+                  description: Maximum value, or null when empty
+                  type: number
+                  nullable: true
+                avg:
+                  description: Average value, or null when empty
+                  type: number
+                  nullable: true
+              required:
+                - min
+                - max
+                - avg
+              description: Min, max, and average rent across published listings
+          required:
+            - total
+            - by_status
+            - rent_stats
+        apartments:
+          type: object
+          properties:
+            total:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            new_last_7_days:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            rating_stats:
+              type: object
+              properties:
+                rated_count:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                avg:
+                  type: number
+                  nullable: true
+                min:
+                  type: number
+                  nullable: true
+                max:
+                  type: number
+                  nullable: true
+              required:
+                - rated_count
+                - avg
+                - min
+                - max
+          required:
+            - total
+            - new_last_7_days
+            - rating_stats
+        rentals:
+          type: object
+          properties:
+            active_contracts:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            ending_this_month:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            rent_due_this_month:
+              type: number
+              minimum: 0
+              description: Total agreed rent across active contracts overlapping the current
+                month
+            contract_rent_stats:
+              type: object
+              properties:
+                min:
+                  description: Minimum value, or null when empty
+                  type: number
+                  nullable: true
+                max:
+                  description: Maximum value, or null when empty
+                  type: number
+                  nullable: true
+                avg:
+                  description: Average value, or null when empty
+                  type: number
+                  nullable: true
+              required:
+                - min
+                - max
+                - avg
+              description: Min, max, and average agreed rent across active contracts
+          required:
+            - active_contracts
+            - ending_this_month
+            - rent_due_this_month
+            - contract_rent_stats
+        reviews:
+          type: object
+          properties:
+            property:
+              type: object
+              properties:
+                total:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                  description: Total review count
+                avg_rating:
+                  description: Average review rating (1.00-5.00), or null when none
+                  type: number
+                  nullable: true
+                min_rating:
+                  description: Minimum review rating, or null when none
+                  type: number
+                  nullable: true
+                max_rating:
+                  description: Maximum review rating, or null when none
+                  type: number
+                  nullable: true
+              required:
+                - total
+                - avg_rating
+                - min_rating
+                - max_rating
+            person:
+              type: object
+              properties:
+                total:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                  description: Total review count
+                avg_rating:
+                  description: Average review rating (1.00-5.00), or null when none
+                  type: number
+                  nullable: true
+                min_rating:
+                  description: Minimum review rating, or null when none
+                  type: number
+                  nullable: true
+                max_rating:
+                  description: Maximum review rating, or null when none
+                  type: number
+                  nullable: true
+              required:
+                - total
+                - avg_rating
+                - min_rating
+                - max_rating
+          required:
+            - property
+            - person
+        assignments:
+          type: object
+          properties:
+            total:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            completed:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            by_status:
+              type: object
+              properties:
+                assigned:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                accepted:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                in_progress:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                completed:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                declined:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                no_show:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                cancelled:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+              required:
+                - assigned
+                - accepted
+                - in_progress
+                - completed
+                - declined
+                - no_show
+                - cancelled
+          required:
+            - total
+            - completed
+            - by_status
+        top_rated:
+          type: object
+          properties:
+            apartments:
+              type: array
+              items:
+                type: object
+                properties:
+                  apartment_id:
+                    type: string
+                  neighborhood:
+                    type: string
+                  city:
+                    type: string
+                  rating:
+                    type: number
+                required:
+                  - apartment_id
+                  - neighborhood
+                  - city
+                  - rating
+            tenants:
+              type: array
+              items:
+                type: object
+                properties:
+                  user_id:
+                    type: string
+                  display_name:
+                    type: string
+                  location:
+                    type: string
+                    nullable: true
+                  rating_value:
+                    type: number
+                required:
+                  - user_id
+                  - display_name
+                  - location
+                  - rating_value
+          required:
+            - apartments
+            - tenants
+        previews:
+          type: object
+          properties:
+            newest_members:
+              type: array
+              items:
+                type: object
+                properties:
+                  user_id:
+                    type: string
+                  user_name:
+                    type: string
+                  role_type:
+                    type: string
+                    enum:
+                      - standard
+                      - landlord
+                      - staff
+                      - moderator
+                      - admin
+                  created_at:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                required:
+                  - user_id
+                  - user_name
+                  - role_type
+                  - created_at
+            oldest_pending_verifications:
+              type: array
+              items:
+                type: object
+                properties:
+                  request_id:
+                    type: string
+                  apartment_id:
+                    type: string
+                  created_at:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                required:
+                  - request_id
+                  - apartment_id
+                  - created_at
+            locked_users:
+              type: array
+              items:
+                type: object
+                properties:
+                  user_id:
+                    type: string
+                  user_name:
+                    type: string
+                  role_type:
+                    type: string
+                    enum:
+                      - standard
+                      - landlord
+                      - staff
+                      - moderator
+                      - admin
+                  locked_until:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                required:
+                  - user_id
+                  - user_name
+                  - role_type
+                  - locked_until
+          required:
+            - newest_members
+            - oldest_pending_verifications
+            - locked_users
+      required:
+        - generated_at
+        - timezone
+        - users
+        - verification_requests
+        - listings
+        - apartments
+        - rentals
+        - reviews
+        - assignments
+        - top_rated
+        - previews
+    PropertiesByCityReportResponseDto:
+      type: object
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              city:
+                type: string
+              neighborhood:
+                type: string
+              apartments_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              published_listings_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              active_contracts_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              min_rent:
+                type: number
+                nullable: true
+              avg_rent:
+                type: number
+                nullable: true
+              max_rent:
+                type: number
+                nullable: true
+              avg_rating:
+                type: number
+                nullable: true
+            required:
+              - city
+              - neighborhood
+              - apartments_count
+              - published_listings_count
+              - active_contracts_count
+              - min_rent
+              - avg_rent
+              - max_rent
+              - avg_rating
+      required:
+        - generated_at
+        - items
+    StaffPerformanceReportResponseDto:
+      type: object
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              staff_id:
+                type: string
+              user_name:
+                type: string
+              display_name:
+                type: string
+                nullable: true
+              job_title:
+                type: string
+              staff_type:
+                type: string
+                enum:
+                  - field
+                  - office
+              staff_status:
+                type: string
+                enum:
+                  - active
+                  - on_leave
+                  - inactive
+              total_assignments:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              active_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              completed_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              declined_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              no_show_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              cancelled_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              completion_rate:
+                description: Percentage of completed assignments (0-100), or null if 0
+                type: number
+                nullable: true
+            required:
+              - staff_id
+              - user_name
+              - display_name
+              - job_title
+              - staff_type
+              - staff_status
+              - total_assignments
+              - active_count
+              - completed_count
+              - declined_count
+              - no_show_count
+              - cancelled_count
+              - completion_rate
+      required:
+        - generated_at
+        - items
+    LandlordRevenueReportResponseDto:
+      type: object
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              landlord_id:
+                type: string
+              user_name:
+                type: string
+              business_name:
+                type: string
+                nullable: true
+              owner_type:
+                type: string
+                enum:
+                  - individual
+                  - agency
+              apartments_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              published_listings_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              active_contracts_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              completed_contracts_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              active_monthly_rent:
+                type: number
+                minimum: 0
+              avg_contract_rent:
+                type: number
+                nullable: true
+              avg_apartment_rating:
+                type: number
+                nullable: true
+            required:
+              - landlord_id
+              - user_name
+              - business_name
+              - owner_type
+              - apartments_count
+              - published_listings_count
+              - active_contracts_count
+              - completed_contracts_count
+              - active_monthly_rent
+              - avg_contract_rent
+              - avg_apartment_rating
+      required:
+        - generated_at
+        - items

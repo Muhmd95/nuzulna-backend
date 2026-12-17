@@ -208,6 +208,10 @@ export interface CreateAdminBody {
 | `POST` | `/admin/amenities` | `{ name, category? }` | `201 AmenityItem` |
 | `PATCH` | `/admin/amenities/:amenityId` | `{ name?, category? }` | `200 AmenityItem` |
 | `DELETE` | `/admin/amenities/:amenityId` | — | `204 No Content` |
+| `GET` | `/admin/dashboard/stats` | — | `200 AdminDashboardStatsResponse` |
+| `GET` | `/admin/reports/properties-by-city` | `sort_by?`, `sort_dir?` (`asc` \| `desc`), `limit?` (`1–50`) | `200 PropertiesByCityReportResponse` |
+| `GET` | `/admin/reports/staff-performance` | `staff_type?` (`field` \| `office`), `sort_by?`, `sort_dir?`, `limit?` (`1–50`) | `200 StaffPerformanceReportResponse` |
+| `GET` | `/admin/reports/landlord-revenue` | `owner_type?` (`individual` \| `agency`), `sort_by?`, `sort_dir?`, `limit?` (`1–50`) | `200 LandlordRevenueReportResponse` |
 
 ---
 
