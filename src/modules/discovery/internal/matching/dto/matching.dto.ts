@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
 import { languages } from '../../../../../generated/prisma/enums.js';
-
-const PositiveNumericIdSchema = z
-  .string()
-  .trim()
-  .regex(/^[1-9]\d*$/, 'ID must be a positive integer string.');
+import {
+  KEYSET_CURSOR_PAIR_ERROR,
+  KeysetCursorSchema,
+  KeysetPaginationFields,
+  hasCompleteKeysetCursor,
+} from '../../../../../shared/schemas/common.schemas.js';
 
 const QueryBooleanSchema = z
   .enum(['true', 'false'])
@@ -60,32 +61,9 @@ export const MatchPeopleQuerySchema = z
       .describe(
         'Case-insensitive search across display name, location, workplace, and bio',
       ),
-    after_created_at: z
-      .string()
-      .datetime()
-      .optional()
-      .describe('Keyset cursor: created_at of the last item on previous page'),
-    after_user_id: PositiveNumericIdSchema.optional().describe(
-      'Keyset cursor: user_id of the last item on previous page',
-    ),
-    limit: z.coerce
-      .number()
-      .int()
-      .min(1, 'Limit must be at least 1.')
-      .max(50, 'Limit must be at most 50.')
-      .default(20)
-      .describe('Maximum number of profiles to return (1-50, default 20)'),
+    ...KeysetPaginationFields,
   })
-  .refine(
-    (data) =>
-      (data.after_created_at === undefined) ===
-      (data.after_user_id === undefined),
-    {
-      message:
-        'after_created_at and after_user_id must be provided together for keyset pagination.',
-      path: ['after_created_at'],
-    },
-  );
+  .refine(hasCompleteKeysetCursor, KEYSET_CURSOR_PAIR_ERROR);
 
 export class MatchPeopleQueryDto extends createZodDto(MatchPeopleQuerySchema) {}
 
@@ -93,13 +71,7 @@ export class MatchPeopleQueryDto extends createZodDto(MatchPeopleQuerySchema) {}
 // Matching Response Schemas & DTOs
 // =========================================================
 
-export const MatchPeopleCursorSchema = z.object({
-  after_created_at: z
-    .string()
-    .datetime()
-    .describe('Cursor created_at for the next page'),
-  after_user_id: z.string().describe('Cursor user_id for the next page'),
-});
+export const MatchPeopleCursorSchema = KeysetCursorSchema;
 
 export const MatchPersonItemSchema = z.object({
   user_id: z.string().describe('User ID owning the profile'),

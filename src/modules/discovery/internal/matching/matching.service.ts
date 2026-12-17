@@ -59,9 +59,7 @@ export class MatchingService {
       ...(query.after_created_at !== undefined
         ? { afterCreatedAt: query.after_created_at }
         : {}),
-      ...(query.after_user_id !== undefined
-        ? { afterUserId: query.after_user_id }
-        : {}),
+      ...(query.after_id !== undefined ? { afterUserId: query.after_id } : {}),
     };
 
     const [callerProfile, page] = await Promise.all([
@@ -90,7 +88,7 @@ export class MatchingService {
       next_cursor: page.nextCursor
         ? {
             after_created_at: page.nextCursor.afterCreatedAt,
-            after_user_id: page.nextCursor.afterUserId,
+            after_id: page.nextCursor.afterUserId,
           }
         : null,
       has_more: page.hasMore,

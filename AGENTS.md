@@ -45,7 +45,7 @@ Follow the exact data transformation flow used in `identity` and `admin`:
 - **Explicit DI:** Always annotate constructor parameters with `@Inject(ClassOrToken)` — never rely on implicit `emitDecoratorMetadata`.
 - **Strict TypeScript:** Never use `any` (enforced by `.oxlintrc.json`) and never leave floating promises.
 - **Authentication & Authorization:** Global `JwtAuthGuard` and `RolesGuard` run on every HTTP route in order. Use `@Public()` for open routes, `@Roles('admin', ...)` for role-restricted routes (critical roles `admin`, `moderator`, `staff` are verified live against PostgreSQL), and `@CurrentUser()` to inject `AuthenticatedUser`.
-- **Pagination:** Use keyset pagination on `(created_at DESC, <id> DESC)` with paired `(after_created_at, after_user_id)` and `limit` — never `LIMIT/OFFSET`.
+- **Pagination:** Use keyset pagination on `(created_at DESC, <id> DESC)` with paired `(after_created_at, after_id)` and `limit` (`1..50`, default `20`) via `src/shared/schemas/common.schemas.js` — never `LIMIT/OFFSET`.
 - **Errors:** Throw `DomainError.*` (`src/shared/errors/index.js`) from services, repositories, and `domain/` so `GlobalExceptionFilter` maps categories to HTTP status codes consistently; never import or throw `HttpException` inside services, repositories, or `domain/`.
 - **Logging & Secrets:** Inject `Logger` from `nestjs-pino`. Pass structured context first, message second (`this.logger.log({ userId }, '...')`). Never log passwords, OTPs, tokens, or raw credentials.
 - **Configuration:** Read config via `ConfigurationService`, never directly from `process.env` inside modules.

@@ -22,7 +22,7 @@ describe('Matching DTO schemas', () => {
       workplace: ' Cairo University ',
       q: ' quiet ',
       after_created_at: '2026-12-01T10:00:00.000Z',
-      after_user_id: ' 42 ',
+      after_id: ' 42 ',
       limit: '15',
     });
 
@@ -39,7 +39,7 @@ describe('Matching DTO schemas', () => {
         workplace: 'Cairo University',
         q: 'quiet',
         after_created_at: '2026-12-01T10:00:00.000Z',
-        after_user_id: '42',
+        after_id: '42',
         limit: 15,
       },
     });
@@ -54,14 +54,14 @@ describe('Matching DTO schemas', () => {
 
     expect(
       MatchPeopleQuerySchema.safeParse({
-        after_user_id: '42',
+        after_id: '42',
       }).success,
     ).toBe(false);
 
     expect(
       MatchPeopleQuerySchema.safeParse({
         after_created_at: '2026-12-01T10:00:00.000Z',
-        after_user_id: '0',
+        after_id: '0',
       }).success,
     ).toBe(false);
 

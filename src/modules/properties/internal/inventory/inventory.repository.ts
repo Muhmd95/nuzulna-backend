@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import { toKeysetPage } from '../../../../shared/schemas/common.schemas.js';
 import type { Prisma } from '../../../../generated/prisma/client.js';
 import type {
   AmenityRecord,
@@ -734,17 +735,11 @@ function buildKeysetCursorWhere(cursor: KeysetCursorInput): {
 function toKeysetPageResult<
   TRecord extends { readonly created_at: Date; readonly id: bigint },
 >(rows: readonly TRecord[], limit: number): KeysetPageResult<TRecord> {
-  const hasMore = rows.length > limit;
-  const items = hasMore ? rows.slice(0, limit) : rows;
-  const lastItem = items[items.length - 1];
-
-  return {
-    items,
-    nextCursor:
-      hasMore && lastItem
-        ? { afterCreatedAt: lastItem.created_at, afterId: lastItem.id }
-        : null,
-  };
+  const page = toKeysetPage(rows, limit, (lastItem) => ({
+    afterCreatedAt: lastItem.created_at,
+    afterId: lastItem.id,
+  }));
+  return { items: page.items, nextCursor: page.nextCursor };
 }
 function mapInventoryPersistenceError(error: unknown): never {
   // 1. Keep DomainErrors thrown inside $transaction blocks intact

@@ -23,7 +23,7 @@ This guide explains how the frontend team should build and integrate the **Admin
 ## 2. Admin Portal Sections
 
 1. **Users Management (`/admin/users`):**
-   - Keyset-paginated list (`after_created_at`, `after_user_id`, `limit` `1–50`, default `20`) with `search`, `role_type`, `account_status`, `is_locked` filters.
+   - Keyset-paginated list (`after_created_at`, `after_id`, `limit` `1–50`, default `20`) with `search`, `role_type`, `account_status`, `is_locked` filters.
    - Edit core fields (`user_name`, `email`, `national_id` — note `phone_number` is managed on profiles, not here).
    - Change `account_status` (`pending_verification`, `incomplete_profile`, `active`, `suspended`, `deactivated`), clear failed-login lockouts (`DELETE /admin/users/:userId/lockout`), or hard-delete eligible users.
 2. **Staff HR & Provisioning (`/admin/staff`):**
@@ -57,7 +57,7 @@ export type StaffType = 'field' | 'office';
 
 export interface AdminKeysetCursor {
   after_created_at: string;
-  after_user_id: string;
+  after_id: string;
 }
 
 export interface AdminKeysetPage<T> {
@@ -188,7 +188,7 @@ export interface CreateAdminBody {
 
 | Method | Path | Query / Body | Response |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/admin/users` | `search?`, `role_type?`, `account_status?`, `is_locked?`, `after_created_at?`, `after_user_id?`, `limit?` (`1–50`) | `200 AdminKeysetPage<AdminUserItem>` |
+| `GET` | `/admin/users` | `search?`, `role_type?`, `account_status?`, `is_locked?`, `after_created_at?`, `after_id?`, `limit?` (`1–50`) | `200 AdminKeysetPage<AdminUserItem>` |
 | `GET` | `/admin/users/:userId` | — | `200 AdminUserItem` |
 | `PATCH` | `/admin/users/:userId` | `AdminUpdateUserBody` (at least 1 field) | `200 AdminUserItem` |
 | `PATCH` | `/admin/users/:userId/status` | `{ account_status: AccountStatus }` | `200 AdminUserItem` |

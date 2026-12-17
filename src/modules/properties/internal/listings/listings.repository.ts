@@ -3,6 +3,7 @@ import type { Prisma } from '../../../../generated/prisma/client.js';
 import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import { toKeysetPage } from '../../../../shared/schemas/common.schemas.js';
 import type {
   ApartmentAccessRecord,
   CreateListingInput,
@@ -662,17 +663,11 @@ function buildPublishedAtKeysetWhere(cursor: PublishedKeysetCursorInput): {
 function toCreatedAtKeysetPageResult<
   TRecord extends { readonly created_at: Date; readonly id: bigint },
 >(rows: readonly TRecord[], limit: number): KeysetPageResult<TRecord> {
-  const hasMore = rows.length > limit;
-  const items = hasMore ? rows.slice(0, limit) : rows;
-  const lastItem = items[items.length - 1];
-
-  return {
-    items,
-    nextCursor:
-      hasMore && lastItem
-        ? { afterCreatedAt: lastItem.created_at, afterId: lastItem.id }
-        : null,
-  };
+  const page = toKeysetPage(rows, limit, (lastItem) => ({
+    afterCreatedAt: lastItem.created_at,
+    afterId: lastItem.id,
+  }));
+  return { items: page.items, nextCursor: page.nextCursor };
 }
 
 function toPublishedAtKeysetPageResult<
@@ -681,17 +676,12 @@ function toPublishedAtKeysetPageResult<
   rows: readonly TRecord[],
   limit: number,
 ): KeysetPageResult<TRecord, PublishedKeysetCursorInput> {
-  const hasMore = rows.length > limit;
-  const items = hasMore ? rows.slice(0, limit) : rows;
-  const lastItem = items[items.length - 1];
-
-  return {
-    items,
-    nextCursor:
-      hasMore && lastItem && lastItem.published_at !== null
-        ? { afterPublishedAt: lastItem.published_at, afterId: lastItem.id }
-        : null,
-  };
+  const page = toKeysetPage(rows, limit, (lastItem) =>
+    lastItem.published_at !== null
+      ? { afterPublishedAt: lastItem.published_at, afterId: lastItem.id }
+      : null,
+  );
+  return { items: page.items, nextCursor: page.nextCursor };
 }
 
 function mapListingsPersistenceError(error: unknown): never {

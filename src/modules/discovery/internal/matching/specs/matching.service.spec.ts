@@ -129,7 +129,7 @@ describe('MatchingService', () => {
       ],
       next_cursor: {
         after_created_at: '2026-12-01T10:00:00.000Z',
-        after_user_id: '88',
+        after_id: '88',
       },
       has_more: true,
     });

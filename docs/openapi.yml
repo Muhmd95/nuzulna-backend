@@ -589,25 +589,25 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: "Keyset cursor: created_at of last item"
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_assignment_id
+        - name: after_id
           required: false
           in: query
-          description: "Keyset cursor: assignment_id of last item"
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum items per page (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -705,25 +705,25 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: "Keyset cursor: created_at of last item"
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_assignment_id
+        - name: after_id
           required: false
           in: query
-          description: "Keyset cursor: assignment_id of last item"
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum items per page (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -836,25 +836,25 @@ paths:
         - name: after_occurred_at
           required: false
           in: query
-          description: "Keyset cursor: occurred_at of last event"
+          description: Cursor occurred_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_event_id
+        - name: after_id
           required: false
           in: query
-          description: "Keyset cursor: event_id of last event"
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum items per page (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -1078,25 +1078,25 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: "Keyset cursor: created_at of the last item on previous page"
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_staff_id
+        - name: after_id
           required: false
           in: query
-          description: "Keyset cursor: last seen staff_id"
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum items per page (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -1248,7 +1248,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -1263,10 +1263,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -1387,7 +1387,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -1402,10 +1402,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -1455,7 +1455,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -1470,10 +1470,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -2240,7 +2240,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -2255,10 +2255,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -2435,7 +2435,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -2450,10 +2450,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -2526,7 +2526,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -2541,10 +2541,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -2617,7 +2617,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -2632,10 +2632,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -2770,7 +2770,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -2785,10 +2785,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -2868,7 +2868,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -2883,10 +2883,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -3128,7 +3128,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -3143,10 +3143,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -3254,7 +3254,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -3269,10 +3269,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -3394,7 +3394,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -3409,10 +3409,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -3480,7 +3480,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -3495,10 +3495,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -3635,7 +3635,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -3650,10 +3650,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -3710,7 +3710,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -3725,10 +3725,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -3808,25 +3808,25 @@ paths:
         - name: after_event_time
           required: false
           in: query
-          description: Cursor event_time from the previous page last item
+          description: Cursor event_time timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_event_id
+        - name: after_id
           required: false
           in: query
-          description: Cursor event_id tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -3964,7 +3964,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -3979,10 +3979,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -4084,7 +4084,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -4099,10 +4099,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -4208,7 +4208,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -4223,10 +4223,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -4291,7 +4291,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -4306,10 +4306,10 @@ paths:
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -4466,7 +4466,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -4474,17 +4474,17 @@ paths:
         - name: after_id
           required: false
           in: query
-          description: Cursor request_id tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -4583,7 +4583,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -4591,17 +4591,17 @@ paths:
         - name: after_id
           required: false
           in: query
-          description: Cursor request_id tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -4712,7 +4712,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -4720,17 +4720,17 @@ paths:
         - name: after_id
           required: false
           in: query
-          description: Cursor request_id tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -4796,7 +4796,7 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: Cursor timestamp from the previous page last item
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -4804,17 +4804,17 @@ paths:
         - name: after_id
           required: false
           in: query
-          description: Cursor request_id tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of items to return (1-100)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
             type: integer
       responses:
@@ -5013,14 +5013,14 @@ paths:
         - name: after_id
           required: false
           in: query
-          description: Cursor listing ID tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of listings to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -5124,22 +5124,22 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: "Keyset cursor: created_at of the last item on previous page"
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_user_id
+        - name: after_id
           required: false
           in: query
-          description: "Keyset cursor: user_id of the last item on previous page"
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of profiles to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -5261,14 +5261,14 @@ paths:
         - name: after_id
           required: false
           in: query
-          description: Cursor post ID tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of posts to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -5311,14 +5311,14 @@ paths:
         - name: after_id
           required: false
           in: query
-          description: Cursor post ID tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of posts to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -5567,14 +5567,14 @@ paths:
         - name: after_id
           required: false
           in: query
-          description: Cursor proposal ID tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of proposals to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -5629,14 +5629,14 @@ paths:
         - name: after_id
           required: false
           in: query
-          description: Cursor proposal ID tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of proposals to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -5685,14 +5685,14 @@ paths:
         - name: after_id
           required: false
           in: query
-          description: Cursor proposal ID tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of proposals to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -5799,17 +5799,17 @@ paths:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_review_id
+        - name: after_id
           required: false
           in: query
-          description: Cursor review ID tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of reviews to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -5878,17 +5878,17 @@ paths:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_review_id
+        - name: after_id
           required: false
           in: query
-          description: Cursor review ID tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of reviews to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -5957,17 +5957,17 @@ paths:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_review_id
+        - name: after_id
           required: false
           in: query
-          description: Cursor review ID tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of reviews to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -6134,17 +6134,17 @@ paths:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_review_id
+        - name: after_id
           required: false
           in: query
-          description: Cursor review ID tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of person reviews to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -6213,17 +6213,17 @@ paths:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_review_id
+        - name: after_id
           required: false
           in: query
-          description: Cursor review ID tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of person reviews to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -6292,17 +6292,17 @@ paths:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_review_id
+        - name: after_id
           required: false
           in: query
-          description: Cursor review ID tie-breaker from the previous page last item
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum number of person reviews to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -6461,22 +6461,22 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: "Keyset cursor: created_at of the last item on previous page"
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_user_id
+        - name: after_id
           required: false
           in: query
-          description: "Keyset cursor: user_id of the last item on previous page"
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum items to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -6684,22 +6684,22 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: "Keyset cursor: created_at of the last item on previous page"
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_user_id
+        - name: after_id
           required: false
           in: query
-          description: "Keyset cursor: user_id of the last item on previous page"
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum items to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -6834,22 +6834,22 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: "Keyset cursor: created_at of the last item on previous page"
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_user_id
+        - name: after_id
           required: false
           in: query
-          description: "Keyset cursor: user_id of the last item on previous page"
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum items to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -6968,22 +6968,22 @@ paths:
         - name: after_created_at
           required: false
           in: query
-          description: "Keyset cursor: created_at of the last item on previous page"
+          description: Cursor created_at timestamp from the previous page last item
           schema:
             format: date-time
             pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             type: string
-        - name: after_user_id
+        - name: after_id
           required: false
           in: query
-          description: "Keyset cursor: user_id of the last item on previous page"
+          description: Cursor ID tie-breaker from the previous page last item
           schema:
             pattern: ^[1-9]\d*$
             type: string
         - name: limit
           required: false
           in: query
-          description: Maximum items to return (1-50, default 20)
+          description: Maximum number of items per page (1-50)
           schema:
             minimum: 1
             maximum: 50
@@ -8532,11 +8532,13 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            after_assignment_id:
+              description: Cursor created_at timestamp for fetching the next page
+            after_id:
               type: string
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
-            - after_assignment_id
+            - after_id
           nullable: true
         has_more:
           type: boolean
@@ -9008,11 +9010,11 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            after_event_id:
+            after_id:
               type: string
           required:
             - after_occurred_at
-            - after_event_id
+            - after_id
           nullable: true
         has_more:
           type: boolean
@@ -9169,11 +9171,13 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            after_staff_id:
+              description: Cursor created_at timestamp for fetching the next page
+            after_id:
               type: string
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
-            - after_staff_id
+            - after_id
           nullable: true
         has_more:
           type: boolean
@@ -9397,10 +9401,10 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              description: Cursor timestamp for fetching the next page
+              description: Cursor created_at timestamp for fetching the next page
             after_id:
               type: string
-              description: Cursor ID tie-breaker for the next page
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
             - after_id
@@ -9668,10 +9672,10 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              description: Cursor timestamp for fetching the next page
+              description: Cursor created_at timestamp for fetching the next page
             after_id:
               type: string
-              description: Cursor ID tie-breaker for the next page
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
             - after_id
@@ -10578,10 +10582,10 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              description: Cursor timestamp for fetching the next page
+              description: Cursor created_at timestamp for fetching the next page
             after_id:
               type: string
-              description: Cursor ID tie-breaker for the next page
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
             - after_id
@@ -11153,10 +11157,10 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              description: Cursor timestamp for fetching the next page
+              description: Cursor created_at timestamp for fetching the next page
             after_id:
               type: string
-              description: Cursor ID tie-breaker for the next page
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
             - after_id
@@ -11710,10 +11714,10 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              description: Cursor timestamp for fetching the next page
+              description: Cursor created_at timestamp for fetching the next page
             after_id:
               type: string
-              description: Cursor ID tie-breaker for the next page
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
             - after_id
@@ -12280,10 +12284,10 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              description: Cursor timestamp for fetching the next page
+              description: Cursor created_at timestamp for fetching the next page
             after_id:
               type: string
-              description: Cursor ID tie-breaker for the next page
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
             - after_id
@@ -12491,12 +12495,12 @@ components:
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
               description: Cursor event_time for fetching the next page
-            after_event_id:
+            after_id:
               type: string
-              description: Cursor event_id tie-breaker for the next page
+              description: Cursor event_id tie-breaker for fetching the next page
           required:
             - after_event_time
-            - after_event_id
+            - after_id
           description: Cursor for fetching the next page, or null when no more events exist
           nullable: true
         has_more:
@@ -12936,10 +12940,10 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              description: Cursor timestamp for fetching the next page
+              description: Cursor created_at timestamp for fetching the next page
             after_id:
               type: string
-              description: Cursor ID tie-breaker for the next page
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
             - after_id
@@ -13344,10 +13348,10 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              description: Cursor timestamp for fetching the next page
+              description: Cursor created_at timestamp for fetching the next page
             after_id:
               type: string
-              description: Cursor ID tie-breaker for the next page
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
             - after_id
@@ -13790,13 +13794,13 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-              description: Cursor created_at for the next page
-            after_user_id:
+              description: Cursor created_at timestamp for fetching the next page
+            after_id:
               type: string
-              description: Cursor user_id for the next page
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
-            - after_user_id
+            - after_id
           description: Cursor for fetching the next page, or null when exhausted
           nullable: true
         has_more:
@@ -14112,7 +14116,7 @@ components:
               description: Cursor created_at timestamp for fetching the next page
             after_id:
               type: string
-              description: Cursor post ID tie-breaker for fetching the next page
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
             - after_id
@@ -14466,7 +14470,7 @@ components:
               description: Cursor created_at timestamp for fetching the next page
             after_id:
               type: string
-              description: Cursor proposal ID tie-breaker for fetching the next page
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
             - after_id
@@ -14713,12 +14717,12 @@ components:
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
               description: Cursor created_at timestamp for fetching the next page
-            after_review_id:
+            after_id:
               type: string
-              description: Cursor review ID tie-breaker for fetching the next page
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
-            - after_review_id
+            - after_id
           description: Cursor for the next page, or null when no more items exist
           nullable: true
         has_more:
@@ -15092,12 +15096,12 @@ components:
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
               description: Cursor created_at timestamp for fetching the next page
-            after_review_id:
+            after_id:
               type: string
-              description: Cursor review ID tie-breaker for fetching the next page
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
-            - after_review_id
+            - after_id
           description: Cursor for the next page, or null when no more items exist
           nullable: true
         has_more:
@@ -15285,11 +15289,13 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            after_user_id:
+              description: Cursor created_at timestamp for fetching the next page
+            after_id:
               type: string
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
-            - after_user_id
+            - after_id
           nullable: true
         has_more:
           type: boolean
@@ -15642,11 +15648,13 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            after_user_id:
+              description: Cursor created_at timestamp for fetching the next page
+            after_id:
               type: string
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
-            - after_user_id
+            - after_id
           nullable: true
         has_more:
           type: boolean
@@ -15837,11 +15845,13 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            after_user_id:
+              description: Cursor created_at timestamp for fetching the next page
+            after_id:
               type: string
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
-            - after_user_id
+            - after_id
           nullable: true
         has_more:
           type: boolean
@@ -15971,11 +15981,13 @@ components:
               type: string
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-            after_user_id:
+              description: Cursor created_at timestamp for fetching the next page
+            after_id:
               type: string
+              description: Cursor ID tie-breaker for fetching the next page
           required:
             - after_created_at
-            - after_user_id
+            - after_id
           nullable: true
         has_more:
           type: boolean

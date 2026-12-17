@@ -483,7 +483,7 @@ stateDiagram-v2
 - All JSON bodies, responses, and query parameters use **`snake_case`**; route path params use **`camelCase`** (`:assignmentId`, `:staffId`).
 - All `BigInt` IDs are serialized as numeric strings (`^[1-9]\d*$`).
 - All timestamps use ISO 8601 UTC strings (`.toISOString()`).
-- List endpoints use **keyset pagination** (`after_created_at` + `after_assignment_id`, or `after_occurred_at` + `after_event_id`, plus `limit` defaulted to `20`, max `100`) — never `LIMIT/OFFSET`.
+- List endpoints use **keyset pagination** (`after_created_at` + `after_id`, or `after_occurred_at` + `after_id`, plus `limit` defaulted to `20`, max `50`) — never `LIMIT/OFFSET`.
 - Mutations on existing assignments require `row_version` for optimistic concurrency control (`409 Conflict` if stale).
 
 ---
@@ -500,7 +500,7 @@ stateDiagram-v2
 
 | Method | Path | Roles / Guard | Query / Params | Response / Behavior |
 | --- | --- | --- | --- | --- |
-| `GET` | `/operations/staff` | `moderator` | Query: `status` (`active` \| `on_leave` \| `inactive`, default `active`), `staff_type` (`field` \| `office`), `concern_code` (maps automatically to `field` or `office`), `search` (matches `user_name`, `display_name`, `job_title`), `available_start`, `available_end` (paired ISO datetimes), keyset cursor (`after_created_at`, `after_staff_id`, `limit`). | Reads from `v_moderator_staff_directory` (no `salary`, `hire_date`, `national_id`), ordered by `(created_at DESC, staff_id DESC)`. When `available_start`/`available_end` are supplied, computes `is_available_in_window` and `conflicting_slots_count` against scheduled active assignments. |
+| `GET` | `/operations/staff` | `moderator` | Query: `status` (`active` \| `on_leave` \| `inactive`, default `active`), `staff_type` (`field` \| `office`), `concern_code` (maps automatically to `field` or `office`), `search` (matches `user_name`, `display_name`, `job_title`), `available_start`, `available_end` (paired ISO datetimes), keyset cursor (`after_created_at`, `after_id`, `limit`). | Reads from `v_moderator_staff_directory` (no `salary`, `hire_date`, `national_id`), ordered by `(created_at DESC, staff_id DESC)`. When `available_start`/`available_end` are supplied, computes `is_available_in_window` and `conflicting_slots_count` against scheduled active assignments. |
 | `GET` | `/operations/staff/:staffId/schedule` | `moderator`, `staff` (own `:staffId` only) | Param: `staffId`<br>Query: `from` (ISO datetime), `to` (ISO datetime, `to > from`). | Returns staff summary (`staff_id`, `display_name`, `staff_type`, `working_hours`, `staff_status`) and overlapping scheduled assignments (`assignment_id`, `concern_code`, `work_status`, `priority`, `scheduled_start`, `scheduled_end`). |
 
 ---
@@ -510,12 +510,12 @@ stateDiagram-v2
 | Method | Path | Roles / Guard | Request Body / Query | Behavior & Response |
 | --- | --- | --- | --- | --- |
 | `POST` | `/operations/assignments` | `moderator` | Body: `staff_id`, `concern_code`, `priority` (`normal` default), `scheduled_start?`, `scheduled_end?`, `due_at?`, `notes?` | Validates active staff (`400 STAFF_INACTIVE`), `staff_type` compatibility (`400 STAFF_TYPE_MISMATCH`), schedule window (`scheduled_end > scheduled_start`), and optional slot conflict check (`409` if overlapping active scheduled assignment). Inserts `staff_assignments` + `assignment_events` (`created`, `actor_user_id`) atomically. Returns `201`. |
-| `GET` | `/operations/assignments` | `moderator` | Query: `concern_code`, `work_status` (single or comma-separated, e.g. `declined,no_show`), `priority`, `staff_id`, `mine` (`boolean`: filters `assigned_by_mod_id = currentUser`), `active` (`boolean`: filters `assigned`, `accepted`, `in_progress`), `needs_reassign` (`boolean`: filters `declined`, `no_show`), `scheduled_from`, `scheduled_to`, `after_created_at`, `after_assignment_id`, `limit`. | Keyset-paginated list of assignments (`items`, `next_cursor`, `has_more`) ordered by `(created_at DESC, assignment_id DESC)`. |
+| `GET` | `/operations/assignments` | `moderator` | Query: `concern_code`, `work_status` (single or comma-separated, e.g. `declined,no_show`), `priority`, `staff_id`, `mine` (`boolean`: filters `assigned_by_mod_id = currentUser`), `active` (`boolean`: filters `assigned`, `accepted`, `in_progress`), `needs_reassign` (`boolean`: filters `declined`, `no_show`), `scheduled_from`, `scheduled_to`, `after_created_at`, `after_id`, `limit`. | Keyset-paginated list of assignments (`items`, `next_cursor`, `has_more`) ordered by `(created_at DESC, assignment_id DESC)`. |
 | `GET` | `/operations/assignments/:assignmentId` | `moderator`, `staff` (own assignment only) | Param: `assignmentId` | Full assignment details including assignee summary, assigning moderator ID, timestamps, `row_version`, and latest event summary. |
 | `PATCH` | `/operations/assignments/:assignmentId` | `moderator` | Body: `row_version` (required), plus at least one of `priority`, `scheduled_start`, `scheduled_end`, `due_at`, `notes`. | Updates open assignment (`assigned`, `accepted`, `in_progress`). Increments `row_version` (`409` on mismatch). |
 | `POST` | `/operations/assignments/:assignmentId/reassign` | `moderator` | Body: `to_staff_id`, `reason` (required), `row_version` (required), `scheduled_start?`, `scheduled_end?`, `due_at?` | Validates new staff is active (`400 STAFF_INACTIVE`) and matches `concern_code` specialization (`400 STAFF_TYPE_MISMATCH`), resets `work_status` to `assigned`, updates `assigned_at = now()`, clears prior execution timestamps, increments `row_version`, and appends `reassigned` event (`from_staff_id`, `to_staff_id`, `actor_user_id`, `note = reason`). |
 | `POST` | `/operations/assignments/:assignmentId/cancel` | `moderator` | Body: `closure_reason` (required), `row_version` (required) | Transitions non-terminal assignment to `cancelled`, sets `closed_at = now()`, increments `row_version`, and logs `cancelled` event. |
-| `GET` | `/operations/assignments/:assignmentId/events` | `moderator`, `staff` (own assignment only) | Param: `assignmentId`<br>Query: `after_occurred_at`, `after_event_id`, `limit` | Returns keyset-paginated audit timeline ordered chronologically (`occurred_at DESC, event_id DESC` or ascending timeline) with `actor_user_id` and actor display name. |
+| `GET` | `/operations/assignments/:assignmentId/events` | `moderator`, `staff` (own assignment only) | Param: `assignmentId`<br>Query: `after_occurred_at`, `after_id`, `limit` | Returns keyset-paginated audit timeline ordered chronologically (`occurred_at DESC, event_id DESC` or ascending timeline) with `actor_user_id` and actor display name. |
 
 ---
 
@@ -523,7 +523,7 @@ stateDiagram-v2
 
 | Method | Path | Roles / Guard | Request Body / Query | Transition & Behavior |
 | --- | --- | --- | --- | --- |
-| `GET` | `/operations/me/assignments` | `staff` | Query: `work_status`, `priority`, `concern_code`, `active` (`boolean`), `after_created_at`, `after_assignment_id`, `limit` | Keyset-paginated work queue scoped strictly to `staff_id = currentUser.userId`. |
+| `GET` | `/operations/me/assignments` | `staff` | Query: `work_status`, `priority`, `concern_code`, `active` (`boolean`), `after_created_at`, `after_id`, `limit` | Keyset-paginated work queue scoped strictly to `staff_id = currentUser.userId`. |
 | `POST` | `/operations/assignments/:assignmentId/accept` | `staff` (assignee only) | Body: `row_version` | `assigned` → `accepted` (`accepted_at = now()`). |
 | `POST` | `/operations/assignments/:assignmentId/decline` | `staff` (assignee only) | Body: `row_version`, `closure_reason` (required) | `assigned` → `declined` (`closed_at = now()`). Surfaces task for moderator reassignment. |
 | `POST` | `/operations/assignments/:assignmentId/start` | `staff` (assignee only) | Body: `row_version` | `accepted` → `in_progress` (`started_at = now()`). |

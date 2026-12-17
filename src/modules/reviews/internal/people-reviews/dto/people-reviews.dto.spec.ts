@@ -152,7 +152,7 @@ describe('PeopleReviews DTO schemas', () => {
 
     expect(
       ListUserPersonReviewsQuerySchema.safeParse({
-        after_review_id: '15',
+        after_id: '15',
       }).success,
     ).toBe(false);
 
@@ -160,7 +160,7 @@ describe('PeopleReviews DTO schemas', () => {
       ListMyPersonReviewsQuerySchema.safeParse({
         reviewed_user_id: '25',
         after_created_at: '2026-12-17T00:00:00.000Z',
-        after_review_id: '15',
+        after_id: '15',
         limit: '10',
       }),
     ).toMatchObject({
@@ -168,7 +168,7 @@ describe('PeopleReviews DTO schemas', () => {
       data: {
         reviewed_user_id: '25',
         after_created_at: '2026-12-17T00:00:00.000Z',
-        after_review_id: '15',
+        after_id: '15',
         limit: 10,
       },
     });
@@ -233,7 +233,7 @@ describe('PeopleReviews DTO schemas', () => {
         ],
         next_cursor: {
           after_created_at: '2026-12-17T00:00:00.000Z',
-          after_review_id: '1',
+          after_id: '1',
         },
         has_more: true,
       }).success,

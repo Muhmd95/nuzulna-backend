@@ -69,8 +69,8 @@ export class ManagementService {
       ...(query.after_created_at !== undefined
         ? { afterCreatedAt: new Date(query.after_created_at) }
         : {}),
-      ...(query.after_user_id !== undefined
-        ? { afterUserId: BigInt(query.after_user_id) }
+      ...(query.after_id !== undefined
+        ? { afterUserId: BigInt(query.after_id) }
         : {}),
     });
 
@@ -81,7 +81,7 @@ export class ManagementService {
         page.hasMore && last
           ? {
               after_created_at: last.created_at.toISOString(),
-              after_user_id: last.user_id.toString(),
+              after_id: last.user_id.toString(),
             }
           : null,
       has_more: page.hasMore,
@@ -229,8 +229,8 @@ export class ManagementService {
       ...(query.after_created_at !== undefined
         ? { afterCreatedAt: new Date(query.after_created_at) }
         : {}),
-      ...(query.after_user_id !== undefined
-        ? { afterUserId: BigInt(query.after_user_id) }
+      ...(query.after_id !== undefined
+        ? { afterUserId: BigInt(query.after_id) }
         : {}),
       ...(query.min_salary !== undefined
         ? { minSalary: query.min_salary }
@@ -247,7 +247,7 @@ export class ManagementService {
         page.hasMore && last
           ? {
               after_created_at: last.created_at.toISOString(),
-              after_user_id: last.staff_id.toString(),
+              after_id: last.staff_id.toString(),
             }
           : null,
       has_more: page.hasMore,
@@ -338,8 +338,8 @@ export class ManagementService {
       ...(query.after_created_at !== undefined
         ? { afterCreatedAt: new Date(query.after_created_at) }
         : {}),
-      ...(query.after_user_id !== undefined
-        ? { afterUserId: BigInt(query.after_user_id) }
+      ...(query.after_id !== undefined
+        ? { afterUserId: BigInt(query.after_id) }
         : {}),
     });
 
@@ -350,7 +350,7 @@ export class ManagementService {
         page.hasMore && last
           ? {
               after_created_at: last.users.created_at.toISOString(),
-              after_user_id: last.moderator_id.toString(),
+              after_id: last.moderator_id.toString(),
             }
           : null,
       has_more: page.hasMore,
@@ -441,8 +441,8 @@ export class ManagementService {
       ...(query.after_created_at !== undefined
         ? { afterCreatedAt: new Date(query.after_created_at) }
         : {}),
-      ...(query.after_user_id !== undefined
-        ? { afterUserId: BigInt(query.after_user_id) }
+      ...(query.after_id !== undefined
+        ? { afterUserId: BigInt(query.after_id) }
         : {}),
     });
 
@@ -453,7 +453,7 @@ export class ManagementService {
         page.hasMore && last
           ? {
               after_created_at: last.users.created_at.toISOString(),
-              after_user_id: last.admin_id.toString(),
+              after_id: last.admin_id.toString(),
             }
           : null,
       has_more: page.hasMore,

@@ -471,30 +471,27 @@ function assertRole(
 
 function parseKeysetCursor(query: {
   readonly after_created_at?: string | undefined;
-  readonly after_review_id?: string | undefined;
+  readonly after_id?: string | undefined;
 }): PersonReviewKeysetCursorInput | undefined {
-  if (
-    query.after_created_at === undefined ||
-    query.after_review_id === undefined
-  ) {
+  if (query.after_created_at === undefined || query.after_id === undefined) {
     return undefined;
   }
   return {
     afterCreatedAt: new Date(query.after_created_at),
-    afterReviewId: parseBigIntId(query.after_review_id, 'after_review_id'),
+    afterReviewId: parseBigIntId(query.after_id, 'after_id'),
   };
 }
 
 function toNextCursorDto(cursor: PersonReviewKeysetCursorInput | null): {
   readonly after_created_at: string;
-  readonly after_review_id: string;
+  readonly after_id: string;
 } | null {
   if (!cursor) {
     return null;
   }
   return {
     after_created_at: cursor.afterCreatedAt.toISOString(),
-    after_review_id: cursor.afterReviewId.toString(),
+    after_id: cursor.afterReviewId.toString(),
   };
 }
 

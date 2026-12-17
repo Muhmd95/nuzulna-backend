@@ -260,7 +260,7 @@ describe('ManagementService', () => {
     expect(result.has_more).toBe(true);
     expect(result.next_cursor).toEqual({
       after_created_at: '2026-12-01T10:00:00.000Z',
-      after_user_id: '30',
+      after_id: '30',
     });
     expect(result.items[0]).toEqual({
       staff_id: '30',

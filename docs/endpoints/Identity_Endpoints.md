@@ -414,7 +414,7 @@ pending_verification (default)
 All list endpoints use **keyset pagination** on `(created_at, user_id)` — never `LIMIT/OFFSET` — to align with the partial index shapes and avoid drift on large tables.
 
 ```
-GET /users?after_created_at=2024-01-01T00:00:00Z&after_user_id=4200&limit=25
+GET /users?after_created_at=2024-01-01T00:00:00Z&after_id=4200&limit=25
 ```
 
 ---

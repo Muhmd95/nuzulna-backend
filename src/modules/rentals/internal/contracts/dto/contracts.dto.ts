@@ -6,84 +6,55 @@ import {
   payment_frequency,
   rental_mode,
 } from '../../../../../generated/prisma/enums.js';
+import {
+  KEYSET_CURSOR_PAIR_ERROR,
+  KeysetAfterIdField,
+  KeysetCursorSchema as SharedKeysetCursorSchema,
+  KeysetLimitSchema,
+  KeysetPaginationFields as SharedKeysetPaginationFields,
+  PositiveNumericIdSchema,
+  createKeysetTimestampField,
+  hasCompleteCursorPair,
+  hasCompleteKeysetCursor as sharedHasCompleteKeysetCursor,
+  keysetCursorPairError,
+} from '../../../../../shared/schemas/common.schemas.js';
 
 // =========================================================
 // Shared Param, Filter & Keyset Pagination Schemas
 // =========================================================
 
-export const BigIntIdStringSchema = z
-  .string()
-  .trim()
-  .regex(/^[1-9]\d*$/, 'ID must be a positive integer string.');
+export const BigIntIdStringSchema = PositiveNumericIdSchema;
 
 const IsoDateTimeSchema = z
   .string()
   .trim()
   .datetime('Must be a valid ISO-8601 UTC timestamp.');
 
-const LimitField = z.coerce
-  .number()
-  .int('Limit must be an integer.')
-  .min(1, 'Limit must be at least 1.')
-  .max(100, 'Limit must be at most 100.')
-  .default(20)
-  .describe('Maximum number of items to return (1-100)');
+const LimitField = KeysetLimitSchema;
 
-const KeysetPaginationFields = {
-  after_created_at: IsoDateTimeSchema.optional().describe(
-    'Cursor timestamp from the previous page last item',
-  ),
-  after_id: BigIntIdStringSchema.optional().describe(
-    'Cursor ID tie-breaker from the previous page last item',
-  ),
-  limit: LimitField,
-};
+const KeysetPaginationFields = SharedKeysetPaginationFields;
 
-function hasCompleteKeysetCursor(query: {
-  readonly after_created_at?: string | undefined;
-  readonly after_id?: string | undefined;
-}): boolean {
-  return (
-    (query.after_created_at === undefined) === (query.after_id === undefined)
-  );
-}
-
-const KEYSET_CURSOR_PAIR_ERROR = {
-  message: 'after_created_at and after_id must be provided together.',
-  path: ['after_id'],
-};
+const hasCompleteKeysetCursor = sharedHasCompleteKeysetCursor;
 
 function hasCompleteEventCursor(query: {
   readonly after_event_time?: string | undefined;
-  readonly after_event_id?: string | undefined;
+  readonly after_id?: string | undefined;
 }): boolean {
-  return (
-    (query.after_event_time === undefined) ===
-    (query.after_event_id === undefined)
-  );
+  return hasCompleteCursorPair(query.after_event_time, query.after_id);
 }
 
-const EVENT_CURSOR_PAIR_ERROR = {
-  message: 'after_event_time and after_event_id must be provided together.',
-  path: ['after_event_id'],
-};
+const EVENT_CURSOR_PAIR_ERROR = keysetCursorPairError('after_event_time');
 
-export const KeysetCursorSchema = z.object({
-  after_created_at: z
-    .string()
-    .datetime()
-    .describe('Cursor timestamp for fetching the next page'),
-  after_id: z.string().describe('Cursor ID tie-breaker for the next page'),
-});
+export const KeysetCursorSchema = SharedKeysetCursorSchema;
 
 export const EventKeysetCursorSchema = z.object({
   after_event_time: z
     .string()
     .datetime()
     .describe('Cursor event_time for fetching the next page'),
-  after_event_id: z
+  after_id: z
     .string()
-    .describe('Cursor event_id tie-breaker for the next page'),
+    .describe('Cursor event_id tie-breaker for fetching the next page'),
 });
 
 export const ListingIdParamSchema = z.object({
@@ -166,12 +137,8 @@ export class ListContractsQueryDto extends createZodDto(
 
 export const ListContractEventsQuerySchema = z
   .object({
-    after_event_time: IsoDateTimeSchema.optional().describe(
-      'Cursor event_time from the previous page last item',
-    ),
-    after_event_id: BigIntIdStringSchema.optional().describe(
-      'Cursor event_id tie-breaker from the previous page last item',
-    ),
+    after_event_time: createKeysetTimestampField('after_event_time'),
+    after_id: KeysetAfterIdField,
     limit: LimitField,
   })
   .refine(hasCompleteEventCursor, EVENT_CURSOR_PAIR_ERROR);

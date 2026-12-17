@@ -6,44 +6,19 @@ import {
   proposal_status,
   rental_mode,
 } from '../../../../../generated/prisma/enums.js';
+import {
+  KEYSET_CURSOR_PAIR_ERROR as SHARED_KEYSET_CURSOR_PAIR_ERROR,
+  KeysetCursorSchema,
+  KeysetPaginationFields,
+  PositiveNumericIdSchema,
+  hasCompleteKeysetCursor as sharedHasCompleteKeysetCursor,
+} from '../../../../../shared/schemas/common.schemas.js';
 
-const PositiveNumericIdSchema = z
-  .string()
-  .trim()
-  .regex(/^[1-9]\d*$/, 'ID must be a positive integer string.');
+const ProposalKeysetPaginationFields = KeysetPaginationFields;
 
-const ProposalKeysetPaginationFields = {
-  after_created_at: z
-    .string()
-    .trim()
-    .datetime('after_created_at must be a valid ISO-8601 UTC timestamp.')
-    .optional()
-    .describe('Cursor created_at timestamp from the previous page last item'),
-  after_id: PositiveNumericIdSchema.optional().describe(
-    'Cursor proposal ID tie-breaker from the previous page last item',
-  ),
-  limit: z.coerce
-    .number()
-    .int('Limit must be an integer.')
-    .min(1, 'Limit must be at least 1.')
-    .max(50, 'Limit must be at most 50.')
-    .default(20)
-    .describe('Maximum number of proposals to return (1-50, default 20)'),
-};
+const hasCompleteKeysetCursor = sharedHasCompleteKeysetCursor;
 
-function hasCompleteKeysetCursor(query: {
-  readonly after_created_at?: string | undefined;
-  readonly after_id?: string | undefined;
-}): boolean {
-  return (
-    (query.after_created_at === undefined) === (query.after_id === undefined)
-  );
-}
-
-const KEYSET_CURSOR_PAIR_ERROR = {
-  message: 'after_created_at and after_id must be provided together.',
-  path: ['after_id'],
-};
+const KEYSET_CURSOR_PAIR_ERROR = SHARED_KEYSET_CURSOR_PAIR_ERROR;
 
 export const ProposalIdParamSchema = z.object({
   proposalId: PositiveNumericIdSchema.describe('Accommodation proposal ID'),
@@ -128,15 +103,7 @@ export class ListMyProposalsQueryDto extends createZodDto(
 // Proposal Response Schemas & DTOs
 // =========================================================
 
-export const ProposalKeysetCursorSchema = z.object({
-  after_created_at: z
-    .string()
-    .datetime()
-    .describe('Cursor created_at timestamp for fetching the next page'),
-  after_id: z
-    .string()
-    .describe('Cursor proposal ID tie-breaker for fetching the next page'),
-});
+export const ProposalKeysetCursorSchema = KeysetCursorSchema;
 
 export const ProposalListingSummarySchema = z.object({
   listing_id: z.string().describe('Proposed listing ID'),

@@ -8,6 +8,12 @@ import {
   staff_status,
   staff_type,
 } from '../../../../../generated/prisma/enums.js';
+import {
+  KEYSET_CURSOR_PAIR_ERROR,
+  KeysetCursorSchema,
+  KeysetPaginationFields,
+  hasCompleteKeysetCursor,
+} from '../../../../../shared/schemas/common.schemas.js';
 
 const PositiveIdSchema = z
   .string()
@@ -51,21 +57,7 @@ export const ListOperationsStaffQuerySchema = z
       .datetime({ message: 'available_end must be an ISO 8601 datetime.' })
       .optional()
       .describe('Window end to check scheduling availability'),
-    after_created_at: z
-      .string()
-      .datetime({ message: 'after_created_at must be an ISO 8601 datetime.' })
-      .optional()
-      .describe('Keyset cursor: created_at of the last item on previous page'),
-    after_staff_id: PositiveIdSchema.optional().describe(
-      'Keyset cursor: last seen staff_id',
-    ),
-    limit: z.coerce
-      .number()
-      .int()
-      .min(1)
-      .max(100)
-      .default(20)
-      .describe('Maximum items per page (1-100)'),
+    ...KeysetPaginationFields,
   })
   .refine(
     (data) =>
@@ -87,15 +79,7 @@ export const ListOperationsStaffQuerySchema = z
       path: ['available_end'],
     },
   )
-  .refine(
-    (data) =>
-      (data.after_created_at === undefined) ===
-      (data.after_staff_id === undefined),
-    {
-      message: 'after_created_at and after_staff_id must be provided together.',
-      path: ['after_created_at'],
-    },
-  );
+  .refine(hasCompleteKeysetCursor, KEYSET_CURSOR_PAIR_ERROR);
 
 export class ListOperationsStaffQueryDto extends createZodDto(
   ListOperationsStaffQuerySchema,
@@ -162,10 +146,7 @@ export class StaffDirectoryItemDto extends createZodDto(
   StaffDirectoryItemSchema,
 ) {}
 
-export const StaffKeysetCursorSchema = z.object({
-  after_created_at: z.string().datetime(),
-  after_staff_id: z.string(),
-});
+export const StaffKeysetCursorSchema = KeysetCursorSchema;
 
 export class ListOperationsStaffResponseDto extends createZodDto(
   z.object({

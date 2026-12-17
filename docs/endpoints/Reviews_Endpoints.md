@@ -140,7 +140,7 @@ flowchart TD
   - Errors: `404 PROPERTY_REVIEW_NOT_FOUND`, `403 REVIEW_ACCESS_DENIED` (non-author).
 
 - **`GET /reviews/property-reviews/apartments/:apartmentId` & `GET /reviews/property-reviews/me` & `GET /reviews/property-reviews/moderation`:**
-  - Keyset pagination: `after_created_at` (ISO-8601 UTC datetime) + `after_review_id` (`^[1-9]\d*$`, paired refinement), `limit` (`1..50`, default `20`).
+  - Keyset pagination: `after_created_at` (ISO-8601 UTC datetime) + `after_id` (`^[1-9]\d*$`, paired refinement), `limit` (`1..50`, default `20`).
   - `GET /me` optional filter: `apartment_id` (`^[1-9]\d*$`).
   - `GET /moderation` optional filters: `apartment_id`, `reviewer_user_id`, `contract_id` (`^[1-9]\d*$`), `min_rating`, `max_rating` (`1.0..5.0` with `min_rating <= max_rating`).
 
@@ -210,7 +210,7 @@ flowchart TD
   - Errors: `404 PERSON_REVIEW_NOT_FOUND`, `403 REVIEW_ACCESS_DENIED` (non-author).
 
 - **`GET /reviews/people-reviews/users/:userId` & `GET /reviews/people-reviews/me` & `GET /reviews/people-reviews/moderation`:**
-  - Keyset pagination: `after_created_at` (ISO-8601 UTC datetime) + `after_review_id` (`^[1-9]\d*$`, paired refinement), `limit` (`1..50`, default `20`).
+  - Keyset pagination: `after_created_at` (ISO-8601 UTC datetime) + `after_id` (`^[1-9]\d*$`, paired refinement), `limit` (`1..50`, default `20`).
   - `GET /me` optional filter: `reviewed_user_id` (`^[1-9]\d*$`).
   - `GET /moderation` optional filters: `reviewed_user_id`, `reviewer_user_id`, `contract_id` (`^[1-9]\d*$`), `min_rating`, `max_rating` (`1.0..5.0` with `min_rating <= max_rating`).
 
@@ -248,7 +248,7 @@ No HTTP endpoints.
 | Sub-ratings | All 4 sub-ratings required on create; integer `1..5` | Zod DTO + DB `chk_property_reviews_*` / `chk_person_reviews_*` |
 | Overall `rating` | Server-computed average of 4 sub-ratings (`1.0..5.0`, 1 decimal) | Service layer + DB `chk_*_rating` |
 | Contract deletion protection | `contracts` cannot be hard-deleted while reviews exist (`ON DELETE RESTRICT`) | `fk_property_reviews_contract`, `fk_person_reviews_contract` |
-| Keyset cursor pairing | `after_created_at` and `after_review_id` must be provided together or both omitted | Zod `.refine(...)` (`400`) |
+| Keyset cursor pairing | `after_created_at` and `after_id` must be provided together or both omitted | Zod `.refine(...)` (`400`) |
 
 ---
 
@@ -267,8 +267,8 @@ No HTTP endpoints.
 All 6 collection endpoints use **keyset pagination** ordered by `(created_at DESC, review_id DESC)` — never `LIMIT/OFFSET`:
 
 ```text
-GET /api/v1/reviews/property-reviews/apartments/42?after_created_at=2026-12-17T00:00:00.000Z&after_review_id=108&limit=20
-GET /api/v1/reviews/people-reviews/users/15?after_created_at=2026-12-17T00:00:00.000Z&after_review_id=95&limit=20
+GET /api/v1/reviews/property-reviews/apartments/42?after_created_at=2026-12-17T00:00:00.000Z&after_id=108&limit=20
+GET /api/v1/reviews/people-reviews/users/15?after_created_at=2026-12-17T00:00:00.000Z&after_id=95&limit=20
 ```
 
 ---
