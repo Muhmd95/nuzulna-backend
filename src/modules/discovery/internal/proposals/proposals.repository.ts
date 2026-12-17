@@ -3,6 +3,7 @@ import type { Prisma } from '../../../../generated/prisma/client.js';
 import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
+import { toKeysetPage } from '../../../../shared/schemas/common.schemas.js';
 import type {
   CreateProposalInput,
   ListLandlordProposalsInput,
@@ -150,17 +151,11 @@ function buildCreatedAtKeysetWhere(cursor: ProposalKeysetCursorInput): {
 function toCreatedAtKeysetPageResult<
   TRecord extends { readonly created_at: Date; readonly id: bigint },
 >(rows: readonly TRecord[], limit: number): ProposalKeysetPageResult<TRecord> {
-  const hasMore = rows.length > limit;
-  const items = hasMore ? rows.slice(0, limit) : rows;
-  const lastItem = items[items.length - 1];
-
-  return {
-    items,
-    nextCursor:
-      hasMore && lastItem
-        ? { afterCreatedAt: lastItem.created_at, afterId: lastItem.id }
-        : null,
-  };
+  const page = toKeysetPage(rows, limit, (lastItem) => ({
+    afterCreatedAt: lastItem.created_at,
+    afterId: lastItem.id,
+  }));
+  return { items: page.items, nextCursor: page.nextCursor };
 }
 
 function mapProposalsPersistenceError(error: unknown): never {
