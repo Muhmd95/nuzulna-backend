@@ -23,7 +23,7 @@ import { normalizeEgyptApartments, parseCsv } from './egypt-districts.mjs';
 
 const DEFAULT_LIMIT = 300;
 const DEFAULT_PHOTOS_PER_APT = 3;
-const CLOUDINARY_CONCURRENCY = 6;
+const CLOUDINARY_CONCURRENCY = 12;
 const CLOUDINARY_MAX_RETRIES = 3;
 
 const PROPERTY_REVIEW_COMMENTS = [
@@ -109,8 +109,6 @@ function loadImagePool(imagesDir) {
     living: [],
     bedroom: [],
     bathroom: [],
-    kitchen: [],
-    exterior: [],
   };
 
   if (!imagesDir || !existsSync(imagesDir)) {
@@ -144,10 +142,8 @@ function loadImagePool(imagesDir) {
         const lower = full.toLowerCase();
         if (lower.includes('bed')) pool.bedroom.push(full);
         else if (lower.includes('bath')) pool.bathroom.push(full);
-        else if (lower.includes('kitchen')) pool.kitchen.push(full);
-        else if (lower.includes('apartment') || lower.includes('exterior'))
-          pool.exterior.push(full);
-        else pool.living.push(full);
+        else if (lower.includes('living') || lower.includes('lounge') || lower.includes('salon'))
+          pool.living.push(full);
       }
     }
   }
@@ -156,23 +152,19 @@ function loadImagePool(imagesDir) {
 }
 
 /**
- * Selects N photo descriptors for a single apartment without throwing on empty buckets.
+ * Selects N photo descriptors (living, bedroom, bathroom) for a single apartment.
  */
 function selectPhotosForApartment(pool, aptIndex, count) {
   const allFallback = [
     ...pool.living,
     ...pool.bedroom,
-    ...pool.kitchen,
     ...pool.bathroom,
-    ...pool.exterior,
   ];
 
   const plan = [
-    { category: 'living', caption: 'Living & dining area' },
-    { category: 'bedroom', caption: 'Primary bedroom' },
-    { category: 'kitchen', caption: 'Kitchen & appliances' },
+    { category: 'living', caption: 'Living room' },
+    { category: 'bedroom', caption: 'Bedroom' },
     { category: 'bathroom', caption: 'Bathroom' },
-    { category: 'exterior', caption: 'Building & street view' },
   ];
 
   const chosen = [];
@@ -181,7 +173,7 @@ function selectPhotosForApartment(pool, aptIndex, count) {
     const bucket = pool[slot.category];
     let filePath = null;
     if (bucket && bucket.length > 0) {
-      filePath = bucket[(aptIndex * 3 + i) % bucket.length];
+      filePath = bucket[(aptIndex + Math.floor(i / plan.length)) % bucket.length];
     } else if (allFallback.length > 0) {
       filePath = allFallback[(aptIndex * count + i) % allFallback.length];
     }
@@ -195,12 +187,12 @@ function selectPhotosForApartment(pool, aptIndex, count) {
 }
 
 /**
- * Loads prepared cat & anime avatar manifest (preferred) or walks raw avatar directories.
+ * Loads prepared cat avatar manifest (preferred) or walks raw avatar directories.
  * @param {string | undefined} avatarsDir
  */
 function loadAvatarPool(avatarsDir) {
-  /** @type {{ cats: string[], anime: string[] }} */
-  const pool = { cats: [], anime: [] };
+  /** @type {{ cats: string[] }} */
+  const pool = { cats: [] };
   if (!avatarsDir || !existsSync(avatarsDir)) {
     return pool;
   }
@@ -209,12 +201,10 @@ function loadAvatarPool(avatarsDir) {
   const manifestFile = join(root, 'manifest.json');
   if (existsSync(manifestFile)) {
     const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
-    for (const key of ['cats', 'anime']) {
-      if (Array.isArray(manifest[key])) {
-        pool[key] = manifest[key]
-          .map((rel) => join(root, rel))
-          .filter((p) => existsSync(p));
-      }
+    if (Array.isArray(manifest.cats)) {
+      pool.cats = manifest.cats
+        .map((rel) => join(root, rel))
+        .filter((p) => existsSync(p));
     }
     return pool;
   }
@@ -228,8 +218,7 @@ function loadAvatarPool(avatarsDir) {
       if (st.isDirectory()) {
         walk(full);
       } else if (validExt.has(extname(entry).toLowerCase())) {
-        if (full.toLowerCase().includes('cat')) pool.cats.push(full);
-        else pool.anime.push(full);
+        pool.cats.push(full);
       }
     }
   }
@@ -238,16 +227,10 @@ function loadAvatarPool(avatarsDir) {
 }
 
 function selectAvatarForUser(pool, userIndex) {
-  const preferCats = userIndex % 2 === 0;
-  const primary = preferCats ? pool.cats : pool.anime;
-  const secondary = preferCats ? pool.anime : pool.cats;
-  if (primary.length > 0) {
-    return primary[Math.floor(userIndex / 2) % primary.length];
+  if (pool.cats.length === 0) {
+    return null;
   }
-  if (secondary.length > 0) {
-    return secondary[userIndex % secondary.length];
-  }
-  return null;
+  return pool.cats[userIndex % pool.cats.length];
 }
 
 function buildFallbackSyntheticEgyptRows(count) {
@@ -568,7 +551,67 @@ function buildAmenitiesForApartment(rng, apt, amenityIdByName) {
   return rows;
 }
 
-async function runReset(client) {
+async function deleteCloudinaryAssetsByPublicIds(publicIds) {
+  if (publicIds.length === 0) return;
+
+  console.log(`Deleting ${publicIds.length} existing Cloudinary assets by public_id...`);
+  let deletedCount = 0;
+
+  for (let i = 0; i < publicIds.length; i += 100) {
+    const batch = publicIds.slice(i, i + 100);
+    let lastError;
+    for (let attempt = 1; attempt <= CLOUDINARY_MAX_RETRIES; attempt += 1) {
+      try {
+        const res = await cloudinary.api.delete_resources(batch, {
+          resource_type: 'image',
+          type: 'upload',
+          invalidate: true,
+        });
+        const deletedMap = res?.deleted ?? {};
+        for (const pid of batch) {
+          if (deletedMap[pid] === 'deleted') {
+            deletedCount += 1;
+          }
+        }
+        lastError = null;
+        break;
+      } catch (error) {
+        lastError = error;
+        const delayMs = 400 * 2 ** (attempt - 1);
+        await new Promise((r) => setTimeout(r, delayMs));
+      }
+    }
+    if (lastError) {
+      console.warn(
+        `Warning: failed to delete Cloudinary batch (${batch.length} assets): ${lastError?.message ?? lastError}`,
+      );
+    }
+  }
+
+  console.log(`Cloudinary cleanup finished: ${deletedCount}/${publicIds.length} assets deleted.`);
+}
+
+async function runReset(client, { useCloudinary }) {
+  if (useCloudinary) {
+    const aptPhotosRes = await client.query(
+      `SELECT DISTINCT public_id FROM apartment_photos WHERE public_id IS NOT NULL`,
+    );
+    const avatarRes = await client.query(
+      `SELECT DISTINCT profile_picture_public_id AS public_id FROM profiles WHERE profile_picture_public_id IS NOT NULL`,
+    );
+
+    const allPublicIds = [
+      ...new Set([
+        ...aptPhotosRes.rows.map((r) => r.public_id),
+        ...avatarRes.rows.map((r) => r.public_id),
+      ]),
+    ].filter(Boolean);
+
+    if (allPublicIds.length > 0) {
+      await deleteCloudinaryAssetsByPublicIds(allPublicIds);
+    }
+  }
+
   console.log('Resetting database tables (preserving schema & sentinel user)...');
   await client.query(`
     TRUNCATE TABLE
@@ -644,9 +687,9 @@ async function main() {
     );
   }
   const avatarPool = loadAvatarPool(opts.avatarsDir);
-  const totalAvatarImages = avatarPool.cats.length + avatarPool.anime.length;
+  const totalAvatarImages = avatarPool.cats.length;
   console.log(
-    `Normalized ${normalizedApts.length} Egyptian apartments (native rental rows: ${normalizedApts.filter((a) => a.is_native_rental).length}). Image pool files: ${totalPoolImages}. Avatar pool files: ${totalAvatarImages} (cats: ${avatarPool.cats.length}, anime: ${avatarPool.anime.length}).`,
+    `Normalized ${normalizedApts.length} Egyptian apartments (native rental rows: ${normalizedApts.filter((a) => a.is_native_rental).length}). Image pool files: ${totalPoolImages}. Cat avatar pool files: ${totalAvatarImages}.`,
   );
 
   const demoPassword = process.env.SEED_DEFAULT_PASSWORD || 'Nuzulna@2026!';
@@ -777,7 +820,7 @@ async function main() {
       if (!opts.confirmReset) {
         throw new Error('--reset requires --confirm-reset to prevent accidental data loss.');
       }
-      await runReset(client);
+      await runReset(client, { useCloudinary });
     } else {
       const existingCheck = await client.query(
         `SELECT COUNT(*)::int AS cnt FROM apartments`,
@@ -791,98 +834,136 @@ async function main() {
     }
 
     await client.query('BEGIN');
+    const tDb1 = Date.now();
 
-    // 1. Insert Users, Profiles, Languages, Credentials, Subtypes
+    // 1. Batch-insert Users, Profiles, Languages, Credentials, Subtypes
+    const userRes = await client.query(
+      `INSERT INTO users (
+         user_name, email, email_verified_at, national_id, gender, birth_date, role_type, account_status
+       )
+       SELECT u_name, em, now(), nid, g::gender_type, bd::date, rt::user_role_type, ast::account_status
+       FROM UNNEST($1::citext[], $2::citext[], $3::varchar[], $4::text[], $5::text[], $6::text[], $7::text[])
+         AS t(u_name, em, nid, g, bd, rt, ast)
+       RETURNING user_id, user_name`,
+      [
+        users.map((u) => u.user_name),
+        users.map((u) => u.email),
+        users.map((u) => u.national_id),
+        users.map((u) => u.gender),
+        users.map((u) => u.birth_date),
+        users.map((u) => u.role_type),
+        users.map((u) => u.account_status),
+      ],
+    );
+
     const userIdByUsername = new Map();
-    for (const u of users) {
-      const res = await client.query(
-        `INSERT INTO users (
-           user_name, email, email_verified_at, national_id, gender, birth_date, role_type, account_status
-         ) VALUES ($1, $2, now(), $3, $4::gender_type, $5::date, $6::user_role_type, $7::account_status)
-         RETURNING user_id`,
-        [
-          u.user_name,
-          u.email,
-          u.national_id,
-          u.gender,
-          u.birth_date,
-          u.role_type,
-          u.account_status,
-        ],
-      );
-      const userId = res.rows[0].user_id;
-      userIdByUsername.set(u.user_name, userId);
-
-      await client.query(
-        `INSERT INTO profiles (
-           user_id, display_name, first_name, second_name, about, location, is_public,
-           open_to_housemates, workplace, preferences, ok_with_smoking, ok_with_pets,
-           ok_with_guests, ok_with_late_hours, phone_number
-         ) VALUES ($1, $2, $3, $4, $5, $6, true, $7, $8, '{}'::jsonb, $9, $10, $11, $12, $13)`,
-        [
-          userId,
-          u.display_name,
-          u.first_name,
-          u.second_name,
-          u.about,
-          u.location,
-          u.open_to_housemates,
-          u.workplace,
-          u.ok_with_smoking,
-          u.ok_with_pets,
-          u.ok_with_guests,
-          u.ok_with_late_hours,
-          u.phone_number,
-        ],
-      );
-
-      for (const lang of u.languages) {
-        await client.query(
-          `INSERT INTO profile_languages (user_id, language) VALUES ($1, $2::languages)`,
-          [userId, lang],
-        );
-      }
-
-      await client.query(
-        `INSERT INTO user_credentials (user_id, password_hash) VALUES ($1, $2)`,
-        [userId, u.password_hash],
-      );
+    for (const row of userRes.rows) {
+      userIdByUsername.set(row.user_name, row.user_id);
     }
+
+    await client.query(
+      `INSERT INTO profiles (
+         user_id, display_name, first_name, second_name, about, location, is_public,
+         open_to_housemates, workplace, preferences, ok_with_smoking, ok_with_pets,
+         ok_with_guests, ok_with_late_hours, phone_number
+       )
+       SELECT uid, dn, fn, sn, ab, loc, true, oth, wp, '{}'::jsonb, sm, pt, gu, lh, ph
+       FROM UNNEST(
+         $1::bigint[], $2::text[], $3::varchar[], $4::varchar[], $5::text[], $6::text[],
+         $7::boolean[], $8::text[], $9::boolean[], $10::boolean[], $11::boolean[], $12::boolean[], $13::varchar[]
+       ) AS t(uid, dn, fn, sn, ab, loc, oth, wp, sm, pt, gu, lh, ph)`,
+      [
+        users.map((u) => userIdByUsername.get(u.user_name)),
+        users.map((u) => u.display_name),
+        users.map((u) => u.first_name),
+        users.map((u) => u.second_name),
+        users.map((u) => u.about),
+        users.map((u) => u.location),
+        users.map((u) => u.open_to_housemates),
+        users.map((u) => u.workplace),
+        users.map((u) => u.ok_with_smoking),
+        users.map((u) => u.ok_with_pets),
+        users.map((u) => u.ok_with_guests),
+        users.map((u) => u.ok_with_late_hours),
+        users.map((u) => u.phone_number),
+      ],
+    );
+
+    const langUserIds = [];
+    const langValues = [];
+    for (const u of users) {
+      const uid = userIdByUsername.get(u.user_name);
+      for (const lang of u.languages) {
+        langUserIds.push(uid);
+        langValues.push(lang);
+      }
+    }
+    await client.query(
+      `INSERT INTO profile_languages (user_id, language)
+       SELECT uid, lang::languages FROM UNNEST($1::bigint[], $2::text[]) AS t(uid, lang)`,
+      [langUserIds, langValues],
+    );
+
+    await client.query(
+      `INSERT INTO user_credentials (user_id, password_hash)
+       SELECT * FROM UNNEST($1::bigint[], $2::varchar[])`,
+      [
+        users.map((u) => userIdByUsername.get(u.user_name)),
+        users.map((u) => u.password_hash),
+      ],
+    );
 
     const adminUserId = userIdByUsername.get('nuzulna_admin');
     await client.query(`INSERT INTO admins (admin_id) VALUES ($1)`, [adminUserId]);
 
-    const moderatorIds = [];
-    for (const u of users.filter((x) => x.role_type === 'moderator')) {
-      const modId = userIdByUsername.get(u.user_name);
-      moderatorIds.push(modId);
-      await client.query(`INSERT INTO moderators (moderator_id) VALUES ($1)`, [modId]);
-    }
+    const moderatorIds = users
+      .filter((x) => x.role_type === 'moderator')
+      .map((x) => userIdByUsername.get(x.user_name));
+    await client.query(
+      `INSERT INTO moderators (moderator_id) SELECT * FROM UNNEST($1::bigint[])`,
+      [moderatorIds],
+    );
 
     const fieldStaffIds = [];
     const officeStaffIds = [];
+    const staffIdsAll = [];
     for (const s of staffMeta) {
       const sid = userIdByUsername.get(s.user.user_name);
+      staffIdsAll.push(sid);
       if (s.staff_type === 'field') fieldStaffIds.push(sid);
       else officeStaffIds.push(sid);
-
-      await client.query(
-        `INSERT INTO staff (staff_id, job_title, salary, hire_date, working_hours, status, staff_type)
-         VALUES ($1, $2, $3, $4::date, $5, $6::staff_status, $7::staff_type)`,
-        [sid, s.job_title, s.salary, s.hire_date, s.working_hours, s.status, s.staff_type],
-      );
     }
+    await client.query(
+      `INSERT INTO staff (staff_id, job_title, salary, hire_date, working_hours, status, staff_type)
+       SELECT sid, jt, sal, hd::date, wh, st::staff_status, stp::staff_type
+       FROM UNNEST($1::bigint[], $2::varchar[], $3::int[], $4::text[], $5::int[], $6::text[], $7::text[])
+         AS t(sid, jt, sal, hd, wh, st, stp)`,
+      [
+        staffIdsAll,
+        staffMeta.map((s) => s.job_title),
+        staffMeta.map((s) => s.salary),
+        staffMeta.map((s) => s.hire_date),
+        staffMeta.map((s) => s.working_hours),
+        staffMeta.map((s) => s.status),
+        staffMeta.map((s) => s.staff_type),
+      ],
+    );
 
-    const landlordIds = [];
-    for (const l of landlordMeta) {
-      const lid = userIdByUsername.get(l.user.user_name);
-      landlordIds.push(lid);
-      await client.query(
-        `INSERT INTO landlords (landlord_id, owner_type, business_name, business_phone, registration_no, about)
-         VALUES ($1, $2::landlord_owner_type, $3, $4, $5, $6)`,
-        [lid, l.owner_type, l.business_name, l.business_phone, l.registration_no, l.about],
-      );
-    }
+    const landlordIds = landlordMeta.map((l) => userIdByUsername.get(l.user.user_name));
+    await client.query(
+      `INSERT INTO landlords (landlord_id, owner_type, business_name, business_phone, registration_no, about)
+       SELECT lid, ot::landlord_owner_type, bn, bp, rn, ab
+       FROM UNNEST($1::bigint[], $2::text[], $3::varchar[], $4::varchar[], $5::varchar[], $6::text[])
+         AS t(lid, ot, bn, bp, rn, ab)`,
+      [
+        landlordIds,
+        landlordMeta.map((l) => l.owner_type),
+        landlordMeta.map((l) => l.business_name),
+        landlordMeta.map((l) => l.business_phone),
+        landlordMeta.map((l) => l.registration_no),
+        landlordMeta.map((l) => l.about),
+      ],
+    );
 
     const standardUserIds = users
       .filter((x) => x.role_type === 'standard')
@@ -908,62 +989,67 @@ async function main() {
     }
 
     // 3. Amenities catalog
-    const amenityIdByName = new Map();
-    for (const am of AMENITIES_CATALOG) {
-      const res = await client.query(
-        `INSERT INTO amenities (name, category)
-         VALUES ($1, $2)
-         ON CONFLICT (name) DO UPDATE SET category = EXCLUDED.category
-         RETURNING id`,
-        [am.name, am.category],
-      );
-      amenityIdByName.set(am.name, res.rows[0].id);
-    }
+    const amRes = await client.query(
+      `INSERT INTO amenities (name, category)
+       SELECT * FROM UNNEST($1::varchar[], $2::varchar[])
+       ON CONFLICT (name) DO UPDATE SET category = EXCLUDED.category
+       RETURNING id, name`,
+      [AMENITIES_CATALOG.map((a) => a.name), AMENITIES_CATALOG.map((a) => a.category)],
+    );
+    const amenityIdByName = new Map(amRes.rows.map((r) => [r.name, r.id]));
 
-    // 4. Apartments
-    const apartmentIds = [];
-    const apartmentOwnerIds = [];
+    // 4. Batch-insert Apartments & Apartment Amenities
+    const apartmentOwnerIds = normalizedApts.map((_, i) => landlordIds[i % landlordIds.length]);
+    const aptRes = await client.query(
+      `INSERT INTO apartments (
+         landlord_id, neighborhood, city, street_address, latitude, longitude,
+         floor_number, total_area_m2, bedroom_count, bathroom_count, furnished
+       )
+       SELECT * FROM UNNEST(
+         $1::bigint[], $2::varchar[], $3::varchar[], $4::varchar[],
+         $5::numeric[], $6::numeric[], $7::int[], $8::numeric[],
+         $9::int[], $10::int[], $11::boolean[]
+       )
+       RETURNING id`,
+      [
+        apartmentOwnerIds,
+        normalizedApts.map((a) => a.neighborhood),
+        normalizedApts.map((a) => a.city),
+        normalizedApts.map((a) => a.street_address),
+        normalizedApts.map((a) => a.latitude),
+        normalizedApts.map((a) => a.longitude),
+        normalizedApts.map((a) => a.floor_number),
+        normalizedApts.map((a) => a.total_area_m2),
+        normalizedApts.map((a) => a.bedroom_count),
+        normalizedApts.map((a) => a.bathroom_count),
+        normalizedApts.map((a) => a.furnished),
+      ],
+    );
+    const apartmentIds = aptRes.rows.map((r) => r.id);
+
+    const aaAptIds = [];
+    const aaAmenityIds = [];
+    const aaQty = [];
     for (let i = 0; i < normalizedApts.length; i += 1) {
-      const apt = normalizedApts[i];
-      const landlordId = landlordIds[i % landlordIds.length];
-      const res = await client.query(
-        `INSERT INTO apartments (
-           landlord_id, neighborhood, city, street_address, latitude, longitude,
-           floor_number, total_area_m2, bedroom_count, bathroom_count, furnished
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         RETURNING id`,
-        [
-          landlordId,
-          apt.neighborhood,
-          apt.city,
-          apt.street_address,
-          apt.latitude,
-          apt.longitude,
-          apt.floor_number,
-          apt.total_area_m2,
-          apt.bedroom_count,
-          apt.bathroom_count,
-          apt.furnished,
-        ],
-      );
-      const aptId = res.rows[0].id;
-      apartmentIds.push(aptId);
-      apartmentOwnerIds.push(landlordId);
-
-      // Link amenities
-      const amRows = buildAmenitiesForApartment(rng, apt, amenityIdByName);
+      const amRows = buildAmenitiesForApartment(rng, normalizedApts[i], amenityIdByName);
       for (const am of amRows) {
-        await client.query(
-          `INSERT INTO apartment_amenities (apartment_id, amenity_id, quantity)
-           VALUES ($1, $2, $3)`,
-          [aptId, am.amenity_id, am.quantity],
-        );
+        aaAptIds.push(apartmentIds[i]);
+        aaAmenityIds.push(am.amenity_id);
+        aaQty.push(am.quantity);
       }
     }
+    await client.query(
+      `INSERT INTO apartment_amenities (apartment_id, amenity_id, quantity)
+       SELECT * FROM UNNEST($1::bigint[], $2::bigint[], $3::int[])`,
+      [aaAptIds, aaAmenityIds, aaQty],
+    );
 
     // Commit core entities before Cloudinary uploads so DB transaction stays short on Neon
     await client.query('COMMIT');
-    console.log(`Inserted ${apartmentIds.length} apartments and ${users.length} users.`);
+    console.log(
+      `Inserted ${apartmentIds.length} apartments and ${users.length} users in ${((Date.now() - tDb1) / 1000).toFixed(2)}s.`,
+    );
+    const tUploadStart = Date.now();
 
     // 5. Upload Photos to Cloudinary (outside DB txn, concurrency-limited) & persist apartment_photos
     const photoJobs = [];
@@ -1029,7 +1115,7 @@ async function main() {
     let uploadedAvatars = [];
     if (avatarJobs.length > 0) {
       console.log(
-        `Processing ${avatarJobs.length} profile avatars (${useCloudinary ? 'uploading cats & anime to Cloudinary' : 'placeholder URLs'})...`,
+        `Processing ${avatarJobs.length} profile avatars (${useCloudinary ? 'uploading cat avatars to Cloudinary' : 'placeholder URLs'})...`,
       );
       uploadedAvatars = await runWithConcurrency(
         avatarJobs,
@@ -1058,6 +1144,10 @@ async function main() {
       );
     }
 
+    console.log(
+      `Cloudinary uploads finished in ${((Date.now() - tUploadStart) / 1000).toFixed(2)}s.`,
+    );
+    const tDb2 = Date.now();
     await client.query('BEGIN');
 
     if (uploadedAvatars.length > 0) {
@@ -1090,55 +1180,62 @@ async function main() {
       );
     }
 
-    // 6. Verifications (completed for verifiedAptCount; open pending/assigned for unverifiedQueueCount)
-    for (let i = 0; i < verifiedAptCount; i += 1) {
-      const aptId = apartmentIds[i];
-      const staffId = fieldStaffIds[i % fieldStaffIds.length];
-      const modId = moderatorIds[i % moderatorIds.length];
-      const daysAgo = 40 + (i % 150);
-      const assignRes = await client.query(
-        `INSERT INTO staff_assignments (
-           concern_code, work_status, priority, scheduled_start, scheduled_end,
-           assigned_at, accepted_at, started_at, completed_at, closed_at,
-           outcome_summary, staff_id, assigned_by_mod_id
-         ) VALUES (
-           'verification', 'completed', 'normal',
-           now() - make_interval(days => $1),
-           now() - make_interval(days => $1) + interval '1 hour',
-           now() - make_interval(days => $1) - interval '1 day',
-           now() - make_interval(days => $1) - interval '20 hours',
-           now() - make_interval(days => $1),
-           now() - make_interval(days => $1) + interval '45 minutes',
-           now() - make_interval(days => $1) + interval '45 minutes',
-           'Physical inspection passed: furnishing, utilities, and safety match listing specs.',
-           $2, $3
-         ) RETURNING assignment_id`,
-        [daysAgo, staffId, modId],
-      );
-      const assignmentId = assignRes.rows[0].assignment_id;
+    // 6. Batch-insert Verifications (completed for verifiedAptCount; open pending/assigned for unverifiedQueueCount)
+    const verDaysAgo = Array.from({ length: verifiedAptCount }, (_, i) => 40 + (i % 150));
+    const verStaffIds = Array.from({ length: verifiedAptCount }, (_, i) => fieldStaffIds[i % fieldStaffIds.length]);
+    const verModIds = Array.from({ length: verifiedAptCount }, (_, i) => moderatorIds[i % moderatorIds.length]);
 
-      await client.query(
-        `INSERT INTO assignment_events (assignment_id, event_type, from_status, to_status, occurred_at, actor_user_id, note)
-         VALUES
-           ($1, 'created', NULL, 'assigned', now() - make_interval(days => $2) - interval '1 day', $3, 'Dispatched field inspector'),
-           ($1, 'completed', 'in_progress', 'completed', now() - make_interval(days => $2) + interval '45 minutes', $4, 'Inspection verified')`,
-        [assignmentId, daysAgo, modId, staffId],
-      );
+    const verAssignRes = await client.query(
+      `INSERT INTO staff_assignments (
+         concern_code, work_status, priority, scheduled_start, scheduled_end,
+         assigned_at, accepted_at, started_at, completed_at, closed_at,
+         outcome_summary, staff_id, assigned_by_mod_id
+       )
+       SELECT
+         'verification'::concern_type, 'completed'::assignment_work_status, 'normal'::assignment_priority,
+         now() - make_interval(days => d),
+         now() - make_interval(days => d) + interval '1 hour',
+         now() - make_interval(days => d) - interval '1 day',
+         now() - make_interval(days => d) - interval '20 hours',
+         now() - make_interval(days => d),
+         now() - make_interval(days => d) + interval '45 minutes',
+         now() - make_interval(days => d) + interval '45 minutes',
+         'Physical inspection passed: furnishing, utilities, and safety match listing specs.',
+         sid, mid
+       FROM UNNEST($1::int[], $2::bigint[], $3::bigint[]) AS t(d, sid, mid)
+       RETURNING assignment_id`,
+      [verDaysAgo, verStaffIds, verModIds],
+    );
+    const verAssignIds = verAssignRes.rows.map((r) => r.assignment_id);
 
-      const vrRes = await client.query(
-        `INSERT INTO verification_requests (apartment_id, assignment_id, status, requested_date, notes)
-         VALUES ($1, $2, 'completed', now() - make_interval(days => $3), 'Standard landlord verification request')
-         RETURNING id`,
-        [aptId, assignmentId, daysAgo],
-      );
-      const reqId = vrRes.rows[0].id;
+    await client.query(
+      `INSERT INTO assignment_events (assignment_id, event_type, from_status, to_status, occurred_at, actor_user_id, note)
+       SELECT aid, 'created'::assignment_event_type, NULL, 'assigned'::assignment_work_status,
+              now() - make_interval(days => d) - interval '1 day', mid, 'Dispatched field inspector'
+       FROM UNNEST($1::bigint[], $2::int[], $3::bigint[]) AS t(aid, d, mid)
+       UNION ALL
+       SELECT aid, 'completed'::assignment_event_type, 'in_progress'::assignment_work_status, 'completed'::assignment_work_status,
+              now() - make_interval(days => d) + interval '45 minutes', sid, 'Inspection verified'
+       FROM UNNEST($1::bigint[], $2::int[], $4::bigint[]) AS t(aid, d, sid)`,
+      [verAssignIds, verDaysAgo, verModIds, verStaffIds],
+    );
 
-      await client.query(
-        `INSERT INTO apartment_verifications (request_id, verification_date, result, findings)
-         VALUES ($1, now() - make_interval(days => $2) + interval '45 minutes', 'passed', 'All rooms, locks, appliances, and meter readings verified.')`,
-        [reqId, daysAgo],
-      );
-    }
+    const vrCompletedRes = await client.query(
+      `INSERT INTO verification_requests (apartment_id, assignment_id, status, requested_date, notes)
+       SELECT apt_id, aid, 'completed'::verification_request_status,
+              now() - make_interval(days => d), 'Standard landlord verification request'
+       FROM UNNEST($1::bigint[], $2::bigint[], $3::int[]) AS t(apt_id, aid, d)
+       RETURNING id`,
+      [apartmentIds.slice(0, verifiedAptCount), verAssignIds, verDaysAgo],
+    );
+
+    await client.query(
+      `INSERT INTO apartment_verifications (request_id, verification_date, result, findings)
+       SELECT rid, now() - make_interval(days => d) + interval '45 minutes',
+              'passed'::verification_result, 'All rooms, locks, appliances, and meter readings verified.'
+       FROM UNNEST($1::bigint[], $2::int[]) AS t(rid, d)`,
+      [vrCompletedRes.rows.map((r) => r.id), verDaysAgo],
+    );
 
     // Open queue items for unverified apartments (no listings created for these)
     for (let i = verifiedAptCount; i < apartmentIds.length; i += 1) {
@@ -1178,141 +1275,157 @@ async function main() {
       }
     }
 
-    // 7. Rooms & Listings
-    for (const r of plannedRooms) {
-      const aptId = apartmentIds[r.aptIdx];
+    // 7. Batch-insert Rooms & Listings
+    if (plannedRooms.length > 0) {
       await client.query(
         `INSERT INTO rooms (apartment_id, room_number, capacity, area_m2, has_private_bathroom, furnished, description)
-         VALUES ($1, $2, 1, $3, $4, $5, $6)`,
-        [aptId, r.room_number, r.area_m2, r.has_private_bathroom, r.furnished, r.description],
-      );
-    }
-
-    const listingRecords = [];
-    for (let i = 0; i < plannedListings.length; i += 1) {
-      const l = plannedListings[i];
-      const aptId = apartmentIds[l.aptIdx];
-      const landlordId = apartmentOwnerIds[l.aptIdx];
-      const aptMeta = normalizedApts[l.aptIdx];
-      const isPublished = l.listing_status === 'published';
-      const publishedAt = isPublished
-        ? new Date(Date.now() - (1 + (i % 60)) * 86400_000).toISOString()
-        : null;
-      const pausedAt = !isPublished ? new Date().toISOString() : null;
-
-      const res = await client.query(
-        `INSERT INTO listings (
-           apartment_id, room_number, title, rental_mode, description,
-           rent, deposit, payment_frequency, rules, listing_status, published_at, paused_at
-         ) VALUES (
-           $1, $2, $3, $4::rental_mode, $5,
-           $6, $7, $8::payment_frequency, $9, $10::listing_status, $11::timestamptz, $12::timestamptz
-         ) RETURNING id`,
+         SELECT apt_id, rn, 1, area, hpb, furn, descr
+         FROM UNNEST($1::bigint[], $2::int[], $3::numeric[], $4::boolean[], $5::boolean[], $6::text[])
+           AS t(apt_id, rn, area, hpb, furn, descr)`,
         [
-          aptId,
-          l.room_number,
-          l.title,
-          l.rental_mode,
-          l.description,
-          l.rent,
-          l.deposit,
-          l.payment_frequency,
-          l.rules,
-          l.listing_status,
-          publishedAt,
-          pausedAt,
+          plannedRooms.map((r) => apartmentIds[r.aptIdx]),
+          plannedRooms.map((r) => r.room_number),
+          plannedRooms.map((r) => r.area_m2),
+          plannedRooms.map((r) => r.has_private_bathroom),
+          plannedRooms.map((r) => r.furnished),
+          plannedRooms.map((r) => r.description),
         ],
       );
-
-      listingRecords.push({
-        id: res.rows[0].id,
-        apartment_id: aptId,
-        landlord_id: landlordId,
-        room_number: l.room_number,
-        rental_mode: l.rental_mode,
-        rent: l.rent,
-        deposit: l.deposit,
-        listing_status: l.listing_status,
-        city: aptMeta.city,
-        neighborhood: aptMeta.neighborhood,
-      });
     }
+
+    const lstPubAt = plannedListings.map((l, i) =>
+      l.listing_status === 'published'
+        ? new Date(Date.now() - (1 + (i % 60)) * 86400_000).toISOString()
+        : null,
+    );
+    const lstPausedAt = plannedListings.map((l) =>
+      l.listing_status !== 'published' ? new Date().toISOString() : null,
+    );
+    const lstRes = await client.query(
+      `INSERT INTO listings (
+         apartment_id, room_number, title, rental_mode, description,
+         rent, deposit, payment_frequency, rules, listing_status, published_at, paused_at
+       )
+       SELECT apt_id, rn, tit, rm::rental_mode, descr, rnt, dep, pf::payment_frequency, rls, ls::listing_status, pa::timestamptz, pza::timestamptz
+       FROM UNNEST(
+         $1::bigint[], $2::int[], $3::varchar[], $4::text[], $5::text[],
+         $6::numeric[], $7::numeric[], $8::text[], $9::text[], $10::text[], $11::text[], $12::text[]
+       ) AS t(apt_id, rn, tit, rm, descr, rnt, dep, pf, rls, ls, pa, pza)
+       RETURNING id`,
+      [
+        plannedListings.map((l) => apartmentIds[l.aptIdx]),
+        plannedListings.map((l) => l.room_number),
+        plannedListings.map((l) => l.title),
+        plannedListings.map((l) => l.rental_mode),
+        plannedListings.map((l) => l.description),
+        plannedListings.map((l) => l.rent),
+        plannedListings.map((l) => l.deposit),
+        plannedListings.map((l) => l.payment_frequency),
+        plannedListings.map((l) => l.rules),
+        plannedListings.map((l) => l.listing_status),
+        lstPubAt,
+        lstPausedAt,
+      ],
+    );
+
+    const listingRecords = plannedListings.map((l, i) => ({
+      id: lstRes.rows[i].id,
+      apartment_id: apartmentIds[l.aptIdx],
+      landlord_id: apartmentOwnerIds[l.aptIdx],
+      room_number: l.room_number,
+      rental_mode: l.rental_mode,
+      rent: l.rent,
+      deposit: l.deposit,
+      listing_status: l.listing_status,
+      city: normalizedApts[l.aptIdx].city,
+      neighborhood: normalizedApts[l.aptIdx].neighborhood,
+    }));
 
     const publishedListings = listingRecords.filter((l) => l.listing_status === 'published');
 
-    // 8. Discovery: housing_wanted_posts & accommodation_proposals
-    const openPosts = [];
+    // 8. Batch-insert Discovery: housing_wanted_posts & accommodation_proposals
+    const postPlans = [];
     for (let i = 0; i < 35; i += 1) {
       const authorId = standardUserIds[i % standardUserIds.length];
       const refListing = publishedListings[(i * 7) % publishedListings.length];
       const status = i < 26 ? 'open' : i < 31 ? 'fulfilled' : 'expired';
-      const budgetMin = Math.round((refListing.rent * 0.75) / 100) * 100;
-      const budgetMax = Math.round((refListing.rent * 1.2) / 100) * 100;
-      const title = `${HOUSING_POST_TITLES[i % HOUSING_POST_TITLES.length]} (${refListing.neighborhood})`;
-
-      const res = await client.query(
-        `INSERT INTO housing_wanted_posts (
-           author_user_id, title, city, neighborhood, desired_rental_mode,
-           budget_min, budget_max, desired_start, desired_end, body, status, expires_at
-         ) VALUES (
-           $1, $2, $3, $4, $5::rental_mode,
-           $6, $7, now() + interval '14 days', now() + interval '194 days',
-           $8, $9::housing_post_status, now() + interval '30 days'
-         ) RETURNING id`,
-        [
-          authorId,
-          title,
-          refListing.city,
-          refListing.neighborhood,
-          refListing.rental_mode,
-          budgetMin,
-          budgetMax,
-          `Seeking a ${refListing.rental_mode === 'rooms' ? 'private room' : 'whole apartment'} in ${refListing.neighborhood}, ${refListing.city}. Clean, non-smoker, reliable payments.`,
-          status,
-        ],
-      );
-
-      if (status === 'open') {
-        openPosts.push({
-          id: res.rows[0].id,
-          city: refListing.city,
-          desired_rental_mode: refListing.rental_mode,
-        });
-      }
+      postPlans.push({
+        authorId,
+        title: `${HOUSING_POST_TITLES[i % HOUSING_POST_TITLES.length]} (${refListing.neighborhood})`,
+        city: refListing.city,
+        neighborhood: refListing.neighborhood,
+        desired_rental_mode: refListing.rental_mode,
+        budget_min: Math.round((refListing.rent * 0.75) / 100) * 100,
+        budget_max: Math.round((refListing.rent * 1.2) / 100) * 100,
+        body: `Seeking a ${refListing.rental_mode === 'rooms' ? 'private room' : 'whole apartment'} in ${refListing.neighborhood}, ${refListing.city}. Clean, non-smoker, reliable payments.`,
+        status,
+      });
     }
+    const postRes = await client.query(
+      `INSERT INTO housing_wanted_posts (
+         author_user_id, title, city, neighborhood, desired_rental_mode,
+         budget_min, budget_max, desired_start, desired_end, body, status, expires_at
+       )
+       SELECT uid, tit, ct, nb, drm::rental_mode, bmin, bmax,
+              now() + interval '14 days', now() + interval '194 days', bd, st::housing_post_status, now() + interval '30 days'
+       FROM UNNEST($1::bigint[], $2::varchar[], $3::varchar[], $4::varchar[], $5::text[], $6::numeric[], $7::numeric[], $8::text[], $9::text[])
+         AS t(uid, tit, ct, nb, drm, bmin, bmax, bd, st)
+       RETURNING id`,
+      [
+        postPlans.map((p) => p.authorId),
+        postPlans.map((p) => p.title),
+        postPlans.map((p) => p.city),
+        postPlans.map((p) => p.neighborhood),
+        postPlans.map((p) => p.desired_rental_mode),
+        postPlans.map((p) => p.budget_min),
+        postPlans.map((p) => p.budget_max),
+        postPlans.map((p) => p.body),
+        postPlans.map((p) => p.status),
+      ],
+    );
+    const openPosts = postPlans
+      .map((p, i) => ({ ...p, id: postRes.rows[i].id }))
+      .filter((p) => p.status === 'open');
 
-    // Accommodation proposals on open posts (unique on (post_id, listing_id) for non-withdrawn)
     const proposalPairs = new Set();
-    let proposalCount = 0;
+    const propPlans = [];
     for (const post of openPosts) {
       const matching = publishedListings.filter(
         (l) => l.city === post.city && l.rental_mode === post.desired_rental_mode,
       );
       const candidates = matching.length > 0 ? matching : publishedListings;
       for (let k = 0; k < Math.min(2, candidates.length); k += 1) {
-        const listing = candidates[(proposalCount + k * 5) % candidates.length];
+        const listing = candidates[(propPlans.length + k * 5) % candidates.length];
         const key = `${post.id}:${listing.id}`;
         if (proposalPairs.has(key)) continue;
         proposalPairs.add(key);
 
-        const status = proposalCount % 9 === 8 ? 'withdrawn' : 'submitted';
-        await client.query(
-          `INSERT INTO accommodation_proposals (post_id, landlord_id, listing_id, message, status)
-           VALUES ($1, $2, $3, $4, $5::proposal_status)`,
-          [
-            post.id,
-            listing.landlord_id,
-            listing.id,
-            `We have a verified ${listing.rental_mode === 'rooms' ? 'private room' : 'apartment'} available in ${listing.neighborhood} matching your dates.`,
-            status,
-          ],
-        );
-        proposalCount += 1;
+        propPlans.push({
+          post_id: post.id,
+          landlord_id: listing.landlord_id,
+          listing_id: listing.id,
+          message: `We have a verified ${listing.rental_mode === 'rooms' ? 'private room' : 'apartment'} available in ${listing.neighborhood} matching your dates.`,
+          status: propPlans.length % 9 === 8 ? 'withdrawn' : 'submitted',
+        });
       }
     }
+    if (propPlans.length > 0) {
+      await client.query(
+        `INSERT INTO accommodation_proposals (post_id, landlord_id, listing_id, message, status)
+         SELECT pid, lid, lst, msg, st::proposal_status
+         FROM UNNEST($1::bigint[], $2::bigint[], $3::bigint[], $4::text[], $5::text[]) AS t(pid, lid, lst, msg, st)`,
+        [
+          propPlans.map((p) => p.post_id),
+          propPlans.map((p) => p.landlord_id),
+          propPlans.map((p) => p.listing_id),
+          propPlans.map((p) => p.message),
+          propPlans.map((p) => p.status),
+        ],
+      );
+    }
+    const proposalCount = propPlans.length;
 
-    // 9. Rentals, Viewings, Contracts, Extensions & Stay-Verified Reviews
-    // Group published listings by apartment so active contracts strictly obey B01 mutual exclusion
+    // 9. Batch-insert Rentals, Viewings, Contracts, Extensions
     const listingsByApt = new Map();
     for (const l of publishedListings) {
       const arr = listingsByApt.get(l.apartment_id) ?? [];
@@ -1321,184 +1434,208 @@ async function main() {
     }
     const distinctApts = [...listingsByApt.values()];
 
-    // Track completed contracts per apartment for person_reviews (overlapping stays in shared 'rooms' flats)
-    const completedByRoomApt = new Map();
-    const completedContracts = [];
-    const activeContracts = [];
-    const openUserListingPairs = new Set();
-
-    // Helper to create application + optional viewing + contract
-    async function seedRentalStay({
-      listing,
-      tenantId,
-      staffIdx,
-      startOffsetDays,
-      endOffsetDays,
-      contractStatus,
-    }) {
-      const appAssignStaff = officeStaffIds[staffIdx % officeStaffIds.length];
-      const viewAssignStaff = fieldStaffIds[staffIdx % fieldStaffIds.length];
-      const modId = moderatorIds[staffIdx % moderatorIds.length];
-
-      const appAssignRes = await client.query(
-        `INSERT INTO staff_assignments (
-           concern_code, work_status, priority, assigned_at, completed_at, closed_at,
-           outcome_summary, staff_id, assigned_by_mod_id
-         ) VALUES (
-           'application', 'completed', 'normal',
-           now() + make_interval(days => $1) - interval '7 days',
-           now() + make_interval(days => $1) - interval '3 days',
-           now() + make_interval(days => $1) - interval '3 days',
-           'Application verified and contract finalized.', $2, $3
-         ) RETURNING assignment_id`,
-        [startOffsetDays, appAssignStaff, modId],
-      );
-
-      const appRes = await client.query(
-        `INSERT INTO rental_applications (
-           assignment_id, user_id, status, listing_id, requested_start, requested_end, note
-         ) VALUES (
-           $1, $2, 'approved', $3,
-           now() + make_interval(days => $4),
-           now() + make_interval(days => $5),
-           'Verified applicant ready to move in on planned start date.'
-         ) RETURNING id`,
-        [appAssignRes.rows[0].assignment_id, tenantId, listing.id, startOffsetDays, endOffsetDays],
-      );
-      const applicationId = appRes.rows[0].id;
-
-      // Accompanied viewing before contract start
-      const viewAssignRes = await client.query(
-        `INSERT INTO staff_assignments (
-           concern_code, work_status, priority, scheduled_start, scheduled_end,
-           completed_at, closed_at, outcome_summary, staff_id, assigned_by_mod_id
-         ) VALUES (
-           'viewing', 'completed', 'normal',
-           now() + make_interval(days => $1) - interval '10 days',
-           now() + make_interval(days => $1) - interval '10 days' + interval '45 minutes',
-           now() + make_interval(days => $1) - interval '10 days' + interval '45 minutes',
-           now() + make_interval(days => $1) - interval '10 days' + interval '45 minutes',
-           'Applicant inspected unit with field staff.', $2, $3
-         ) RETURNING assignment_id`,
-        [startOffsetDays, viewAssignStaff, modId],
-      );
-
-      const vrRes = await client.query(
-        `INSERT INTO viewing_requests (
-           assignment_id, status, rental_application_id, requested_time, note
-         ) VALUES (
-           $1, 'approved', $2,
-           now() + make_interval(days => $3) - interval '10 days',
-           'Morning slot preferred'
-         ) RETURNING id`,
-        [viewAssignRes.rows[0].assignment_id, applicationId, startOffsetDays],
-      );
-
-      await client.query(
-        `INSERT INTO viewing_appointments (request_id, scheduled_start, scheduled_end, outcome, note)
-         VALUES (
-           $1,
-           now() + make_interval(days => $2) - interval '10 days',
-           now() + make_interval(days => $2) - interval '10 days' + interval '45 minutes',
-           'completed',
-           'Viewing completed on schedule'
-         )`,
-        [vrRes.rows[0].id, startOffsetDays],
-      );
-
-      const contractRes = await client.query(
-        `INSERT INTO contracts (
-           status, rental_application_id, planned_start, planned_end,
-           deposit_amount, agreed_rent, confirmed_at, contract_terms
-         ) VALUES (
-           $1::contract_status, $2,
-           now() + make_interval(days => $3),
-           now() + make_interval(days => $4),
-           $5, $6,
-           now() + make_interval(days => $3) - interval '2 days',
-           $7
-         ) RETURNING id`,
-        [
-          contractStatus,
-          applicationId,
-          startOffsetDays,
-          endOffsetDays,
-          listing.deposit,
-          listing.rent,
-          JSON.stringify({
-            currency: 'EGP',
-            payment_frequency: 'monthly',
-            utilities_included: ['water', 'internet'],
-            notice_period_days: 30,
-          }),
-        ],
-      );
-      const contractId = contractRes.rows[0].id;
-
-      await client.query(
-        `INSERT INTO contract_events (contract_id, event_type, event_time, note, actor_user_id)
-         VALUES
-           ($1, 'created', now() + make_interval(days => $2) - interval '3 days', 'Contract drafted', $3),
-           ($1, 'approved', now() + make_interval(days => $2) - interval '2 days', 'Confirmed by landlord & tenant', $4)`,
-        [contractId, startOffsetDays, appAssignStaff, listing.landlord_id],
-      );
-
-      if (contractStatus === 'completed') {
-        await client.query(
-          `INSERT INTO contract_events (contract_id, event_type, event_time, note, actor_user_id)
-           VALUES ($1, 'completed', now() + make_interval(days => $2), 'Stay completed cleanly', $3)`,
-          [contractId, endOffsetDays, appAssignStaff],
-        );
-      }
-
-      return { contractId, applicationId, tenantId, listing };
-    }
-
-    // Seed ~75 completed historical contracts (spanning whole & rooms apartments)
+    const plannedStays = [];
     let staySeq = 0;
     for (let a = 0; a < Math.min(60, distinctApts.length); a += 1) {
       const aptListings = distinctApts[a];
-      // For rooms-mode apartments, create 2 overlapping completed stays with DIFFERENT tenants so person_reviews are realistic!
       const listingsToUse =
         aptListings.length >= 2 ? aptListings.slice(0, 2) : aptListings.slice(0, 1);
 
       for (let k = 0; k < listingsToUse.length; k += 1) {
-        const listing = listingsToUse[k];
-        const tenantId = standardUserIds[(staySeq * 3 + k) % standardUserIds.length];
-        const stayed = await seedRentalStay({
-          listing,
-          tenantId,
-          staffIdx: staySeq,
+        plannedStays.push({
+          listing: listingsToUse[k],
+          tenantId: standardUserIds[(staySeq * 3 + k) % standardUserIds.length],
+          appStaffId: officeStaffIds[staySeq % officeStaffIds.length],
+          viewStaffId: fieldStaffIds[staySeq % fieldStaffIds.length],
+          modId: moderatorIds[staySeq % moderatorIds.length],
           startOffsetDays: -210 + (a % 3) * 10,
           endOffsetDays: -30 + (a % 3) * 10,
           contractStatus: 'completed',
+          isSharedApt: aptListings.length >= 2,
         });
-        completedContracts.push(stayed);
-        if (aptListings.length >= 2) {
-          const list = completedByRoomApt.get(listing.apartment_id) ?? [];
-          list.push(stayed);
-          completedByRoomApt.set(listing.apartment_id, list);
-        }
         staySeq += 1;
       }
     }
 
-    // Seed ~22 active contracts on distinct apartments (indices 60..81) so no B01 overlap ever occurs
     for (let a = 60; a < Math.min(82, distinctApts.length); a += 1) {
-      const aptListings = distinctApts[a];
-      const listing = aptListings[0]; // at most 1 active contract per apartment -> guaranteed B01 safe
-      const tenantId = standardUserIds[(staySeq * 5) % standardUserIds.length];
-      const activeStay = await seedRentalStay({
+      const listing = distinctApts[a][0];
+      plannedStays.push({
         listing,
-        tenantId,
-        staffIdx: staySeq,
+        tenantId: standardUserIds[(staySeq * 5) % standardUserIds.length],
+        appStaffId: officeStaffIds[staySeq % officeStaffIds.length],
+        viewStaffId: fieldStaffIds[staySeq % fieldStaffIds.length],
+        modId: moderatorIds[staySeq % moderatorIds.length],
         startOffsetDays: -25,
         endOffsetDays: 155,
         contractStatus: 'active',
+        isSharedApt: false,
       });
-      activeContracts.push(activeStay);
       staySeq += 1;
     }
+
+    const appAssignRes = await client.query(
+      `INSERT INTO staff_assignments (
+         concern_code, work_status, priority, assigned_at, completed_at, closed_at,
+         outcome_summary, staff_id, assigned_by_mod_id
+       )
+       SELECT 'application'::concern_type, 'completed'::assignment_work_status, 'normal'::assignment_priority,
+              now() + make_interval(days => d) - interval '7 days',
+              now() + make_interval(days => d) - interval '3 days',
+              now() + make_interval(days => d) - interval '3 days',
+              'Application verified and contract finalized.', sid, mid
+       FROM UNNEST($1::int[], $2::bigint[], $3::bigint[]) AS t(d, sid, mid)
+       RETURNING assignment_id`,
+      [
+        plannedStays.map((s) => s.startOffsetDays),
+        plannedStays.map((s) => s.appStaffId),
+        plannedStays.map((s) => s.modId),
+      ],
+    );
+
+    const appRes = await client.query(
+      `INSERT INTO rental_applications (
+         assignment_id, user_id, status, listing_id, requested_start, requested_end, note
+       )
+       SELECT aid, uid, 'approved'::rental_application_status, lid,
+              now() + make_interval(days => sd), now() + make_interval(days => ed),
+              'Verified applicant ready to move in on planned start date.'
+       FROM UNNEST($1::bigint[], $2::bigint[], $3::bigint[], $4::int[], $5::int[]) AS t(aid, uid, lid, sd, ed)
+       RETURNING id`,
+      [
+        appAssignRes.rows.map((r) => r.assignment_id),
+        plannedStays.map((s) => s.tenantId),
+        plannedStays.map((s) => s.listing.id),
+        plannedStays.map((s) => s.startOffsetDays),
+        plannedStays.map((s) => s.endOffsetDays),
+      ],
+    );
+    const stayAppIds = appRes.rows.map((r) => r.id);
+
+    const viewAssignRes = await client.query(
+      `INSERT INTO staff_assignments (
+         concern_code, work_status, priority, scheduled_start, scheduled_end,
+         completed_at, closed_at, outcome_summary, staff_id, assigned_by_mod_id
+       )
+       SELECT 'viewing'::concern_type, 'completed'::assignment_work_status, 'normal'::assignment_priority,
+              now() + make_interval(days => d) - interval '10 days',
+              now() + make_interval(days => d) - interval '10 days' + interval '45 minutes',
+              now() + make_interval(days => d) - interval '10 days' + interval '45 minutes',
+              now() + make_interval(days => d) - interval '10 days' + interval '45 minutes',
+              'Applicant inspected unit with field staff.', sid, mid
+       FROM UNNEST($1::int[], $2::bigint[], $3::bigint[]) AS t(d, sid, mid)
+       RETURNING assignment_id`,
+      [
+        plannedStays.map((s) => s.startOffsetDays),
+        plannedStays.map((s) => s.viewStaffId),
+        plannedStays.map((s) => s.modId),
+      ],
+    );
+
+    const vrStayRes = await client.query(
+      `INSERT INTO viewing_requests (assignment_id, status, rental_application_id, requested_time, note)
+       SELECT aid, 'approved'::viewing_request_status, raid, now() + make_interval(days => d) - interval '10 days', 'Morning slot preferred'
+       FROM UNNEST($1::bigint[], $2::bigint[], $3::int[]) AS t(aid, raid, d)
+       RETURNING id`,
+      [
+        viewAssignRes.rows.map((r) => r.assignment_id),
+        stayAppIds,
+        plannedStays.map((s) => s.startOffsetDays),
+      ],
+    );
+
+    await client.query(
+      `INSERT INTO viewing_appointments (request_id, scheduled_start, scheduled_end, outcome, note)
+       SELECT rid,
+              now() + make_interval(days => d) - interval '10 days',
+              now() + make_interval(days => d) - interval '10 days' + interval '45 minutes',
+              'completed'::appointment_outcome, 'Viewing completed on schedule'
+       FROM UNNEST($1::bigint[], $2::int[]) AS t(rid, d)`,
+      [vrStayRes.rows.map((r) => r.id), plannedStays.map((s) => s.startOffsetDays)],
+    );
+
+    const defaultTerms = JSON.stringify({
+      currency: 'EGP',
+      payment_frequency: 'monthly',
+      utilities_included: ['water', 'internet'],
+      notice_period_days: 30,
+    });
+    const contractRes = await client.query(
+      `INSERT INTO contracts (
+         status, rental_application_id, planned_start, planned_end,
+         deposit_amount, agreed_rent, confirmed_at, contract_terms
+       )
+       SELECT st::contract_status, raid,
+              now() + make_interval(days => sd), now() + make_interval(days => ed),
+              dep, rnt, now() + make_interval(days => sd) - interval '2 days', terms
+       FROM UNNEST($1::text[], $2::bigint[], $3::int[], $4::int[], $5::numeric[], $6::numeric[], $7::text[])
+         AS t(st, raid, sd, ed, dep, rnt, terms)
+       RETURNING id`,
+      [
+        plannedStays.map((s) => s.contractStatus),
+        stayAppIds,
+        plannedStays.map((s) => s.startOffsetDays),
+        plannedStays.map((s) => s.endOffsetDays),
+        plannedStays.map((s) => s.listing.deposit),
+        plannedStays.map((s) => s.listing.rent),
+        plannedStays.map(() => defaultTerms),
+      ],
+    );
+    const stayContractIds = contractRes.rows.map((r) => r.id);
+
+    await client.query(
+      `INSERT INTO contract_events (contract_id, event_type, event_time, note, actor_user_id)
+       SELECT cid, 'created'::contract_event_type, now() + make_interval(days => sd) - interval '3 days', 'Contract drafted', sid
+       FROM UNNEST($1::bigint[], $2::int[], $3::bigint[]) AS t(cid, sd, sid)
+       UNION ALL
+       SELECT cid, 'approved'::contract_event_type, now() + make_interval(days => sd) - interval '2 days', 'Confirmed by landlord & tenant', lid
+       FROM UNNEST($1::bigint[], $2::int[], $4::bigint[]) AS t(cid, sd, lid)`,
+      [
+        stayContractIds,
+        plannedStays.map((s) => s.startOffsetDays),
+        plannedStays.map((s) => s.appStaffId),
+        plannedStays.map((s) => s.listing.landlord_id),
+      ],
+    );
+
+    const completedIndices = [];
+    const completedContracts = [];
+    const activeContracts = [];
+    const completedByRoomApt = new Map();
+    for (let i = 0; i < plannedStays.length; i += 1) {
+      const st = plannedStays[i];
+      const rec = {
+        contractId: stayContractIds[i],
+        applicationId: stayAppIds[i],
+        tenantId: st.tenantId,
+        listing: st.listing,
+      };
+      if (st.contractStatus === 'completed') {
+        completedIndices.push(i);
+        completedContracts.push(rec);
+        if (st.isSharedApt) {
+          const arr = completedByRoomApt.get(st.listing.apartment_id) ?? [];
+          arr.push(rec);
+          completedByRoomApt.set(st.listing.apartment_id, arr);
+        }
+      } else {
+        activeContracts.push(rec);
+      }
+    }
+
+    if (completedIndices.length > 0) {
+      await client.query(
+        `INSERT INTO contract_events (contract_id, event_type, event_time, note, actor_user_id)
+         SELECT cid, 'completed'::contract_event_type, now() + make_interval(days => ed), 'Stay completed cleanly', sid
+         FROM UNNEST($1::bigint[], $2::int[], $3::bigint[]) AS t(cid, ed, sid)`,
+        [
+          completedIndices.map((i) => stayContractIds[i]),
+          completedIndices.map((i) => plannedStays[i].endOffsetDays),
+          completedIndices.map((i) => plannedStays[i].appStaffId),
+        ],
+      );
+    }
+
+    const openUserListingPairs = new Set();
 
     // Seed ~10 extension requests on active contracts
     for (let i = 0; i < Math.min(10, activeContracts.length); i += 1) {
@@ -1587,8 +1724,8 @@ async function main() {
       }
     }
 
-    // 10. Property Reviews & Person Reviews (triggers automatically sync apartments.rating & profiles.rating_value)
-    let propertyReviewsCount = 0;
+    // 10. Batch-insert Property Reviews & Person Reviews (triggers automatically sync apartments.rating & profiles.rating_value)
+    const propRevRows = [];
     for (let i = 0; i < completedContracts.length; i += 1) {
       if (i % 5 === 4) continue; // leave ~20% unreviewed for variety
       const c = completedContracts[i];
@@ -1596,30 +1733,42 @@ async function main() {
       const acc = randInt(rng, 4, 5);
       const clean = randInt(rng, 3, 5);
       const noise = randInt(rng, 3, 5);
-      const avg = Number(((cond + acc + clean + noise) / 4).toFixed(1));
-
+      propRevRows.push({
+        contractId: c.contractId,
+        rating: Number(((cond + acc + clean + noise) / 4).toFixed(1)),
+        comment: PROPERTY_REVIEW_COMMENTS[i % PROPERTY_REVIEW_COMMENTS.length],
+        cond,
+        acc,
+        clean,
+        noise,
+      });
+    }
+    if (propRevRows.length > 0) {
       await client.query(
         `INSERT INTO property_reviews (
            contract_id, rating, comment, condition_rating, accuracy_rating, cleanliness_rating, noise_rating
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+         )
+         SELECT * FROM UNNEST(
+           $1::bigint[], $2::numeric[], $3::text[], $4::smallint[], $5::smallint[], $6::smallint[], $7::smallint[]
+         )`,
         [
-          c.contractId,
-          avg,
-          PROPERTY_REVIEW_COMMENTS[i % PROPERTY_REVIEW_COMMENTS.length],
-          cond,
-          acc,
-          clean,
-          noise,
+          propRevRows.map((r) => r.contractId),
+          propRevRows.map((r) => r.rating),
+          propRevRows.map((r) => r.comment),
+          propRevRows.map((r) => r.cond),
+          propRevRows.map((r) => r.acc),
+          propRevRows.map((r) => r.clean),
+          propRevRows.map((r) => r.noise),
         ],
       );
-      propertyReviewsCount += 1;
     }
+    const propertyReviewsCount = propRevRows.length;
 
-    let personReviewsCount = 0;
+    const personRevRows = [];
     for (const stays of completedByRoomApt.values()) {
       if (stays.length < 2) continue;
       const [firstStay, secondStay] = stays;
-      if (firstStay.tenantId === secondStay.tenantId) continue; // never self-review
+      if (firstStay.tenantId === secondStay.tenantId) continue;
 
       for (const [reviewerStay, targetStay] of [
         [firstStay, secondStay],
@@ -1629,29 +1778,46 @@ async function main() {
         const resp = randInt(rng, 4, 5);
         const clean = randInt(rng, 3, 5);
         const rules = randInt(rng, 4, 5);
-        const avg = Number(((comm + resp + clean + rules) / 4).toFixed(1));
-
-        await client.query(
-          `INSERT INTO person_reviews (
-             reviewed_user_id, contract_id, rating, comment,
-             communication_rating, respect_rating, cleanliness_rating, rules_adherence_rating
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-          [
-            targetStay.tenantId,
-            reviewerStay.contractId,
-            avg,
-            PERSON_REVIEW_COMMENTS[personReviewsCount % PERSON_REVIEW_COMMENTS.length],
-            comm,
-            resp,
-            clean,
-            rules,
-          ],
-        );
-        personReviewsCount += 1;
+        personRevRows.push({
+          reviewedUserId: targetStay.tenantId,
+          contractId: reviewerStay.contractId,
+          rating: Number(((comm + resp + clean + rules) / 4).toFixed(1)),
+          comment: PERSON_REVIEW_COMMENTS[personRevRows.length % PERSON_REVIEW_COMMENTS.length],
+          comm,
+          resp,
+          clean,
+          rules,
+        });
       }
     }
+    if (personRevRows.length > 0) {
+      await client.query(
+        `INSERT INTO person_reviews (
+           reviewed_user_id, contract_id, rating, comment,
+           communication_rating, respect_rating, cleanliness_rating, rules_adherence_rating
+         )
+         SELECT * FROM UNNEST(
+           $1::bigint[], $2::bigint[], $3::numeric[], $4::text[],
+           $5::smallint[], $6::smallint[], $7::smallint[], $8::smallint[]
+         )`,
+        [
+          personRevRows.map((r) => r.reviewedUserId),
+          personRevRows.map((r) => r.contractId),
+          personRevRows.map((r) => r.rating),
+          personRevRows.map((r) => r.comment),
+          personRevRows.map((r) => r.comm),
+          personRevRows.map((r) => r.resp),
+          personRevRows.map((r) => r.clean),
+          personRevRows.map((r) => r.rules),
+        ],
+      );
+    }
+    const personReviewsCount = personRevRows.length;
 
     await client.query('COMMIT');
+    console.log(
+      `Remaining relational seed + triggers finished in ${((Date.now() - tDb2) / 1000).toFixed(2)}s.`,
+    );
 
     console.log('\n=== SEED COMPLETED SUCCESSFULLY ===');
     console.log({

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Walks an unzipped Kaggle room/interior image directory, categorizes photos into
-living / bedroom / bathroom / kitchen / exterior, resizes to <= 1000px width,
-and writes compact WebP files (~40-80 KB each) plus a manifest.json.
+Walks an unzipped Kaggle room image directory (e.g. annielu21/house-rooms),
+keeps ONLY bathroom, bedroom, and living room photos, center-crops to exact
+16:9 (1280x720) WebP files (~50-90 KB each), and writes manifest.json.
 
 Doing WebP conversion locally in the cloud runner avoids Cloudinary upload-time
 format transformation credits.
@@ -18,28 +18,27 @@ from PIL import Image, ImageOps
 IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.bmp'}
 
 CATEGORY_RULES = [
-    ('bedroom', ('bed', 'bedroom')),
-    ('bathroom', ('bath', 'bathroom', 'wc', 'toilet')),
-    ('kitchen', ('kitchen', 'cook')),
-    ('living', ('living', 'din', 'dining', 'lounge', 'salon', 'interior')),
-    ('exterior', ('apartment', 'building', 'exterior', 'facade', 'house', 'street', 'frontal')),
+    ('bedroom', ('bedroom', 'bedrooms', 'bed')),
+    ('bathroom', ('bathroom', 'bathrooms', 'bath')),
+    ('living', ('living', 'living_room', 'livingroom', 'lounge', 'salon')),
 ]
 
 
-def classify_path(path: Path) -> str:
+def classify_path(path: Path) -> str | None:
     joined = '/'.join(part.lower() for part in path.parts)
     for category, keywords in CATEGORY_RULES:
         if any(kw in joined for kw in keywords):
             return category
-    return 'living'
+    return None
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description='Prepare compact WebP room images for Nuzulna seeding.')
     parser.add_argument('--input-dir', required=True, help='Root directory containing raw Kaggle images')
     parser.add_argument('--output-dir', required=True, help='Target directory for WebP outputs & manifest.json')
-    parser.add_argument('--max-per-category', type=int, default=250, help='Max images to convert per category')
-    parser.add_argument('--max-width', type=int, default=1000, help='Max pixel width/height')
+    parser.add_argument('--max-per-category', type=int, default=300, help='Max images to convert per category')
+    parser.add_argument('--width', type=int, default=1280, help='Output width in pixels (default 1280 for 16:9)')
+    parser.add_argument('--height', type=int, default=720, help='Output height in pixels (default 720 for 16:9)')
     parser.add_argument('--quality', type=int, default=78, help='WebP quality (1-100)')
     args = parser.parse_args()
 
@@ -51,16 +50,18 @@ def main() -> None:
         'living': [],
         'bedroom': [],
         'bathroom': [],
-        'kitchen': [],
-        'exterior': [],
     }
 
-    for file_path in sorted(in_root.rglob('*')):
+    for file_path in in_root.rglob('*'):
         if not file_path.is_file() or file_path.suffix.lower() not in IMAGE_EXTENSIONS:
             continue
         category = classify_path(file_path.relative_to(in_root))
+        if category is None:
+            continue
         if len(buckets[category]) < args.max_per_category:
             buckets[category].append(file_path)
+            if all(len(items) >= args.max_per_category for items in buckets.values()):
+                break
 
     manifest: dict[str, list[str]] = {k: [] for k in buckets}
     total_converted = 0
@@ -81,17 +82,18 @@ def main() -> None:
                         bg.paste(img, mask=img.split()[3])
                         img = bg
 
-                    w, h = img.size
-                    if max(w, h) > args.max_width:
-                        img.thumbnail((args.max_width, args.max_width), Image.Resampling.LANCZOS)
+                    fitted = ImageOps.fit(
+                        img,
+                        (args.width, args.height),
+                        method=Image.Resampling.LANCZOS,
+                    )
 
-                    img.save(dst, format='WEBP', quality=args.quality, method=4)
+                    fitted.save(dst, format='WEBP', quality=args.quality, method=4)
                     rel = dst.relative_to(out_root).as_posix()
                     manifest[category].append(rel)
                     total_converted += 1
                     total_bytes += dst.stat().st_size
             except Exception:
-                # Skip corrupt/unreadable source images cleanly
                 continue
 
     manifest_path = out_root / 'manifest.json'

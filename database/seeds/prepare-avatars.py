@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Fetches SFW cat photos (CATAAS / TheCatAPI) and popular anime character portraits
-(Jikan / MyAnimeList), center-crops them to 400x400 WebP avatars (~15-25 KB each),
-and writes manifest.json for Cloudinary upload during Nuzulna seeding.
+Fetches cat photos (CATAAS with TheCatAPI fallback) in parallel, center-crops them
+to 400x400 WebP avatars (~15-25 KB each), and writes manifest.json.
 """
 
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import io
 import json
 import time
@@ -18,13 +18,13 @@ from PIL import Image, ImageOps
 USER_AGENT = 'nuzulna-seed-bot/1.0 (+https://github.com/Muhmd95/nuzulna-backend)'
 
 
-def fetch_json(url: str, timeout: int = 20) -> object:
+def fetch_json(url: str, timeout: int = 8) -> object:
     req = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode('utf-8'))
 
 
-def fetch_bytes(url: str, timeout: int = 20) -> bytes:
+def fetch_bytes(url: str, timeout: int = 8) -> bytes:
     req = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
@@ -51,101 +51,77 @@ def save_square_webp(raw_bytes: bytes, dest: Path, size: int = 400, quality: int
 def gather_cat_urls(target: int) -> list[str]:
     urls: list[str] = []
     try:
-        data = fetch_json(f'https://cataas.com/api/cats?limit={target + 15}')
+        data = fetch_json(f'https://cataas.com/api/cats?limit={target + 20}', timeout=10)
         if isinstance(data, list):
             for item in data:
                 if not isinstance(item, dict):
                     continue
                 cid = item.get('id') or item.get('_id')
                 if cid:
-                    urls.append(f'https://cataas.com/cat/{cid}')
+                    urls.append(f'https://cataas.com/cat/{cid}?width=400&height=400')
     except Exception as exc:
         print(f'CATAAS lookup warning: {exc}')
 
     if len(urls) < target:
-        for _ in range(target - len(urls)):
-            try:
-                data = fetch_json('https://api.thecatapi.com/v1/images/search')
-                if isinstance(data, list) and data and isinstance(data[0], dict) and data[0].get('url'):
-                    urls.append(str(data[0]['url']))
-            except Exception:
-                break
+        needed = min(30, target - len(urls))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            futs = [
+                pool.submit(fetch_json, 'https://api.thecatapi.com/v1/images/search', 6)
+                for _ in range(needed)
+            ]
+            for fut in concurrent.futures.as_completed(futs, timeout=25):
+                try:
+                    data = fut.result()
+                    if isinstance(data, list) and data and isinstance(data[0], dict) and data[0].get('url'):
+                        urls.append(str(data[0]['url']))
+                except Exception:
+                    continue
 
-    return urls[: target + 10]
-
-
-def gather_anime_urls(target: int) -> list[str]:
-    urls: list[str] = []
-    pages = (target // 25) + 2
-    for page in range(1, pages + 1):
-        try:
-            payload = fetch_json(
-                f'https://api.jikan.moe/v4/characters?order_by=favorites&sort=desc&limit=25&page={page}'
-            )
-            if isinstance(payload, dict) and isinstance(payload.get('data'), list):
-                for char in payload['data']:
-                    if not isinstance(char, dict):
-                        continue
-                    images = char.get('images') or {}
-                    webp_url = (images.get('webp') or {}).get('image_url')
-                    jpg_url = (images.get('jpg') or {}).get('image_url')
-                    chosen = webp_url or jpg_url
-                    if chosen and 'questionmark' not in str(chosen):
-                        urls.append(str(chosen))
-            time.sleep(0.45)  # stay well under Jikan 3 req/s rate limit
-        except Exception as exc:
-            print(f'Jikan page {page} warning: {exc}')
-        if len(urls) >= target + 10:
-            break
-
-    if len(urls) < target:
-        try:
-            payload = fetch_json('https://nekos.best/api/v2/neko?amount=20')
-            if isinstance(payload, dict) and isinstance(payload.get('results'), list):
-                for item in payload['results']:
-                    if isinstance(item, dict) and item.get('url'):
-                        urls.append(str(item['url']))
-        except Exception as exc:
-            print(f'nekos.best fallback warning: {exc}')
-
-    return urls[: target + 10]
+    return urls[: target + 15]
 
 
-def download_bucket(urls: list[str], out_dir: Path, prefix: str, target: int) -> list[str]:
+def download_one(args: tuple[str, Path, int]) -> Path | None:
+    url, dest, timeout = args
+    try:
+        raw = fetch_bytes(url, timeout=timeout)
+        if save_square_webp(raw, dest):
+            return dest
+    except Exception:
+        return None
+    return None
+
+
+def download_cats(urls: list[str], out_dir: Path, target: int) -> list[str]:
     out_dir.mkdir(parents=True, exist_ok=True)
+    jobs = [(url, out_dir / f'cat_{idx:03d}.webp', 8) for idx, url in enumerate(urls[: target + 15])]
     saved: list[str] = []
-    for idx, url in enumerate(urls):
-        if len(saved) >= target:
-            break
-        try:
-            raw = fetch_bytes(url, timeout=15)
-            dst = out_dir / f'{prefix}_{len(saved):03d}.webp'
-            if save_square_webp(raw, dst):
-                saved.append(f'{prefix}/{dst.name}')
-        except Exception:
-            continue
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+        for result in pool.map(download_one, jobs):
+            if result is not None:
+                saved.append(f'cats/{result.name}')
+                if len(saved) >= target:
+                    break
     return saved
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description='Prepare cat & anime WebP avatars for Nuzulna profiles.')
+    parser = argparse.ArgumentParser(description='Prepare cat WebP avatars for Nuzulna profiles.')
     parser.add_argument('--output-dir', required=True, help='Target directory for WebP avatars & manifest.json')
-    parser.add_argument('--cats', type=int, default=40, help='Number of cat avatars to prepare')
-    parser.add_argument('--anime', type=int, default=40, help='Number of anime character avatars to prepare')
+    parser.add_argument('--cats', type=int, default=75, help='Number of cat avatars to prepare')
     args = parser.parse_args()
 
+    t0 = time.monotonic()
     out_root = Path(args.output_dir)
     out_root.mkdir(parents=True, exist_ok=True)
 
     cat_urls = gather_cat_urls(args.cats)
-    anime_urls = gather_anime_urls(args.anime)
+    cats = download_cats(cat_urls, out_root / 'cats', args.cats)
 
-    cats = download_bucket(cat_urls, out_root / 'cats', 'cats', args.cats)
-    anime = download_bucket(anime_urls, out_root / 'anime', 'anime', args.anime)
-
-    manifest = {'cats': cats, 'anime': anime}
+    manifest = {'cats': cats}
     (out_root / 'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
-    print(f'Prepared {len(cats)} cat avatars and {len(anime)} anime avatars in {out_root}')
+    elapsed = time.monotonic() - t0
+    print(f'Prepared {len(cats)} cat avatars in {out_root} ({elapsed:.1f}s)')
 
 
 if __name__ == '__main__':
