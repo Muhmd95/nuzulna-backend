@@ -2,6 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nestjs",
   "installCommand": "npm ci --include=dev",
-  "buildCommand": "npm run db:generate && npm run build",
+  "buildCommand": "npm run db:generate && node scripts/patch-throttler-esm.mjs && npm run build",
   "outputDirectory": "dist"
 }
