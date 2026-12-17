@@ -87,6 +87,9 @@ jobs:
             echo "DATABASE_URL not found in Vercel env or GitHub secrets; skipping migrations."
           fi
 
+      - name: Strip git metadata before Vercel deploy
+        run: rm -rf .git
+
       - name: Deploy prebuilt artifacts to Vercel
         id: deploy
         run: |
