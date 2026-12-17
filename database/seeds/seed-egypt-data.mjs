@@ -580,6 +580,11 @@ async function main() {
 
   const imagePool = loadImagePool(opts.imagesDir);
   const totalPoolImages = Object.values(imagePool).reduce((acc, arr) => acc + arr.length, 0);
+  if (!opts.dryRun && !opts.skipCloudinary && totalPoolImages === 0) {
+    throw new Error(
+      `No image files found in --images-dir (${opts.imagesDir ?? 'unset'}). Pass a valid image directory or --skip-cloudinary.`,
+    );
+  }
   console.log(
     `Normalized ${normalizedApts.length} Egyptian apartments (native rental rows: ${normalizedApts.filter((a) => a.is_native_rental).length}). Image pool files found: ${totalPoolImages}.`,
   );
