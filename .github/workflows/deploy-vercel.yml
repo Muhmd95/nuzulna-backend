@@ -42,8 +42,26 @@ jobs:
           done
           exit $missing
 
+      - name: Cache node_modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+
+      - name: Cache Vercel CLI
+        id: cache-vercel-cli
+        uses: actions/cache@v4
+        with:
+          path: ~/.vercel-cli
+          key: vercel-cli-${{ runner.os }}-node24-v1
+
       - name: Install Vercel CLI
-        run: npm install --global vercel@latest
+        run: |
+          if [ "${{ steps.cache-vercel-cli.outputs.cache-hit }}" != "true" ]; then
+            mkdir -p ~/.vercel-cli
+            npm install --prefix ~/.vercel-cli --no-audit --no-fund vercel@latest
+          fi
+          echo "$HOME/.vercel-cli/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Pull Vercel environment & project settings
         run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}

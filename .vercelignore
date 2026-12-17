@@ -1,0 +1,20 @@
+# Exclude non-runtime root directories and non-production files from Vercel uploads
+/.git
+/.github
+/.agents
+/.vscode
+/.idea
+/.seed-cache
+/coverage
+/database
+/docs
+/test
+/prisma/dbml
+.env
+.env.*
+!.env.example
+src/**/*.spec.ts
+vitest.config*.ts
+*.md
+*.tsbuildinfo
+*.log

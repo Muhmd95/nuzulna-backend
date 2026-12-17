@@ -6,7 +6,7 @@ import {
   type ArgumentsHost,
 } from '@nestjs/common';
 import type { Logger } from 'nestjs-pino';
-import { ThrottlerException } from '@nestjs/throttler';
+import { ThrottlerException } from '../../rate-limit/app-throttler.guard.js';
 import { ZodValidationException } from 'nestjs-zod';
 import { z } from 'zod';
 import {
