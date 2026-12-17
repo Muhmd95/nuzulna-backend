@@ -303,6 +303,8 @@ model person_reviews {
 
   @@unique([reviewed_user_id, contract_id], map: "uq_person_reviews_target_contract")
   @@index([contract_id], map: "idx_person_reviews_contract")
+  @@index([created_at(sort: Desc), review_id(sort: Desc)], map: "idx_person_reviews_created_keyset")
+  @@index([reviewed_user_id, created_at(sort: Desc), review_id(sort: Desc)], map: "idx_person_reviews_target_created")
 }
 
 model profile_languages {
@@ -355,6 +357,8 @@ model property_reviews {
   created_at         DateTime  @default(now()) @db.Timestamptz(6)
   updated_at         DateTime  @default(now()) @db.Timestamptz(6)
   contracts          contracts @relation(fields: [contract_id], references: [id], onUpdate: NoAction, map: "fk_property_reviews_contract")
+
+  @@index([created_at(sort: Desc), review_id(sort: Desc)], map: "idx_property_reviews_created_keyset")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.

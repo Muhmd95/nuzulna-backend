@@ -150,6 +150,13 @@ export class InventoryService {
     return apartment !== null && apartment.landlord_id === landlordId;
   }
 
+  async verifyApartmentExistsForFacade(
+    apartmentIdRaw: string,
+  ): Promise<boolean> {
+    const apartmentId = parseBigIntId(apartmentIdRaw, 'apartmentId');
+    return this.repository.apartmentExists(apartmentId);
+  }
+
   // =========================================================
   // Apartments
   // =========================================================

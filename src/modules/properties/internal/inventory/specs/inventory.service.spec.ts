@@ -80,6 +80,7 @@ function createSut() {
     findLandlordApartmentsKeyset: vi.fn(),
     findAllApartmentsKeyset: vi.fn(),
     findApartmentAccessInfo: vi.fn(),
+    apartmentExists: vi.fn(),
     findApartmentDetailById: vi.fn(),
     countApartmentRooms: vi.fn(),
     updateApartment: vi.fn(),
@@ -291,5 +292,37 @@ describe('InventoryService', () => {
       code: 'INVALID_ID',
       category: 'VALIDATION',
     });
+  });
+
+  it('verifies apartment existence and validates apartmentId for PropertiesFacade', async () => {
+    const { service, repositoryMock } = createSut();
+
+    repositoryMock.apartmentExists
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+
+    await expect(service.verifyApartmentExistsForFacade('50')).resolves.toBe(
+      true,
+    );
+    expect(repositoryMock.apartmentExists).toHaveBeenCalledWith(50n);
+
+    await expect(service.verifyApartmentExistsForFacade('999')).resolves.toBe(
+      false,
+    );
+    expect(repositoryMock.apartmentExists).toHaveBeenCalledWith(999n);
+
+    await expect(
+      service.verifyApartmentExistsForFacade('0'),
+    ).rejects.toMatchObject({
+      code: 'INVALID_ID',
+      category: 'VALIDATION',
+    });
+    await expect(
+      service.verifyApartmentExistsForFacade('abc'),
+    ).rejects.toMatchObject({
+      code: 'INVALID_ID',
+      category: 'VALIDATION',
+    });
+    expect(repositoryMock.apartmentExists).toHaveBeenCalledTimes(2);
   });
 });

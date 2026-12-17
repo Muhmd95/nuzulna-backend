@@ -24,6 +24,7 @@ import type {
   ListContractEventsInput,
   ListContractsInput,
   ListMyContractsInput,
+  OverlappingCompletedContractInput,
   SoftDeleteContractInput,
   TransitionContractStatusInput,
 } from './contracts.types.js';
@@ -354,6 +355,28 @@ export class ContractsRepository {
       where: { id: contractId },
       select: CONTRACT_ACCESS_SELECT,
     });
+  }
+
+  async hasOverlappingCompletedContract(
+    input: OverlappingCompletedContractInput,
+  ): Promise<boolean> {
+    const match = await this.prisma.contracts.findFirst({
+      where: {
+        id: { not: input.excludeContractId },
+        status: 'completed',
+        planned_start: { lt: input.plannedEnd },
+        planned_end: { gt: input.plannedStart },
+        rental_applications: {
+          user_id: input.reviewedUserId,
+          listings: {
+            apartment_id: input.apartmentId,
+          },
+        },
+      },
+      select: { id: true },
+    });
+
+    return match !== null;
   }
 }
 

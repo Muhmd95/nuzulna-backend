@@ -264,4 +264,26 @@ describe('InventoryRepository', () => {
     expect(findMany).toHaveBeenCalledTimes(1);
     expect(result).toEqual(ordered);
   });
+
+  it('checks apartment existence using findUnique with select { id: true }', async () => {
+    const findUnique = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 50n })
+      .mockResolvedValueOnce(null);
+    const repo = new InventoryRepository({
+      apartments: { findUnique },
+    } as unknown as PrismaService);
+
+    await expect(repo.apartmentExists(50n)).resolves.toBe(true);
+    expect(findUnique).toHaveBeenNthCalledWith(1, {
+      where: { id: 50n },
+      select: { id: true },
+    });
+
+    await expect(repo.apartmentExists(999n)).resolves.toBe(false);
+    expect(findUnique).toHaveBeenNthCalledWith(2, {
+      where: { id: 999n },
+      select: { id: true },
+    });
+  });
 });

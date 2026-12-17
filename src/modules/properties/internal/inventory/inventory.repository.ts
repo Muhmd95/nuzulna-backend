@@ -274,6 +274,14 @@ export class InventoryRepository {
     });
   }
 
+  async apartmentExists(apartmentId: bigint): Promise<boolean> {
+    const apartment = await this.prisma.apartments.findUnique({
+      where: { id: apartmentId },
+      select: { id: true },
+    });
+    return apartment !== null;
+  }
+
   async findApartmentDetailById(
     apartmentId: bigint,
   ): Promise<ApartmentDetailRecord | null> {

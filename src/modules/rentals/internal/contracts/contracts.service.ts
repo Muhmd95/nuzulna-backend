@@ -322,6 +322,36 @@ export class ContractsService {
     };
   }
 
+  async hasOverlappingCompletedContractForFacade(
+    reviewerContractIdRaw: string,
+    reviewedUserIdRaw: string,
+  ): Promise<boolean> {
+    const reviewerContractId = parseBigIntId(
+      reviewerContractIdRaw,
+      'reviewerContractId',
+    );
+    const reviewedUserId = parseBigIntId(reviewedUserIdRaw, 'reviewedUserId');
+
+    const reviewerContract =
+      await this.repository.getContractReviewContext(reviewerContractId);
+    if (
+      !reviewerContract ||
+      reviewerContract.status !== 'completed' ||
+      reviewerContract.planned_start.getTime() >=
+        reviewerContract.planned_end.getTime()
+    ) {
+      return false;
+    }
+
+    return this.repository.hasOverlappingCompletedContract({
+      excludeContractId: reviewerContractId,
+      reviewedUserId,
+      apartmentId: reviewerContract.rental_applications.listings.apartment_id,
+      plannedStart: reviewerContract.planned_start,
+      plannedEnd: reviewerContract.planned_end,
+    });
+  }
+
   // =========================================================
   // Private Helpers
   // =========================================================

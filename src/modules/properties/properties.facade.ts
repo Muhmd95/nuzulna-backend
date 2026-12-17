@@ -72,6 +72,10 @@ export class PropertiesFacade {
     );
   }
 
+  async verifyApartmentExists(apartmentId: string): Promise<boolean> {
+    return this.inventoryService.verifyApartmentExistsForFacade(apartmentId);
+  }
+
   async createAmenity(
     actor: AuthenticatedUser,
     dto: CreateAmenityDto,

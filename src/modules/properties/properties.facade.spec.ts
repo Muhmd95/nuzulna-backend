@@ -23,6 +23,7 @@ describe('PropertiesFacade', () => {
     };
     const inventoryServiceMock = {
       verifyLandlordOwnsApartmentForFacade: vi.fn(),
+      verifyApartmentExistsForFacade: vi.fn(),
       createAmenity: vi.fn(),
       updateAmenity: vi.fn(),
       deleteAmenity: vi.fn(),
@@ -206,5 +207,23 @@ describe('PropertiesFacade', () => {
     expect(
       listingsServiceMock.getListingForRentalForFacade,
     ).toHaveBeenCalledWith('77');
+  });
+
+  it('delegates apartment existence verification to InventoryService', async () => {
+    const { facade, inventoryServiceMock } = createSut();
+
+    inventoryServiceMock.verifyApartmentExistsForFacade
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+
+    await expect(facade.verifyApartmentExists('50')).resolves.toBe(true);
+    expect(
+      inventoryServiceMock.verifyApartmentExistsForFacade,
+    ).toHaveBeenCalledWith('50');
+
+    await expect(facade.verifyApartmentExists('999')).resolves.toBe(false);
+    expect(
+      inventoryServiceMock.verifyApartmentExistsForFacade,
+    ).toHaveBeenCalledWith('999');
   });
 });
