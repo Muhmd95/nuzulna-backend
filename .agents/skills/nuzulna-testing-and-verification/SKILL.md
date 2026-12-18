@@ -8,7 +8,7 @@ description: >-
 
 # Nuzulna Testing and Verification
 
-Keep tests predictable, fast, and aligned with the Vitest setups in `vitest.config.ts`, `vitest.config.e2e.ts`, and `vitest.config.db.ts`. For starter snippets, read [test-templates.md](./examples/test-templates.md).
+Keep tests predictable, fast, and aligned with the Vitest setups in `vitest.config.ts`, `vitest.config.e2e.ts`, and `vitest.config.db.ts`. Only read [test-templates.md](./examples/test-templates.md) when creating a brand-new test file from scratch — skip it on small edits.
 
 ## Test Placement & Naming
 
@@ -30,19 +30,24 @@ Keep tests predictable, fast, and aligned with the Vitest setups in `vitest.conf
 
 ## Verification Commands
 
-1. Full standard check (typecheck, oxlint, prettier, unit + architecture tests, e2e tests, Nest build):
+1. **While iterating (fast, low-output):** run only the affected spec and typecheck:
+   ```bash
+   npx vitest run <path-to-changed-spec>
+   npm run typecheck
+   ```
+2. **Final verification pass (run once before completion):** full standard check (typecheck, oxlint, prettier, unit + architecture tests, e2e tests, Nest build):
    ```bash
    npm run check
    ```
-2. Architecture boundary check alone:
+3. Architecture boundary check alone:
    ```bash
    npm run test:architecture
    ```
-3. Real PostgreSQL integration suite (when touching repositories, schema, or migrations):
+4. Real PostgreSQL integration suite (when touching repositories, schema, or migrations):
    ```bash
    npm run test:db
    ```
-4. OpenAPI YAML regeneration check (when touching controllers or DTOs):
+5. OpenAPI YAML regeneration check (when touching controllers or DTOs):
    ```bash
    npm run openapi:generate
    ```

@@ -9,7 +9,7 @@ description: >-
 
 # Nuzulna Feature Slice
 
-Follow this exact 5-step sequence and typing/casing convention (matching `identity` and `admin`) so code stays compact, strictly typed, and uniform. For copy-pasteable starter code, read [slice-template.md](./examples/slice-template.md).
+Follow this exact 5-step sequence and typing/casing convention (matching `identity` and `admin`) so code stays compact, strictly typed, and uniform. Only read [slice-template.md](./examples/slice-template.md) when scaffolding a brand-new slice from scratch — skip it on edits to existing slices.
 
 ## Target Structure
 
@@ -87,6 +87,5 @@ HTTP Request
 
 ## Verification
 
-1. Run `npx prettier --check` on touched files, then `npm run typecheck && npm run lint`.
-2. Run unit, architecture, and e2e tests (`npm test`, `npm run test:e2e`, `npm run build`).
-3. When endpoints/DTOs change, regenerate `docs/openapi.yml` with `npm run openapi:generate`.
+1. While iterating, run targeted checks: `npx vitest run <changed-spec>` and `npm run typecheck`.
+2. Before finishing, run `npm run check` once as the final gate (and `npm run openapi:generate` when endpoints/DTOs change).
