@@ -11,7 +11,13 @@ import {
   hashSha256Hex,
   verifyPassword,
 } from '../domain/auth-crypto.js';
+import { AuthProvider } from '../domain/identity.enums.js';
+import {
+  verifyOAuthNonce,
+  verifyOAuthSignupTicket,
+} from '../domain/oauth-tokens.js';
 import type { VerificationEmailPort } from '../ports/verification-email.port.js';
+import { FakeOAuthIdentityVerifier } from './fake-oauth-identity-verifier.js';
 
 describe('AuthenticationService', () => {
   function createSut() {
@@ -37,6 +43,8 @@ describe('AuthenticationService', () => {
     const revokeAllUserSessions = vi.fn();
     const findPasswordCredentialsByUserId = vi.fn();
     const updateUserPasswordHash = vi.fn();
+    const resolveGoogleOAuthIdentity = vi.fn();
+    const createUserSession = vi.fn().mockResolvedValue(undefined);
     const repository = {
       createRegisteredUser,
       reissueVerificationOtp,
@@ -48,11 +56,17 @@ describe('AuthenticationService', () => {
       revokeAllUserSessions,
       findPasswordCredentialsByUserId,
       updateUserPasswordHash,
+      resolveGoogleOAuthIdentity,
+      createUserSession,
     } as unknown as AuthenticationRepository;
 
+    const oauthTicketSecret =
+      'test-oauth-ticket-secret-at-least-32-characters-long';
     const config = {
       verificationOtpTtlMinutes: 15,
       sessionTtlDays: 30,
+      oauthTicketSecret,
+      oauthTicketTtlMinutes: 10,
       isProduction: false,
     } as ConfigurationService;
 
@@ -61,7 +75,8 @@ describe('AuthenticationService', () => {
     const setAttributesSpy = vi.spyOn(tracing, 'setAttributes');
 
     const logSpy = vi.fn();
-    const logger = { log: logSpy } as unknown as Logger;
+    const warnSpy = vi.fn();
+    const logger = { log: logSpy, warn: warnSpy } as unknown as Logger;
 
     const sendOtpSpy = vi.fn().mockResolvedValue(undefined);
     const sendResetLinkSpy = vi.fn().mockResolvedValue(undefined);
@@ -69,6 +84,8 @@ describe('AuthenticationService', () => {
       sendAccountVerificationOtp: sendOtpSpy,
       sendPasswordResetLink: sendResetLinkSpy,
     };
+
+    const oauthVerifier = new FakeOAuthIdentityVerifier();
 
     const signAsync = vi.fn().mockResolvedValue('signed-jwt-token');
     const jwtService = {
@@ -82,6 +99,7 @@ describe('AuthenticationService', () => {
       logger,
       verificationEmail,
       jwtService,
+      oauthVerifier,
     );
 
     return {
@@ -96,10 +114,15 @@ describe('AuthenticationService', () => {
       revokeAllUserSessions,
       findPasswordCredentialsByUserId,
       updateUserPasswordHash,
+      resolveGoogleOAuthIdentity,
+      createUserSession,
+      oauthVerifier,
+      oauthTicketSecret,
       signAsync,
       withSpanSpy,
       setAttributesSpy,
       logSpy,
+      warnSpy,
       sendOtpSpy,
     };
   }
@@ -671,5 +694,219 @@ describe('AuthenticationService', () => {
     }
 
     expect(updateUserPasswordHash).not.toHaveBeenCalled();
+  });
+
+  describe('Google OAuth', () => {
+    it('issues a valid signed nonce JWT', () => {
+      const { service, oauthTicketSecret } = createSut();
+      const issued = service.issueOAuthNonce();
+
+      expect(issued.nonce).toBeTypeOf('string');
+      expect(Date.parse(issued.expires_at)).toBeGreaterThan(Date.now());
+      expect(verifyOAuthNonce(issued.nonce, oauthTicketSecret).jti).toBeTruthy();
+    });
+
+    it('rejects an invalid nonce before calling the OAuth verifier', async () => {
+      const { service, oauthVerifier, resolveGoogleOAuthIdentity } =
+        createSut();
+      const verifySpy = vi.spyOn(oauthVerifier, 'verifyGoogleIdToken');
+
+      await expect(
+        service.signInWithGoogle({
+          id_token: 'some-token',
+          nonce: 'not-a-valid-nonce',
+        }),
+      ).rejects.toMatchObject({
+        code: 'INVALID_PROVIDER_TOKEN',
+        category: 'UNAUTHORIZED',
+      });
+
+      expect(verifySpy).not.toHaveBeenCalled();
+      expect(resolveGoogleOAuthIdentity).not.toHaveBeenCalled();
+    });
+
+    it('authenticates a returning Google user and issues a session', async () => {
+      const {
+        service,
+        oauthVerifier,
+        resolveGoogleOAuthIdentity,
+        createUserSession,
+        logSpy,
+      } = createSut();
+      const { nonce } = service.issueOAuthNonce();
+      oauthVerifier.registerToken(
+        'valid-google-id-token',
+        {
+          provider: AuthProvider.GOOGLE,
+          providerAccountId: 'google-sub-1',
+          email: 'alice@example.com',
+          emailVerified: true,
+        },
+        nonce,
+      );
+      resolveGoogleOAuthIdentity.mockResolvedValue({
+        outcome: 'authenticated',
+        linked: false,
+        user: {
+          user_id: 42n,
+          user_name: 'alice',
+          email: 'alice@example.com',
+          role_type: 'standard',
+          account_status: 'active',
+        },
+      });
+
+      const result = await service.signInWithGoogle(
+        { id_token: 'valid-google-id-token', nonce },
+        { userAgent: 'vitest', ipAddress: '127.0.0.1' },
+      );
+
+      expect(result.session).toBeDefined();
+      expect(result.response.status).toBe('authenticated');
+      if (result.response.status === 'authenticated') {
+        expect(result.response.access_token).toBe('signed-jwt-token');
+        expect(result.response.user.user_id).toBe('42');
+      }
+      expect(createUserSession).toHaveBeenCalledTimes(1);
+      expect(logSpy).toHaveBeenCalledWith(
+        { provider: 'google', userId: '42', outcome: 'login' },
+        'User authenticated with Google OAuth',
+      );
+    });
+
+    it('authenticates an auto-linked user and logs auto_linked_login', async () => {
+      const { service, oauthVerifier, resolveGoogleOAuthIdentity, logSpy } =
+        createSut();
+      const { nonce } = service.issueOAuthNonce();
+      oauthVerifier.registerToken(
+        'auto-link-token',
+        {
+          provider: AuthProvider.GOOGLE,
+          providerAccountId: 'google-sub-2',
+          email: 'linked@example.com',
+          emailVerified: true,
+        },
+        nonce,
+      );
+      resolveGoogleOAuthIdentity.mockResolvedValue({
+        outcome: 'authenticated',
+        linked: true,
+        user: {
+          user_id: 77n,
+          user_name: 'linked_user',
+          email: 'linked@example.com',
+          role_type: 'standard',
+          account_status: 'active',
+        },
+      });
+
+      const result = await service.signInWithGoogle({
+        id_token: 'auto-link-token',
+        nonce,
+      });
+
+      expect(result.response.status).toBe('authenticated');
+      expect(result.session).toBeDefined();
+      expect(logSpy).toHaveBeenCalledWith(
+        { provider: 'google', userId: '77', outcome: 'auto_linked_login' },
+        'User authenticated with Google OAuth',
+      );
+    });
+
+    it('returns signup_required with a valid ticket for a new Google user', async () => {
+      const {
+        service,
+        oauthVerifier,
+        resolveGoogleOAuthIdentity,
+        oauthTicketSecret,
+        warnSpy,
+      } = createSut();
+      const { nonce } = service.issueOAuthNonce();
+      oauthVerifier.registerToken(
+        'new-user-token',
+        {
+          provider: AuthProvider.GOOGLE,
+          providerAccountId: 'google-sub-new',
+          email: 'new@example.com',
+          emailVerified: true,
+          name: 'New User',
+          picture: 'https://lh3.googleusercontent.com/new.png',
+        },
+        nonce,
+      );
+      resolveGoogleOAuthIdentity.mockResolvedValue({
+        outcome: 'signup_required',
+      });
+
+      const result = await service.signInWithGoogle({
+        id_token: 'new-user-token',
+        nonce,
+      });
+
+      expect(result.session).toBeUndefined();
+      expect(result.response.status).toBe('signup_required');
+      if (result.response.status === 'signup_required') {
+        expect(result.response.prefill).toEqual({
+          email: 'new@example.com',
+          name: 'New User',
+          picture: 'https://lh3.googleusercontent.com/new.png',
+        });
+        expect(
+          verifyOAuthSignupTicket(
+            result.response.signup_ticket,
+            oauthTicketSecret,
+          ),
+        ).toEqual({
+          provider: 'google',
+          sub: 'google-sub-new',
+          email: 'new@example.com',
+          name: 'New User',
+          picture: 'https://lh3.googleusercontent.com/new.png',
+        });
+      }
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('logs a warning without leaking secrets when a pending squatter account is purged', async () => {
+      const { service, oauthVerifier, resolveGoogleOAuthIdentity, warnSpy } =
+        createSut();
+      const { nonce } = service.issueOAuthNonce();
+      oauthVerifier.registerToken(
+        'secret-id-token',
+        {
+          provider: AuthProvider.GOOGLE,
+          providerAccountId: 'google-sub-victim',
+          email: 'victim@example.com',
+          emailVerified: true,
+        },
+        nonce,
+      );
+      resolveGoogleOAuthIdentity.mockResolvedValue({
+        outcome: 'signup_required',
+        purgedUserId: 999n,
+      });
+
+      const result = await service.signInWithGoogle({
+        id_token: 'secret-id-token',
+        nonce,
+      });
+
+      expect(result.response.status).toBe('signup_required');
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy).toHaveBeenCalledWith(
+        {
+          provider: 'google',
+          purgedUserId: '999',
+          outcome: 'purged_squatter',
+        },
+        'Purged unverified pending account during verified Google sign-in',
+      );
+      const warnPayload = JSON.stringify(warnSpy.mock.calls[0]);
+      expect(warnPayload).not.toContain('secret-id-token');
+      expect(warnPayload).not.toContain(nonce);
+      if (result.response.status === 'signup_required') {
+        expect(warnPayload).not.toContain(result.response.signup_ticket);
+      }
+    });
   });
 });

@@ -203,6 +203,90 @@ export const LoginResponseSchema = z.object({
 
 export class LoginResponseDto extends createZodDto(LoginResponseSchema) {}
 
+// =========================================================
+// Google OAuth DTOs
+// =========================================================
+
+export const OAuthNonceResponseSchema = z.object({
+  nonce: z
+    .string()
+    .describe('Short-lived signed nonce JWT to pass to Google Sign-In'),
+  expires_at: z.string().datetime().describe('UTC nonce expiration timestamp'),
+});
+
+export class OAuthNonceResponseDto extends createZodDto(
+  OAuthNonceResponseSchema,
+) {}
+
+export const GoogleOAuthSignInSchema = z.object({
+  id_token: z
+    .string()
+    .trim()
+    .min(1, 'Google ID token is required.')
+    .max(8192, 'Invalid Google ID token.')
+    .describe('ID token issued by Google Identity Services'),
+  nonce: z
+    .string()
+    .trim()
+    .min(1, 'OAuth nonce is required.')
+    .max(2048, 'Invalid OAuth nonce.')
+    .describe('Nonce JWT returned by GET /auth/oauth/nonce'),
+});
+
+export class GoogleOAuthSignInDto extends createZodDto(
+  GoogleOAuthSignInSchema,
+) {}
+
+export const OAuthPrefillSchema = z.object({
+  email: z.string().email().describe('Verified email returned by Google'),
+  name: z
+    .string()
+    .nullable()
+    .describe('Display name returned by Google, if available'),
+  picture: z
+    .string()
+    .url()
+    .nullable()
+    .describe('Profile picture URL returned by Google, if available'),
+});
+
+export const GoogleOAuthAuthenticatedResponseSchema = z.object({
+  status: z.literal('authenticated').describe('User is authenticated'),
+  access_token: z
+    .string()
+    .describe('JWT access token containing user_id, session_id, and roles'),
+  user: LoginUserSchema.describe('Authenticated user details'),
+  logged_in_at: z.string().datetime().describe('UTC login timestamp'),
+});
+
+export const GoogleOAuthSignupRequiredResponseSchema = z.object({
+  status: z
+    .literal('signup_required')
+    .describe('Additional registration details required to finish signup'),
+  signup_ticket: z
+    .string()
+    .describe('Short-lived signed ticket to submit to complete-signup'),
+  expires_at: z.string().datetime().describe('UTC ticket expiration timestamp'),
+  prefill: OAuthPrefillSchema.describe('Verified profile hints from Google'),
+});
+
+export const GoogleOAuthSignInResponseSchema = z.discriminatedUnion('status', [
+  GoogleOAuthAuthenticatedResponseSchema,
+  GoogleOAuthSignupRequiredResponseSchema,
+]);
+
+export class GoogleOAuthAuthenticatedResponseDto extends createZodDto(
+  GoogleOAuthAuthenticatedResponseSchema,
+) {}
+
+export class GoogleOAuthSignupRequiredResponseDto extends createZodDto(
+  GoogleOAuthSignupRequiredResponseSchema,
+) {}
+
+export type GoogleOAuthSignInResponse =
+  | GoogleOAuthAuthenticatedResponseDto
+  | GoogleOAuthSignupRequiredResponseDto;
+
 export const SessionCredentialsSchema = z.object({
   refresh_token: z
     .string()
