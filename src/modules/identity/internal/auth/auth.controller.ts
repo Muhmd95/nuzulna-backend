@@ -42,6 +42,7 @@ import {
 } from './domain/auth-crypto.js';
 import {
   ChangePasswordDto,
+  CompleteOAuthSignupDto,
   ForgotPasswordDto,
   GoogleOAuthAuthenticatedResponseDto,
   GoogleOAuthSignInDto,
@@ -274,6 +275,47 @@ export class AuthenticationController {
       this.attachSessionCookies(res, result.session);
     }
 
+    return result.response;
+  }
+
+  @Public()
+  @ThrottleAuthMutation()
+  @Post('auth/oauth/complete-signup')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary:
+      'Complete Google OAuth registration by supplying username, national ID, and optional landlord details',
+  })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    type: GoogleOAuthAuthenticatedResponseDto,
+    description:
+      'Account and profile created; user authenticated with JWT access token and HttpOnly session cookies',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'OAuth signup ticket is invalid or has expired',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description:
+      'Email, username, national ID, registration number, or Google identity already exists',
+  })
+  async completeOAuthSignup(
+    @Body() dto: CompleteOAuthSignupDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<GoogleOAuthAuthenticatedResponseDto> {
+    const result = await this.service.completeOAuthSignup(dto, {
+      userAgent: req.get('user-agent'),
+      ipAddress: req.ip,
+    });
+
+    this.attachSessionCookies(res, result.session);
     return result.response;
   }
 

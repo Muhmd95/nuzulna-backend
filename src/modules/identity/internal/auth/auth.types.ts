@@ -14,6 +14,7 @@ import type {
   UserRoleType,
 } from './domain/identity.enums.js';
 import type {
+  GoogleOAuthAuthenticatedResponseDto,
   GoogleOAuthSignInResponse,
   LoginResponseDto,
   RefreshResponseDto,
@@ -228,6 +229,34 @@ export type ResolvedGoogleOAuthIdentityRecord =
 export interface GoogleOAuthSignInResult {
   readonly response: GoogleOAuthSignInResponse;
   readonly session?: IssuedLoginSession | undefined;
+}
+
+export interface CreateOAuthUserLandlordInput {
+  readonly ownerType: LandlordOwnerType;
+  readonly businessName?: string | undefined;
+  readonly businessPhone: string;
+  readonly registrationNo?: string | undefined;
+  readonly about?: string | undefined;
+}
+
+export interface CreateOAuthUserInput {
+  readonly userName: string;
+  readonly nationalId: string;
+  readonly birthDate: Date;
+  readonly gender: GenderType;
+  readonly email: string;
+  readonly roleType: typeof UserRoleType.STANDARD | typeof UserRoleType.LANDLORD;
+  readonly provider: AuthProvider;
+  readonly providerAccountId: string;
+  readonly displayName: string;
+  readonly profilePictureUrl?: string | undefined;
+  readonly landlord?: CreateOAuthUserLandlordInput | undefined;
+  readonly now?: Date | undefined;
+}
+
+export interface CompleteOAuthSignupResult {
+  readonly response: GoogleOAuthAuthenticatedResponseDto;
+  readonly session: IssuedLoginSession;
 }
 
 // =========================================================

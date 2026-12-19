@@ -9,6 +9,7 @@ import type { AuthenticatedUser } from '../../public/auth.types.js';
 import { AuthenticationRepository } from './auth.repository.js';
 import type {
   ClearSessionCookieOptions,
+  CompleteOAuthSignupResult,
   GoogleOAuthSignInResult,
   IssuedLoginSession,
   IssueLoginSessionInput,
@@ -37,10 +38,12 @@ import {
   issueOAuthNonce,
   issueOAuthSignupTicket,
   verifyOAuthNonce,
+  verifyOAuthSignupTicket,
 } from './domain/oauth-tokens.js';
 import { AccountStatus, UserRoleType } from './domain/identity.enums.js';
 import {
   type ChangePasswordDto,
+  type CompleteOAuthSignupDto,
   type ForgotPasswordDto,
   type GoogleOAuthSignInDto,
   GoogleOAuthAuthenticatedResponseDto,
@@ -682,6 +685,106 @@ export class AuthenticationService {
               picture: identity.picture ?? null,
             },
           } satisfies GoogleOAuthSignupRequiredResponseDto),
+        };
+      },
+    );
+  }
+
+  async completeOAuthSignup(
+    dto: CompleteOAuthSignupDto,
+    context?: RequestSessionContext,
+  ): Promise<CompleteOAuthSignupResult> {
+    return this.tracing.withSpan(
+      'AuthenticationService.completeOAuthSignup',
+      async () => {
+        this.tracing.setAttributes({
+          'auth.flow': 'google_oauth_complete_signup',
+          'user.role': dto.role,
+        });
+
+        const ticket = verifyOAuthSignupTicket(
+          dto.signup_ticket,
+          this.config.oauthTicketSecret,
+        );
+
+        const { birthDate, gender } = extractEgyptianNationalIdDetails(
+          dto.national_id,
+        );
+        const displayName = ticket.name?.trim() || dto.user_name;
+
+        let landlordInput:
+          | {
+              readonly ownerType: NonNullable<
+                CompleteOAuthSignupDto['owner_type']
+              >;
+              readonly businessName?: string | undefined;
+              readonly businessPhone: string;
+              readonly registrationNo?: string | undefined;
+              readonly about?: string | undefined;
+            }
+          | undefined;
+
+        if (dto.role === UserRoleType.LANDLORD) {
+          if (!dto.owner_type || !dto.business_phone) {
+            throw DomainError.validation(
+              'VALIDATION_ERROR',
+              'Owner type and business phone are required for landlord accounts.',
+            );
+          }
+          landlordInput = {
+            ownerType: dto.owner_type,
+            businessName: dto.business_name,
+            businessPhone: dto.business_phone,
+            registrationNo: dto.registration_no,
+            about: dto.about,
+          };
+        }
+
+        const created = await this.repository.createOAuthUser({
+          userName: dto.user_name,
+          nationalId: dto.national_id,
+          birthDate,
+          gender,
+          email: ticket.email,
+          roleType: dto.role,
+          provider: ticket.provider,
+          providerAccountId: ticket.sub,
+          displayName,
+          profilePictureUrl: ticket.picture,
+          landlord: landlordInput,
+        });
+
+        const issuedSession = await this.issueLoginSession({
+          userId: created.user_id,
+          roleType: created.role_type,
+          userAgent: context?.userAgent,
+          ipAddress: context?.ipAddress,
+        });
+
+        this.logger.log(
+          {
+            provider: ticket.provider,
+            userId: created.user_id.toString(),
+            roleType: created.role_type,
+            accountStatus: created.account_status,
+          },
+          'User registered via Google OAuth and authenticated',
+        );
+
+        return {
+          response: GoogleOAuthAuthenticatedResponseDto.create({
+            status: 'authenticated',
+            access_token: issuedSession.accessToken,
+            user: {
+              user_id: created.user_id.toString(),
+              user_name: created.user_name,
+              email: created.email,
+              role_type: created.role_type,
+              account_status: created.account_status,
+            },
+            logged_in_at: new Date().toISOString(),
+          } satisfies GoogleOAuthAuthenticatedResponseDto),
+          session: issuedSession,
         };
       },
     );

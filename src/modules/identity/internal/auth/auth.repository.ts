@@ -13,12 +13,14 @@ import type {
   CreatedRegisteredLandlordRecord,
   CreatedRegisteredUserRecord,
   CreatedUserSessionRecord,
+  CreateOAuthUserInput,
   CreateRegisteredLandlordInput,
   CreateRegisteredUserInput,
   CreateUserSessionInput,
   IssuedPasswordResetTokenRecord,
   IssuePasswordResetTokenInput,
   LoginCredentialsRecord,
+  OAuthUserRecord,
   PasswordCredentialsRecord,
   RecordFailedLoginAttemptInput,
   ReissuedVerificationOtpRecord,
@@ -427,6 +429,60 @@ export class AuthenticationRepository {
           user_name: user.user_name,
           email: user.email,
         };
+      });
+    } catch (error: unknown) {
+      mapAuthPersistenceError(error);
+    }
+  }
+
+  async createOAuthUser(input: CreateOAuthUserInput): Promise<OAuthUserRecord> {
+    try {
+      const now = input.now ?? new Date();
+      return await this.prisma.users.create({
+        data: {
+          user_name: input.userName,
+          national_id: input.nationalId,
+          birth_date: input.birthDate,
+          gender: input.gender,
+          email: input.email,
+          email_verified_at: now,
+          role_type: input.roleType,
+          account_status: AccountStatus.ACTIVE,
+          oauth_accounts: {
+            create: {
+              provider: input.provider,
+              provider_account_id: input.providerAccountId,
+              provider_email: input.email,
+              last_used_at: now,
+            },
+          },
+          profiles: {
+            create: {
+              display_name: input.displayName,
+              profile_picture_url: input.profilePictureUrl ?? null,
+            },
+          },
+          ...(input.landlord
+            ? {
+                landlords: {
+                  create: {
+                    owner_type: input.landlord.ownerType,
+                    business_name: input.landlord.businessName ?? null,
+                    business_phone: input.landlord.businessPhone,
+                    registration_no: input.landlord.registrationNo ?? null,
+                    about: input.landlord.about ?? null,
+                  },
+                },
+              }
+            : {}),
+        },
+        select: {
+          user_id: true,
+          user_name: true,
+          email: true,
+          role_type: true,
+          account_status: true,
+        },
       });
     } catch (error: unknown) {
       mapAuthPersistenceError(error);
