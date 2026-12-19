@@ -69,9 +69,25 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install Node & Python dependencies
+      - name: Cache node_modules (seed)
+        id: cache-node-modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node24-ignore-scripts-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Node dependencies
+        if: steps.cache-node-modules.outputs.cache-hit != 'true'
+        run: npm ci --ignore-scripts
+
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-py312-kaggle-pillow-v1
+
+      - name: Install Python dependencies
         run: |
-          npm ci --ignore-scripts
           python -m pip install --upgrade pip
           pip install --upgrade six setuptools kaggle pillow
           kaggle --version
