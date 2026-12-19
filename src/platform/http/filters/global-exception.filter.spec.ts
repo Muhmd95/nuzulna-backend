@@ -164,6 +164,20 @@ describe('GlobalExceptionFilter', () => {
     );
     expect(hostInternal.getStatus()).toBe(500);
     expect(hostInternal.getBody()?.errorCode).toBe('STATE_CORRUPTED');
+
+    // SERVICE_UNAVAILABLE -> 503
+    const hostUnavailable = createMockHost();
+    filter.catch(
+      DomainError.serviceUnavailable(
+        'REALTIME_NOT_CONFIGURED',
+        'Realtime notifications broker is not configured.',
+      ),
+      hostUnavailable.mockHost,
+    );
+    expect(hostUnavailable.getStatus()).toBe(503);
+    expect(hostUnavailable.getBody()?.errorCode).toBe(
+      'REALTIME_NOT_CONFIGURED',
+    );
   });
 
   it('properly formats ZodValidationException with field-level issues (400 Bad Request)', () => {
