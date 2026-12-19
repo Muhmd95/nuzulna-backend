@@ -11,7 +11,7 @@ Other business modules may import `IdentityModule` and inject `IdentityFacade`, 
 
 ## Database Tables
 
-PostgreSQL identity tables (**13 tables**):
+PostgreSQL identity tables (**11 tables**):
 - `users` *(includes deleted-user sentinel `user_id = -1`; `national_id` is `NOT NULL` since migration `0013`)*
 - `profiles` *(activates `incomplete_profile -> active` on insert via trigger in migration `0016`)*
 - `profile_languages`
@@ -19,5 +19,4 @@ PostgreSQL identity tables (**13 tables**):
 - `oauth_accounts`
 - `user_sessions`
 - `verification_tokens`
-- `universities`, `campuses`
 - `landlords`, `staff`, `moderators`, `admins` *(disjoint subtypes enforced by `enforce_subtype_disjointness()`)*

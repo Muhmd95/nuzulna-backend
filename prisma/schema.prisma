@@ -161,15 +161,6 @@ model assignment_events {
   @@index([assignment_id, occurred_at(sort: Desc), event_id(sort: Desc)], map: "idx_assignment_events_assignment_time")
 }
 
-model campuses {
-  university_id  String       @db.Uuid
-  campus_name    String       @db.VarChar(100)
-  street_address String       @db.VarChar(255)
-  universities   universities @relation(fields: [university_id], references: [university_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_campuses_university")
-
-  @@id([university_id, campus_name], map: "pk_campuses")
-}
-
 model contract_events {
   event_id      BigInt              @id @default(autoincrement())
   contract_id   BigInt
@@ -508,14 +499,6 @@ model staff_assignments {
   @@index([staff_id, scheduled_start, scheduled_end], map: "idx_staff_assignments_staff_schedule", where: raw("(scheduled_start IS NOT NULL)"))
 }
 
-model universities {
-  university_id String     @id @db.Uuid
-  name          String     @unique(map: "uq_universities_name") @db.VarChar(150)
-  city          String     @db.VarChar(64)
-  website       String?    @db.VarChar(255)
-  campuses      campuses[]
-}
-
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model user_credentials {
   user_id             BigInt    @id
@@ -655,17 +638,6 @@ enum account_status {
   active
   suspended
   deactivated
-}
-
-enum admin_permission {
-  manage_users
-  manage_staff
-  manage_moderators
-  manage_universities
-  manage_listings
-  manage_reviews
-  view_audit_logs
-  manage_system_settings
 }
 
 enum appointment_outcome {

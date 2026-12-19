@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 
 /**
  * Deterministic Mulberry32 PRNG for reproducible seed generation.
@@ -160,89 +159,6 @@ export const AMENITIES_CATALOG = [
   { name: 'Smart TV', category: 'comfort' },
   { name: 'Study Desk', category: 'comfort' },
   { name: 'Parking', category: 'building' },
-];
-
-export const UNIVERSITIES_SEED = [
-  {
-    university_id: randomUUID(),
-    name: 'Cairo University',
-    city: 'Giza',
-    website: 'https://cu.edu.eg',
-    campuses: [
-      {
-        campus_name: 'Main Giza Campus',
-        street_address: '1 Gamaa Street, Orman, Giza',
-      },
-      {
-        campus_name: 'Sheikh Zayed Branch',
-        street_address: 'Central Axis, Sheikh Zayed City, Giza',
-      },
-    ],
-  },
-  {
-    university_id: randomUUID(),
-    name: 'Ain Shams University',
-    city: 'Cairo',
-    website: 'https://www.asu.edu.eg',
-    campuses: [
-      {
-        campus_name: 'Abbassia Main Campus',
-        street_address: 'El-Khalifa El-Maamoun St, Abbassia, Cairo',
-      },
-    ],
-  },
-  {
-    university_id: randomUUID(),
-    name: 'The American University in Cairo',
-    city: 'Cairo',
-    website: 'https://www.aucegypt.edu',
-    campuses: [
-      {
-        campus_name: 'New Cairo Campus',
-        street_address: 'AUC Avenue, Fifth Settlement, New Cairo',
-      },
-      {
-        campus_name: 'Tahrir Campus',
-        street_address: '113 Kasr El Aini St, Downtown, Cairo',
-      },
-    ],
-  },
-  {
-    university_id: randomUUID(),
-    name: 'German University in Cairo',
-    city: 'Cairo',
-    website: 'https://www.guc.edu.eg',
-    campuses: [
-      {
-        campus_name: 'New Cairo Campus',
-        street_address: 'Main Entrance El Tagamoa El Khames, New Cairo',
-      },
-    ],
-  },
-  {
-    university_id: randomUUID(),
-    name: 'Alexandria University',
-    city: 'Alexandria',
-    website: 'https://alexu.edu.eg',
-    campuses: [
-      {
-        campus_name: 'El-Shatby Campus',
-        street_address: '22 El-Guish Rd, El-Shatby, Alexandria',
-      },
-    ],
-  },
-  {
-    university_id: randomUUID(),
-    name: 'Nile University',
-    city: 'Giza',
-    website: 'https://www.nu.edu.eg',
-    campuses: [
-      {
-        campus_name: 'Sheikh Zayed Campus',
-        street_address: '26th of July Corridor, Sheikh Zayed, Giza',
-      },
-    ],
-  },
 ];
 
 /**

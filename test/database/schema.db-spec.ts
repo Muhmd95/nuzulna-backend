@@ -38,7 +38,6 @@ const EXPECTED_TABLES = [
   'apartment_verifications',
   'apartments',
   'assignment_events',
-  'campuses',
   'contract_events',
   'contracts',
   'extension_requests',
@@ -55,7 +54,6 @@ const EXPECTED_TABLES = [
   'rooms',
   'staff',
   'staff_assignments',
-  'universities',
   'user_credentials',
   'user_sessions',
   'users',
@@ -67,7 +65,6 @@ const EXPECTED_TABLES = [
 
 const EXPECTED_ENUMS = [
   'account_status',
-  'admin_permission',
   'appointment_outcome',
   'assignment_event_type',
   'assignment_priority',

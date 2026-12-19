@@ -145,17 +145,6 @@ Table assignment_events {
   Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
 }
 
-Table campuses {
-  university_id String [not null]
-  campus_name String [not null]
-  street_address String [not null]
-  universities universities [not null]
-
-  indexes {
-    (university_id, campus_name) [pk]
-  }
-}
-
 Table contract_events {
   event_id BigInt [pk, increment]
   contract_id BigInt [not null]
@@ -468,14 +457,6 @@ Table staff_assignments {
   Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
 }
 
-Table universities {
-  university_id String [pk]
-  name String [unique, not null]
-  city String [not null]
-  website String
-  campuses campuses [not null]
-}
-
 Table user_credentials {
   user_id BigInt [pk]
   password_hash String [not null]
@@ -640,17 +621,6 @@ Enum account_status {
   active
   suspended
   deactivated
-}
-
-Enum admin_permission {
-  manage_users
-  manage_staff
-  manage_moderators
-  manage_universities
-  manage_listings
-  manage_reviews
-  view_audit_logs
-  manage_system_settings
 }
 
 Enum appointment_outcome {
@@ -903,8 +873,6 @@ Ref: apartments.landlord_id > landlords.landlord_id [delete: Cascade]
 Ref: assignment_events.actor_user_id > users.user_id [delete: Set Null]
 
 Ref: assignment_events.assignment_id > staff_assignments.assignment_id [delete: Cascade]
-
-Ref: campuses.university_id > universities.university_id [delete: Cascade]
 
 Ref: contract_events.actor_user_id > users.user_id
 
