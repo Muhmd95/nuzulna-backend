@@ -723,4 +723,76 @@ describe('AuthenticationRepository Google OAuth resolution (Neon PostgreSQL)', (
       await prisma.users.delete({ where: { user_id: created.user_id } });
     }
   });
+
+  it('T7 Case 21: lets an OAuth-only user set a password via forgot/reset, revokes sessions, and allows unlinking Google', async () => {
+    await inRolledBackTx(async (repo, tx) => {
+      const suffix = unique('oauth_reset');
+      const email = `${suffix}@gmail.com`;
+      const rawToken = `reset_${suffix}`;
+      const tokenHash = hashSha256Hex(rawToken);
+      const newPasswordHash = await hashPassword('NewSetPassword123!');
+      const sessionId = randomUUID();
+
+      const user = await tx.users.create({
+        data: {
+          user_name: suffix,
+          email,
+          national_id: uniqueNationalId(),
+          email_verified_at: new Date(),
+          account_status: 'active',
+          oauth_accounts: {
+            create: {
+              provider: AuthProvider.GOOGLE,
+              provider_account_id: `sub_${suffix}`,
+              provider_email: email,
+            },
+          },
+          user_sessions: {
+            create: {
+              session_id: sessionId,
+              refresh_token_hash: hashSha256Hex(`refresh_${suffix}`),
+              expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            },
+          },
+        },
+        select: { user_id: true },
+      });
+
+      const issued = await repo.issuePasswordResetToken({
+        email,
+        tokenHash,
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      });
+      expect(issued).toEqual({
+        user_id: user.user_id,
+        user_name: suffix,
+        email,
+      });
+
+      const reset = await repo.resetPasswordWithToken({
+        tokenHash,
+        newPasswordHash,
+      });
+      expect(reset).toEqual({ user_id: user.user_id });
+
+      const credentials = await tx.user_credentials.findUnique({
+        where: { user_id: user.user_id },
+        select: { password_hash: true },
+      });
+      expect(credentials?.password_hash).toBe(newPasswordHash);
+
+      const session = await tx.user_sessions.findUnique({
+        where: { session_id: sessionId },
+        select: { revoked_at: true },
+      });
+      expect(session?.revoked_at).not.toBeNull();
+
+      // Now that a password exists, Google can be unlinked safely.
+      await repo.unlinkOAuthAccount({
+        userId: user.user_id,
+        provider: AuthProvider.GOOGLE,
+      });
+      expect(await repo.findLinkedOAuthAccounts(user.user_id)).toEqual([]);
+    });
+  });
 });

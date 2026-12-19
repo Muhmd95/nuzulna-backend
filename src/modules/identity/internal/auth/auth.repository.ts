@@ -817,15 +817,11 @@ export class AuthenticationRepository {
             user_name: true,
             email: true,
             account_status: true,
-            user_credentials: {
-              select: { user_id: true },
-            },
           },
         });
 
         if (
           !user ||
-          !user.user_credentials ||
           (user.account_status !== AccountStatus.INCOMPLETE_PROFILE &&
             user.account_status !== AccountStatus.ACTIVE)
         ) {
@@ -865,24 +861,44 @@ export class AuthenticationRepository {
           now,
         });
 
-        const updatedCredentials = await tx.user_credentials.updateMany({
+        const user = await tx.users.findUnique({
           where: { user_id },
-          data: {
-            password_hash: input.newPasswordHash,
-            password_changed_at: now,
-            failed_attempts: 0,
-            last_failed_at: null,
-            locked_until: null,
-          },
+          select: { account_status: true },
         });
-        if (updatedCredentials.count !== 1) {
+        if (
+          !user ||
+          (user.account_status !== AccountStatus.INCOMPLETE_PROFILE &&
+            user.account_status !== AccountStatus.ACTIVE)
+        ) {
           throw DomainError.forbidden(
             'PASSWORD_RESET_UNAVAILABLE',
             'Password reset is not available for this account.',
           );
         }
 
-        // trg_user_credentials_revoke_sessions_on_password_change revokes active sessions atomically
+        await tx.user_credentials.upsert({
+          where: { user_id },
+          update: {
+            password_hash: input.newPasswordHash,
+            password_changed_at: now,
+            failed_attempts: 0,
+            last_failed_at: null,
+            locked_until: null,
+          },
+          create: {
+            user_id,
+            password_hash: input.newPasswordHash,
+            password_changed_at: now,
+          },
+        });
+
+        // Explicit revocation covers first-time credential creation (INSERT),
+        // because trg_user_credentials_revoke_sessions_on_password_change only fires on UPDATE.
+        await tx.user_sessions.updateMany({
+          where: { user_id, revoked_at: null },
+          data: { revoked_at: now },
+        });
+
         return { user_id };
       });
     } catch (error: unknown) {

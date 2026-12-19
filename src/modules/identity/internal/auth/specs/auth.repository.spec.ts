@@ -465,4 +465,124 @@ describe('AuthenticationRepository', () => {
       expect((error as DomainError).category).toBe('CONFLICT');
     }
   });
+
+  it('T7: issues password reset token for an active OAuth-only user and returns null for suspended user', async () => {
+    const findUnique = vi.fn();
+    const verificationTokenUpdateMany = vi.fn().mockResolvedValue({ count: 0 });
+    const verificationTokenCreate = vi.fn().mockResolvedValue({});
+    const tx = {
+      users: { findUnique },
+      verification_tokens: {
+        updateMany: verificationTokenUpdateMany,
+        create: verificationTokenCreate,
+      },
+    };
+    const prisma = {
+      $transaction: vi.fn((fn: (inner: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    } as unknown as PrismaService;
+    const repo = new AuthenticationRepository(prisma);
+
+    findUnique.mockResolvedValueOnce({
+      user_id: 55n,
+      user_name: 'oauth_only',
+      email: 'oauth@gmail.com',
+      account_status: 'active',
+    });
+
+    await expect(
+      repo.issuePasswordResetToken({
+        email: 'oauth@gmail.com',
+        tokenHash: 'hash-123',
+        expiresAt: new Date('2026-12-19T23:30:00.000Z'),
+      }),
+    ).resolves.toEqual({
+      user_id: 55n,
+      user_name: 'oauth_only',
+      email: 'oauth@gmail.com',
+    });
+    expect(verificationTokenCreate).toHaveBeenCalledTimes(1);
+
+    findUnique.mockResolvedValueOnce({
+      user_id: 56n,
+      user_name: 'suspended_user',
+      email: 'suspended@gmail.com',
+      account_status: 'suspended',
+    });
+
+    await expect(
+      repo.issuePasswordResetToken({
+        email: 'suspended@gmail.com',
+        tokenHash: 'hash-456',
+        expiresAt: new Date('2026-12-19T23:30:00.000Z'),
+      }),
+    ).resolves.toBeNull();
+  });
+
+  it('T7: upserts user_credentials and revokes active sessions on resetPasswordWithToken, and rejects suspended users', async () => {
+    const tokenFindFirst = vi.fn().mockResolvedValue({
+      token_id: '11111111-1111-4111-8111-111111111111',
+      user_id: 55n,
+      expires_at: new Date(Date.now() + 60_000),
+      consumed_at: null,
+    });
+    const tokenUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const userFindUnique = vi.fn();
+    const credentialsUpsert = vi.fn().mockResolvedValue({});
+    const sessionsUpdateMany = vi.fn().mockResolvedValue({ count: 2 });
+    const tx = {
+      verification_tokens: {
+        findFirst: tokenFindFirst,
+        updateMany: tokenUpdateMany,
+      },
+      users: { findUnique: userFindUnique },
+      user_credentials: { upsert: credentialsUpsert },
+      user_sessions: { updateMany: sessionsUpdateMany },
+    };
+    const prisma = {
+      $transaction: vi.fn((fn: (inner: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    } as unknown as PrismaService;
+    const repo = new AuthenticationRepository(prisma);
+
+    userFindUnique.mockResolvedValueOnce({ account_status: 'active' });
+    await expect(
+      repo.resetPasswordWithToken({
+        tokenHash: 'valid-reset-hash',
+        newPasswordHash: 'new-argon2-hash',
+      }),
+    ).resolves.toEqual({ user_id: 55n });
+
+    expect(credentialsUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { user_id: 55n },
+        create: expect.objectContaining({
+          user_id: 55n,
+          password_hash: 'new-argon2-hash',
+        }),
+        update: expect.objectContaining({
+          password_hash: 'new-argon2-hash',
+          failed_attempts: 0,
+          locked_until: null,
+        }),
+      }),
+    );
+    expect(sessionsUpdateMany).toHaveBeenCalledWith({
+      where: { user_id: 55n, revoked_at: null },
+      data: { revoked_at: expect.any(Date) },
+    });
+
+    userFindUnique.mockResolvedValueOnce({ account_status: 'suspended' });
+    await expect(
+      repo.resetPasswordWithToken({
+        tokenHash: 'valid-reset-hash',
+        newPasswordHash: 'new-argon2-hash',
+      }),
+    ).rejects.toMatchObject({
+      code: 'PASSWORD_RESET_UNAVAILABLE',
+      category: 'FORBIDDEN',
+    });
+  });
 });
