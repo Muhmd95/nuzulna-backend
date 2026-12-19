@@ -236,7 +236,9 @@ describe('AuthenticationRepository Google OAuth resolution (Neon PostgreSQL)', (
           category: 'CONFLICT',
         });
       } finally {
-        await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT sp_conflict_provider');
+        await tx.$executeRawUnsafe(
+          'ROLLBACK TO SAVEPOINT sp_conflict_provider',
+        );
       }
     });
   });
@@ -362,7 +364,11 @@ describe('AuthenticationRepository Google OAuth resolution (Neon PostgreSQL)', (
             },
           },
           oauth_accounts: {
-            select: { provider: true, provider_account_id: true, provider_email: true },
+            select: {
+              provider: true,
+              provider_account_id: true,
+              provider_email: true,
+            },
           },
         },
       });

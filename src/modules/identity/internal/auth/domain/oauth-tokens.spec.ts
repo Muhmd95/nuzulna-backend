@@ -157,7 +157,9 @@ describe('oauth-tokens', () => {
       const expiredAt = new Date(baseNow.getTime() + 10 * 60 * 1000);
       try {
         verifyOAuthSignupTicket(issued.ticket, secret, expiredAt);
-        expect.unreachable('Should have thrown INVALID_OR_EXPIRED_OAUTH_TICKET');
+        expect.unreachable(
+          'Should have thrown INVALID_OR_EXPIRED_OAUTH_TICKET',
+        );
       } catch (error) {
         expect(error).toBeInstanceOf(DomainError);
         expect((error as DomainError).code).toBe(

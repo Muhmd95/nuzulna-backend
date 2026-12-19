@@ -246,7 +246,8 @@ export interface CreateOAuthUserInput {
   readonly birthDate: Date;
   readonly gender: GenderType;
   readonly email: string;
-  readonly roleType: typeof UserRoleType.STANDARD | typeof UserRoleType.LANDLORD;
+  readonly roleType:
+    typeof UserRoleType.STANDARD | typeof UserRoleType.LANDLORD;
   readonly provider: AuthProvider;
   readonly providerAccountId: string;
   readonly displayName: string;

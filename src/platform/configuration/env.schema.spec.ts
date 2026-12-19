@@ -175,7 +175,8 @@ describe('envSchema', () => {
 
     const parsed = validateEnv({
       ...validBase,
-      GOOGLE_CLIENT_IDS: ' web.apps.googleusercontent.com , , ios.apps.googleusercontent.com ',
+      GOOGLE_CLIENT_IDS:
+        ' web.apps.googleusercontent.com , , ios.apps.googleusercontent.com ',
       OAUTH_TICKET_TTL_MINUTES: '15',
       PENDING_ACCOUNT_TTL_DAYS: '14',
     });

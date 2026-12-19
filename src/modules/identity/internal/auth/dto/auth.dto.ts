@@ -285,8 +285,7 @@ export class GoogleOAuthSignupRequiredResponseDto extends createZodDto(
 ) {}
 
 export type GoogleOAuthSignInResponse =
-  | GoogleOAuthAuthenticatedResponseDto
-  | GoogleOAuthSignupRequiredResponseDto;
+  GoogleOAuthAuthenticatedResponseDto | GoogleOAuthSignupRequiredResponseDto;
 
 export const CompleteOAuthSignupSchema = z
   .object({
