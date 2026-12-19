@@ -7,6 +7,10 @@ import { AuthenticationRepository } from './auth.repository.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import {
+  GoogleOAuthIdentityVerifier,
+  OAUTH_IDENTITY_VERIFIER,
+} from './ports/oauth-identity-verifier.port.js';
+import {
   SmtpVerificationEmailAdapter,
   VERIFICATION_EMAIL_PORT,
 } from './ports/verification-email.port.js';
@@ -32,6 +36,10 @@ import {
     {
       provide: VERIFICATION_EMAIL_PORT,
       useClass: SmtpVerificationEmailAdapter,
+    },
+    {
+      provide: OAUTH_IDENTITY_VERIFIER,
+      useClass: GoogleOAuthIdentityVerifier,
     },
   ],
   exports: [AuthenticationService, JwtAuthGuard, RolesGuard, JwtModule],

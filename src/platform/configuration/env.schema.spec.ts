@@ -123,22 +123,68 @@ describe('envSchema', () => {
     ).toThrow(/MAIL_PASS/);
   });
 
-  it('requires JWT_SECRET and MAIL_HOST in production', () => {
+  it('requires JWT_SECRET, OAUTH_TICKET_SECRET, and MAIL_HOST in production', () => {
     expect(() =>
       validateEnv({
         ...validBase,
         NODE_ENV: 'production',
         JWT_SECRET: 'super-strong-production-jwt-secret-key-32-chars',
+        OAUTH_TICKET_SECRET:
+          'super-strong-production-oauth-ticket-secret-32-chars',
       }),
     ).toThrow(/MAIL_HOST/);
+
+    expect(() =>
+      validateEnv({
+        ...validBase,
+        NODE_ENV: 'production',
+        JWT_SECRET: 'super-strong-production-jwt-secret-key-32-chars',
+        MAIL_HOST: 'smtp.resend.com',
+      }),
+    ).toThrow(/OAUTH_TICKET_SECRET must be explicitly configured/);
+
+    expect(() =>
+      validateEnv({
+        ...validBase,
+        NODE_ENV: 'production',
+        JWT_SECRET: 'super-strong-production-jwt-secret-key-32-chars',
+        OAUTH_TICKET_SECRET: 'super-strong-production-jwt-secret-key-32-chars',
+        MAIL_HOST: 'smtp.resend.com',
+      }),
+    ).toThrow(/OAUTH_TICKET_SECRET must be different from JWT_SECRET/);
 
     const prodConfig = validateEnv({
       ...validBase,
       NODE_ENV: 'production',
       JWT_SECRET: 'super-strong-production-jwt-secret-key-32-chars',
+      OAUTH_TICKET_SECRET:
+        'super-strong-production-oauth-ticket-secret-32-chars',
       MAIL_HOST: 'smtp.resend.com',
     });
     expect(prodConfig.MAIL_HOST).toBe('smtp.resend.com');
+  });
+
+  it('applies OAuth and pending cleanup defaults and parses GOOGLE_CLIENT_IDS', () => {
+    const defaults = validateEnv(validBase);
+    expect(defaults.GOOGLE_CLIENT_IDS).toEqual([]);
+    expect(defaults.OAUTH_TICKET_TTL_MINUTES).toBe(10);
+    expect(defaults.PENDING_ACCOUNT_TTL_DAYS).toBe(7);
+    expect(defaults.OAUTH_TICKET_SECRET).toBe(
+      'dev-only-insecure-oauth-ticket-secret-change-in-production',
+    );
+
+    const parsed = validateEnv({
+      ...validBase,
+      GOOGLE_CLIENT_IDS: ' web.apps.googleusercontent.com , , ios.apps.googleusercontent.com ',
+      OAUTH_TICKET_TTL_MINUTES: '15',
+      PENDING_ACCOUNT_TTL_DAYS: '14',
+    });
+    expect(parsed.GOOGLE_CLIENT_IDS).toEqual([
+      'web.apps.googleusercontent.com',
+      'ios.apps.googleusercontent.com',
+    ]);
+    expect(parsed.OAUTH_TICKET_TTL_MINUTES).toBe(15);
+    expect(parsed.PENDING_ACCOUNT_TTL_DAYS).toBe(14);
   });
 
   it('applies default rate-limit and trust-proxy settings and parses explicit overrides', () => {

@@ -1,5 +1,6 @@
 import type {
   account_status,
+  auth_provider,
   landlord_owner_type,
   user_role_type,
 } from '../../../../generated/prisma/enums.js';
@@ -8,11 +9,14 @@ import type {
   RefreshTokenCookieOptions,
 } from './domain/auth-crypto.js';
 import type {
+  AuthProvider,
   GenderType,
   LandlordOwnerType,
   UserRoleType,
 } from './domain/identity.enums.js';
 import type {
+  GoogleOAuthAuthenticatedResponseDto,
+  GoogleOAuthSignInResponse,
   LoginResponseDto,
   RefreshResponseDto,
   VerifyEmailResponseDto,
@@ -197,6 +201,84 @@ export interface RevokeUserSessionByIdInput {
   readonly sessionId: string;
 }
 
+export interface OAuthUserRecord {
+  readonly user_id: bigint;
+  readonly user_name: string;
+  readonly email: string;
+  readonly role_type: user_role_type;
+  readonly account_status: account_status;
+}
+
+export interface ResolveGoogleOAuthIdentityInput {
+  readonly provider: AuthProvider;
+  readonly providerAccountId: string;
+  readonly email: string;
+  readonly now?: Date | undefined;
+}
+
+export type ResolvedGoogleOAuthIdentityRecord =
+  | {
+      readonly outcome: 'authenticated';
+      readonly linked: boolean;
+      readonly user: OAuthUserRecord;
+    }
+  | {
+      readonly outcome: 'signup_required';
+      readonly purgedUserId?: bigint | undefined;
+    };
+
+export interface GoogleOAuthSignInResult {
+  readonly response: GoogleOAuthSignInResponse;
+  readonly session?: IssuedLoginSession | undefined;
+}
+
+export interface CreateOAuthUserLandlordInput {
+  readonly ownerType: LandlordOwnerType;
+  readonly businessName?: string | undefined;
+  readonly businessPhone: string;
+  readonly registrationNo?: string | undefined;
+  readonly about?: string | undefined;
+}
+
+export interface CreateOAuthUserInput {
+  readonly userName: string;
+  readonly nationalId: string;
+  readonly birthDate: Date;
+  readonly gender: GenderType;
+  readonly email: string;
+  readonly roleType: typeof UserRoleType.STANDARD | typeof UserRoleType.LANDLORD;
+  readonly provider: AuthProvider;
+  readonly providerAccountId: string;
+  readonly displayName: string;
+  readonly profilePictureUrl?: string | undefined;
+  readonly landlord?: CreateOAuthUserLandlordInput | undefined;
+  readonly now?: Date | undefined;
+}
+
+export interface CompleteOAuthSignupResult {
+  readonly response: GoogleOAuthAuthenticatedResponseDto;
+  readonly session: IssuedLoginSession;
+}
+
+export interface LinkedOAuthAccountRecord {
+  readonly provider: auth_provider;
+  readonly provider_email: string | null;
+  readonly created_at: Date;
+  readonly last_used_at: Date | null;
+}
+
+export interface LinkOAuthAccountInput {
+  readonly userId: bigint;
+  readonly provider: AuthProvider;
+  readonly providerAccountId: string;
+  readonly providerEmail: string;
+}
+
+export interface UnlinkOAuthAccountInput {
+  readonly userId: bigint;
+  readonly provider: AuthProvider;
+}
+
 // =========================================================
 // Service Workflow & Session Contracts
 // =========================================================
@@ -248,6 +330,7 @@ export interface JwtAccessClaims {
   readonly user_id: string;
   readonly session_id: string;
   readonly roles: readonly UserRoleType[];
+  readonly auth_time?: number | undefined;
 }
 
 export interface AuthSessionResponse<TResponse> {

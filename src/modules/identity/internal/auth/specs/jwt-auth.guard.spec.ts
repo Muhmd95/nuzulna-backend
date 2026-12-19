@@ -210,5 +210,29 @@ describe('JwtAuthGuard', () => {
       roleType: 'landlord',
       roles: ['landlord'],
     });
+    expect(request.user?.authTime).toBeUndefined();
+  });
+
+  it('attaches authTime when auth_time claim is present in the access JWT', async () => {
+    const authTime = 1766184000;
+    const { guard, context, verifyAsync, request } = createSut({
+      authorization: 'Bearer valid.with.auth_time',
+    });
+    verifyAsync.mockResolvedValue({
+      sub: '42',
+      user_id: '42',
+      session_id: validSessionId,
+      roles: ['standard'],
+      auth_time: authTime,
+    });
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.user).toEqual({
+      userId: '42',
+      sessionId: validSessionId,
+      roleType: 'standard',
+      roles: ['standard'],
+      authTime,
+    });
   });
 });

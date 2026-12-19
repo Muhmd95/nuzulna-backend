@@ -345,4 +345,233 @@ describe('AuthenticationController', () => {
     expect(clearCookieSpy).toHaveBeenCalledWith('session_id', clearOptions);
     expect(clearCookieSpy).toHaveBeenCalledWith('refresh_token', clearOptions);
   });
+
+  it('delegates getOAuthNonce to AuthenticationService', () => {
+    const expected = {
+      nonce: 'signed-nonce-jwt',
+      expires_at: '2026-12-19T22:15:00.000Z',
+    };
+    const issueOAuthNonce = vi.fn().mockReturnValue(expected);
+    const controller = new AuthenticationController({
+      issueOAuthNonce,
+    } as unknown as AuthenticationService);
+
+    expect(controller.getOAuthNonce()).toEqual(expected);
+    expect(issueOAuthNonce).toHaveBeenCalledTimes(1);
+  });
+
+  it('attaches session cookies when signInWithGoogle returns authenticated', async () => {
+    const sessionId = '11111111-1111-4111-8111-111111111111';
+    const cookieOptions = {
+      httpOnly: true as const,
+      secure: false,
+      sameSite: 'lax' as const,
+      path: '/api/v1/auth',
+      expires: new Date('2027-01-19T00:00:00.000Z'),
+    };
+    const responseBody = {
+      status: 'authenticated' as const,
+      access_token: 'google-access-jwt',
+      user: {
+        user_id: '10',
+        user_name: 'alice',
+        email: 'alice@example.com',
+        role_type: 'standard' as const,
+        account_status: 'active' as const,
+      },
+      logged_in_at: '2026-12-19T22:10:00.000Z',
+    };
+    const signInWithGoogle = vi.fn().mockResolvedValue({
+      response: responseBody,
+      session: {
+        accessToken: 'google-access-jwt',
+        refreshToken: 'refresh-tok',
+        sessionId,
+        sessionExpiresAt: cookieOptions.expires,
+        cookieOptions,
+      },
+    });
+    const controller = new AuthenticationController({
+      signInWithGoogle,
+    } as unknown as AuthenticationService);
+
+    const req = {
+      get: vi.fn((header: string) =>
+        header.toLowerCase() === 'user-agent' ? 'vitest-agent' : undefined,
+      ),
+      ip: '127.0.0.1',
+    } as unknown as Request;
+    const cookieSpy = vi.fn();
+    const res = { cookie: cookieSpy } as unknown as Response;
+
+    await expect(
+      controller.signInWithGoogle(
+        { id_token: 'id-tok', nonce: 'nonce-jwt' },
+        req,
+        res,
+      ),
+    ).resolves.toEqual(responseBody);
+
+    expect(signInWithGoogle).toHaveBeenCalledWith(
+      { id_token: 'id-tok', nonce: 'nonce-jwt' },
+      { userAgent: 'vitest-agent', ipAddress: '127.0.0.1' },
+    );
+    expect(cookieSpy).toHaveBeenCalledWith(
+      'session_id',
+      sessionId,
+      cookieOptions,
+    );
+    expect(cookieSpy).toHaveBeenCalledWith(
+      'refresh_token',
+      'refresh-tok',
+      cookieOptions,
+    );
+  });
+
+  it('does not attach cookies when signInWithGoogle returns signup_required', async () => {
+    const responseBody = {
+      status: 'signup_required' as const,
+      signup_ticket: 'ticket-jwt',
+      expires_at: '2026-12-19T22:20:00.000Z',
+      prefill: {
+        email: 'new@example.com',
+        name: 'New User',
+        picture: null,
+      },
+    };
+    const signInWithGoogle = vi.fn().mockResolvedValue({
+      response: responseBody,
+    });
+    const controller = new AuthenticationController({
+      signInWithGoogle,
+    } as unknown as AuthenticationService);
+
+    const req = {
+      get: vi.fn().mockReturnValue(undefined),
+      ip: '127.0.0.1',
+    } as unknown as Request;
+    const cookieSpy = vi.fn();
+    const res = { cookie: cookieSpy } as unknown as Response;
+
+    await expect(
+      controller.signInWithGoogle(
+        { id_token: 'id-tok', nonce: 'nonce-jwt' },
+        req,
+        res,
+      ),
+    ).resolves.toEqual(responseBody);
+    expect(cookieSpy).not.toHaveBeenCalled();
+  });
+
+  it('delegates completeOAuthSignup to AuthenticationService and attaches session cookies', async () => {
+    const sessionId = '11111111-1111-4111-8111-111111111111';
+    const cookieOptions = {
+      httpOnly: true as const,
+      secure: false,
+      sameSite: 'lax' as const,
+      path: '/api/v1/auth',
+      expires: new Date('2027-01-19T00:00:00.000Z'),
+    };
+    const responseBody = {
+      status: 'authenticated' as const,
+      access_token: 'signup-access-jwt',
+      user: {
+        user_id: '202',
+        user_name: 'alice_oauth',
+        email: 'alice@gmail.com',
+        role_type: 'standard' as const,
+        account_status: 'active' as const,
+      },
+      logged_in_at: '2026-12-19T22:35:00.000Z',
+    };
+    const completeOAuthSignup = vi.fn().mockResolvedValue({
+      response: responseBody,
+      session: {
+        accessToken: 'signup-access-jwt',
+        refreshToken: 'refresh-tok',
+        sessionId,
+        sessionExpiresAt: cookieOptions.expires,
+        cookieOptions,
+      },
+    });
+    const controller = new AuthenticationController({
+      completeOAuthSignup,
+    } as unknown as AuthenticationService);
+
+    const payload = {
+      signup_ticket: 'ticket-jwt',
+      user_name: 'alice_oauth',
+      national_id: '29901011234567',
+      role: 'standard' as const,
+    };
+    const req = {
+      get: vi.fn((header: string) =>
+        header.toLowerCase() === 'user-agent' ? 'vitest-agent' : undefined,
+      ),
+      ip: '127.0.0.1',
+    } as unknown as Request;
+    const cookieSpy = vi.fn();
+    const res = { cookie: cookieSpy } as unknown as Response;
+
+    await expect(
+      controller.completeOAuthSignup(payload, req, res),
+    ).resolves.toEqual(responseBody);
+
+    expect(completeOAuthSignup).toHaveBeenCalledWith(payload, {
+      userAgent: 'vitest-agent',
+      ipAddress: '127.0.0.1',
+    });
+    expect(cookieSpy).toHaveBeenCalledWith(
+      'session_id',
+      sessionId,
+      cookieOptions,
+    );
+    expect(cookieSpy).toHaveBeenCalledWith(
+      'refresh_token',
+      'refresh-tok',
+      cookieOptions,
+    );
+  });
+
+  it('delegates listLinkedOAuthAccounts, linkGoogleAccount, and unlinkGoogleAccount', async () => {
+    const accountsResponse = {
+      accounts: [
+        {
+          provider: 'google' as const,
+          provider_email: 'alice@gmail.com',
+          linked_at: '2026-12-19T22:40:00.000Z',
+          last_used_at: null,
+        },
+      ],
+    };
+    const listLinkedOAuthAccounts = vi.fn().mockResolvedValue(accountsResponse);
+    const linkGoogleAccount = vi.fn().mockResolvedValue(accountsResponse);
+    const unlinkGoogleAccount = vi.fn().mockResolvedValue(undefined);
+    const controller = new AuthenticationController({
+      listLinkedOAuthAccounts,
+      linkGoogleAccount,
+      unlinkGoogleAccount,
+    } as unknown as AuthenticationService);
+
+    const user: AuthenticatedUser = {
+      userId: '1',
+      roleType: 'standard',
+      roles: ['standard'],
+      sessionId: '11111111-1111-4111-8111-111111111111',
+      authTime: Math.floor(Date.now() / 1000),
+    };
+    const dto = { id_token: 'id-tok', nonce: 'nonce-jwt' };
+
+    await expect(controller.listLinkedOAuthAccounts(user)).resolves.toEqual(
+      accountsResponse,
+    );
+    await expect(controller.linkGoogleAccount(user, dto)).resolves.toEqual(
+      accountsResponse,
+    );
+    await expect(controller.unlinkGoogleAccount(user)).resolves.toBeUndefined();
+
+    expect(listLinkedOAuthAccounts).toHaveBeenCalledWith(user);
+    expect(linkGoogleAccount).toHaveBeenCalledWith(user, dto);
+    expect(unlinkGoogleAccount).toHaveBeenCalledWith(user);
+  });
 });

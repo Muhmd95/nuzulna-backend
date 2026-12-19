@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ChangePasswordSchema,
+  CompleteOAuthSignupSchema,
   RegisterSchema,
   SessionCredentialsSchema,
   SessionIdParamSchema,
@@ -176,6 +177,59 @@ describe('Auth DTO schemas', () => {
       expect(result.success).toBe(false);
       if (!result.success) {
         expect(result.error.issues[0]?.path).toEqual(['new_password']);
+      }
+    });
+  });
+
+  describe('CompleteOAuthSignupSchema', () => {
+    it('accepts a valid standard user payload and defaults role to standard', () => {
+      const parsed = CompleteOAuthSignupSchema.parse({
+        signup_ticket: 'ticket-jwt',
+        user_name: 'oauth_user',
+        national_id: '29901011234567',
+      });
+      expect(parsed.role).toBe('standard');
+    });
+
+    it('accepts a valid individual landlord payload', () => {
+      const parsed = CompleteOAuthSignupSchema.safeParse({
+        signup_ticket: 'ticket-jwt',
+        user_name: 'landlord_oauth',
+        national_id: '29901011234567',
+        role: 'landlord',
+        owner_type: 'individual',
+        business_phone: '01012345678',
+      });
+      expect(parsed.success).toBe(true);
+    });
+
+    it('rejects landlord without owner_type and business_phone', () => {
+      const result = CompleteOAuthSignupSchema.safeParse({
+        signup_ticket: 'ticket-jwt',
+        user_name: 'landlord_oauth',
+        national_id: '29901011234567',
+        role: 'landlord',
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        const paths = result.error.issues.map((issue) => issue.path.join('.'));
+        expect(paths).toContain('owner_type');
+        expect(paths).toContain('business_phone');
+      }
+    });
+
+    it('Case 14: rejects agency landlord without business_name', () => {
+      const result = CompleteOAuthSignupSchema.safeParse({
+        signup_ticket: 'ticket-jwt',
+        user_name: 'agency_oauth',
+        national_id: '29901011234567',
+        role: 'landlord',
+        owner_type: 'agency',
+        business_phone: '01012345678',
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]?.path).toEqual(['business_name']);
       }
     });
   });

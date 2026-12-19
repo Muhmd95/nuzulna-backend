@@ -3,6 +3,7 @@ import { createZodDto } from 'nestjs-zod';
 import { parseEgyptianNationalId } from '../domain/auth-crypto.js';
 import {
   AccountStatus,
+  AuthProvider,
   LandlordOwnerType,
   UserRoleType,
 } from '../domain/identity.enums.js';
@@ -202,6 +203,193 @@ export const LoginResponseSchema = z.object({
 });
 
 export class LoginResponseDto extends createZodDto(LoginResponseSchema) {}
+
+// =========================================================
+// Google OAuth DTOs
+// =========================================================
+
+export const OAuthNonceResponseSchema = z.object({
+  nonce: z
+    .string()
+    .describe('Short-lived signed nonce JWT to pass to Google Sign-In'),
+  expires_at: z.string().datetime().describe('UTC nonce expiration timestamp'),
+});
+
+export class OAuthNonceResponseDto extends createZodDto(
+  OAuthNonceResponseSchema,
+) {}
+
+export const GoogleOAuthSignInSchema = z.object({
+  id_token: z
+    .string()
+    .trim()
+    .min(1, 'Google ID token is required.')
+    .max(8192, 'Invalid Google ID token.')
+    .describe('ID token issued by Google Identity Services'),
+  nonce: z
+    .string()
+    .trim()
+    .min(1, 'OAuth nonce is required.')
+    .max(2048, 'Invalid OAuth nonce.')
+    .describe('Nonce JWT returned by GET /auth/oauth/nonce'),
+});
+
+export class GoogleOAuthSignInDto extends createZodDto(
+  GoogleOAuthSignInSchema,
+) {}
+
+export const OAuthPrefillSchema = z.object({
+  email: z.string().email().describe('Verified email returned by Google'),
+  name: z
+    .string()
+    .nullable()
+    .describe('Display name returned by Google, if available'),
+  picture: z
+    .string()
+    .url()
+    .nullable()
+    .describe('Profile picture URL returned by Google, if available'),
+});
+
+export const GoogleOAuthAuthenticatedResponseSchema = z.object({
+  status: z.literal('authenticated').describe('User is authenticated'),
+  access_token: z
+    .string()
+    .describe('JWT access token containing user_id, session_id, and roles'),
+  user: LoginUserSchema.describe('Authenticated user details'),
+  logged_in_at: z.string().datetime().describe('UTC login timestamp'),
+});
+
+export const GoogleOAuthSignupRequiredResponseSchema = z.object({
+  status: z
+    .literal('signup_required')
+    .describe('Additional registration details required to finish signup'),
+  signup_ticket: z
+    .string()
+    .describe('Short-lived signed ticket to submit to complete-signup'),
+  expires_at: z.string().datetime().describe('UTC ticket expiration timestamp'),
+  prefill: OAuthPrefillSchema.describe('Verified profile hints from Google'),
+});
+
+export const GoogleOAuthSignInResponseSchema = z.discriminatedUnion('status', [
+  GoogleOAuthAuthenticatedResponseSchema,
+  GoogleOAuthSignupRequiredResponseSchema,
+]);
+
+export class GoogleOAuthAuthenticatedResponseDto extends createZodDto(
+  GoogleOAuthAuthenticatedResponseSchema,
+) {}
+
+export class GoogleOAuthSignupRequiredResponseDto extends createZodDto(
+  GoogleOAuthSignupRequiredResponseSchema,
+) {}
+
+export type GoogleOAuthSignInResponse =
+  | GoogleOAuthAuthenticatedResponseDto
+  | GoogleOAuthSignupRequiredResponseDto;
+
+export const CompleteOAuthSignupSchema = z
+  .object({
+    signup_ticket: z
+      .string()
+      .trim()
+      .min(1, 'Signup ticket is required.')
+      .max(4096, 'Invalid signup ticket.')
+      .describe('Short-lived signed ticket from POST /auth/oauth/google'),
+    user_name: RegisterSchema.shape.user_name,
+    national_id: RegisterSchema.shape.national_id,
+    role: z
+      .enum([UserRoleType.STANDARD, UserRoleType.LANDLORD])
+      .default(UserRoleType.STANDARD)
+      .describe('Account role to create (standard or landlord)'),
+    owner_type: z
+      .enum(LandlordOwnerType)
+      .optional()
+      .describe('Landlord ownership type (required when role is landlord)'),
+    business_name: z
+      .string()
+      .trim()
+      .min(2, 'Business name must be at least 2 characters.')
+      .max(150, 'Business name must be at most 150 characters.')
+      .optional()
+      .describe('Business or agency name (required when owner_type is agency)'),
+    business_phone: z
+      .string()
+      .trim()
+      .min(7, 'Business phone must be at least 7 characters.')
+      .max(20, 'Business phone must be at most 20 characters.')
+      .optional()
+      .describe('Contact phone number (required when role is landlord)'),
+    registration_no: z
+      .string()
+      .trim()
+      .min(2, 'Registration number must be at least 2 characters.')
+      .max(64, 'Registration number must be at most 64 characters.')
+      .optional()
+      .describe('Optional commercial registration number'),
+    about: z
+      .string()
+      .trim()
+      .max(2000, 'About must be at most 2000 characters.')
+      .optional()
+      .describe('Optional landlord bio or description'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.role === UserRoleType.LANDLORD) {
+      if (!data.owner_type) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['owner_type'],
+          message: 'Owner type is required for landlord accounts.',
+        });
+      }
+      if (!data.business_phone) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['business_phone'],
+          message: 'Business phone is required for landlord accounts.',
+        });
+      }
+      if (data.owner_type === LandlordOwnerType.AGENCY && !data.business_name) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['business_name'],
+          message: 'Business name is required for agency landlords.',
+        });
+      }
+    }
+  });
+
+export class CompleteOAuthSignupDto extends createZodDto(
+  CompleteOAuthSignupSchema,
+) {}
+
+export const LinkedOAuthAccountItemSchema = z.object({
+  provider: z.enum(AuthProvider).describe('Linked OAuth provider'),
+  provider_email: z
+    .string()
+    .nullable()
+    .describe('Snapshot of the email address reported by the provider'),
+  linked_at: z
+    .string()
+    .datetime()
+    .describe('UTC timestamp when the provider account was linked'),
+  last_used_at: z
+    .string()
+    .datetime()
+    .nullable()
+    .describe('UTC timestamp of the last sign-in via this provider'),
+});
+
+export const ListOAuthAccountsResponseSchema = z.object({
+  accounts: z
+    .array(LinkedOAuthAccountItemSchema)
+    .describe('OAuth accounts linked to the authenticated user'),
+});
+
+export class ListOAuthAccountsResponseDto extends createZodDto(
+  ListOAuthAccountsResponseSchema,
+) {}
 
 export const SessionCredentialsSchema = z.object({
   refresh_token: z

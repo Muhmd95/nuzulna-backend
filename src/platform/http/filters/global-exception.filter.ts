@@ -210,6 +210,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         return HttpStatus.SERVICE_UNAVAILABLE;
       case 'INTERNAL':
         return HttpStatus.INTERNAL_SERVER_ERROR;
+      case 'SERVICE_UNAVAILABLE':
+        return HttpStatus.SERVICE_UNAVAILABLE;
       default:
         return HttpStatus.INTERNAL_SERVER_ERROR;
     }

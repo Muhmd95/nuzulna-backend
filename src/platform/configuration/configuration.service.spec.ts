@@ -20,6 +20,11 @@ describe('ConfigurationService', () => {
     SESSION_TTL_DAYS: 30,
     LOGIN_MAX_FAILED_ATTEMPTS: 5,
     LOGIN_LOCK_MINUTES: 15,
+    GOOGLE_CLIENT_IDS: [],
+    OAUTH_TICKET_SECRET:
+      'dev-only-insecure-oauth-ticket-secret-change-in-production',
+    OAUTH_TICKET_TTL_MINUTES: 10,
+    PENDING_ACCOUNT_TTL_DAYS: 7,
     FRONTEND_URL: 'http://localhost:5173',
     CLOUDINARY_CLOUD_NAME: undefined,
     CLOUDINARY_API_KEY: undefined,
@@ -58,6 +63,11 @@ describe('ConfigurationService', () => {
     expect(service.otelServiceName).toBe('nuzulna-backend');
     expect(service.otelExporterOtlpEndpoint).toBeUndefined();
     expect(service.verificationOtpTtlMinutes).toBe(15);
+    expect(service.googleClientIds).toEqual([]);
+    expect(service.isGoogleOAuthConfigured).toBe(false);
+    expect(service.oauthTicketSecret).toBe(mockEnv.OAUTH_TICKET_SECRET);
+    expect(service.oauthTicketTtlMinutes).toBe(10);
+    expect(service.pendingAccountTtlDays).toBe(7);
     expect(service.ablyApiKey).toBeUndefined();
     expect(service.ablyChannelPrefix).toBe('nuzulna');
     expect(service.ablyTokenTtlSeconds).toBe(3600);

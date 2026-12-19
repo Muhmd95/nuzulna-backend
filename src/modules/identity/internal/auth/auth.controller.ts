@@ -14,10 +14,12 @@ import {
 import {
   ApiBearerAuth,
   ApiBody,
+  ApiExtraModels,
   ApiOperation,
   ApiParam,
   ApiResponse,
   ApiTags,
+  getSchemaPath,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import {
@@ -40,10 +42,17 @@ import {
 } from './domain/auth-crypto.js';
 import {
   ChangePasswordDto,
+  CompleteOAuthSignupDto,
   ForgotPasswordDto,
+  GoogleOAuthAuthenticatedResponseDto,
+  GoogleOAuthSignInDto,
+  type GoogleOAuthSignInResponse,
+  GoogleOAuthSignupRequiredResponseDto,
+  ListOAuthAccountsResponseDto,
   ListSessionsResponseDto,
   LoginDto,
   LoginResponseDto,
+  OAuthNonceResponseDto,
   OptionalSessionBodySchema,
   RefreshResponseDto,
   RegisterDto,
@@ -183,6 +192,126 @@ export class AuthenticationController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<LoginResponseDto> {
     const result = await this.service.login(dto, {
+      userAgent: req.get('user-agent'),
+      ipAddress: req.ip,
+    });
+
+    this.attachSessionCookies(res, result.session);
+    return result.response;
+  }
+
+  @Public()
+  @ThrottleAuthMutation()
+  @Get('auth/oauth/nonce')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Issue a short-lived signed nonce for Google OAuth Sign-In',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: OAuthNonceResponseDto,
+    description: 'Signed OAuth nonce JWT and expiration timestamp',
+  })
+  getOAuthNonce(): OAuthNonceResponseDto {
+    return this.service.issueOAuthNonce();
+  }
+
+  @Public()
+  @ThrottleStrictAuth()
+  @Post('auth/oauth/google')
+  @HttpCode(HttpStatus.OK)
+  @ApiExtraModels(
+    GoogleOAuthAuthenticatedResponseDto,
+    GoogleOAuthSignupRequiredResponseDto,
+  )
+  @ApiOperation({
+    summary: 'Sign in or initiate signup using a Google ID token',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(GoogleOAuthAuthenticatedResponseDto) },
+        { $ref: getSchemaPath(GoogleOAuthSignupRequiredResponseDto) },
+      ],
+    },
+    description:
+      'Returns authenticated with session cookies, or signup_required with a short-lived signup ticket',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Invalid or expired Google ID token or nonce',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Account unavailable or email not verified',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Google OAuth provider is not configured',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'A different Google account is already linked to this user',
+  })
+  @ApiResponse({
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    description: 'Google authentication service is temporarily unavailable',
+  })
+  async signInWithGoogle(
+    @Body() dto: GoogleOAuthSignInDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<GoogleOAuthSignInResponse> {
+    const result = await this.service.signInWithGoogle(dto, {
+      userAgent: req.get('user-agent'),
+      ipAddress: req.ip,
+    });
+
+    if (result.session) {
+      this.attachSessionCookies(res, result.session);
+    }
+
+    return result.response;
+  }
+
+  @Public()
+  @ThrottleAuthMutation()
+  @Post('auth/oauth/complete-signup')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary:
+      'Complete Google OAuth registration by supplying username, national ID, and optional landlord details',
+  })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    type: GoogleOAuthAuthenticatedResponseDto,
+    description:
+      'Account and profile created; user authenticated with JWT access token and HttpOnly session cookies',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'OAuth signup ticket is invalid or has expired',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description:
+      'Email, username, national ID, registration number, or Google identity already exists',
+  })
+  async completeOAuthSignup(
+    @Body() dto: CompleteOAuthSignupDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<GoogleOAuthAuthenticatedResponseDto> {
+    const result = await this.service.completeOAuthSignup(dto, {
       userAgent: req.get('user-agent'),
       ipAddress: req.ip,
     });
@@ -443,6 +572,84 @@ export class AuthenticationController {
   ): Promise<void> {
     const clearOptions = await this.service.revokeAllOwnSessions(user.userId);
     this.clearSessionCookies(res, clearOptions);
+  }
+
+  @ApiBearerAuth('bearer')
+  @Get('me/oauth-accounts')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List OAuth accounts linked to the authenticated user',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ListOAuthAccountsResponseDto,
+    description: 'Linked OAuth accounts',
+  })
+  async listLinkedOAuthAccounts(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ListOAuthAccountsResponseDto> {
+    return this.service.listLinkedOAuthAccounts(user);
+  }
+
+  @ApiBearerAuth('bearer')
+  @ThrottleAuthMutation()
+  @Post('me/oauth-accounts/google')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Link a Google account to the authenticated user',
+    description:
+      'Requires a recent login (auth_time within the last 10 minutes). Idempotent if already linked to the same user.',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ListOAuthAccountsResponseDto,
+    description: 'Updated list of linked OAuth accounts',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Invalid or expired Google ID token or nonce',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Recent re-authentication required (REAUTH_REQUIRED)',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description:
+      'Google identity already linked to another user, or another Google account is already linked',
+  })
+  async linkGoogleAccount(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: GoogleOAuthSignInDto,
+  ): Promise<ListOAuthAccountsResponseDto> {
+    return this.service.linkGoogleAccount(user, dto);
+  }
+
+  @ApiBearerAuth('bearer')
+  @ThrottleAuthMutation()
+  @Delete('me/oauth-accounts/google')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Unlink Google from the authenticated user',
+    description:
+      'Refused if Google is the last remaining sign-in method on the account.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Google account unlinked',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Google is not linked to this account',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Cannot unlink the last remaining sign-in method',
+  })
+  async unlinkGoogleAccount(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.service.unlinkGoogleAccount(user);
   }
 
   @ThrottleAuthMutation()
