@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 const DEV_DEFAULT_JWT_SECRET =
   'dev-only-insecure-jwt-secret-change-in-production';
+const DEV_DEFAULT_OAUTH_TICKET_SECRET =
+  'dev-only-insecure-oauth-ticket-secret-change-in-production';
 
 export const envSchema = z
   .object({
@@ -57,6 +59,33 @@ export const envSchema = z
       .max(20)
       .default(5),
     LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+    GOOGLE_CLIENT_IDS: z
+      .string()
+      .optional()
+      .transform((value) =>
+        !value
+          ? []
+          : value
+              .split(',')
+              .map((id) => id.trim())
+              .filter((id) => id.length > 0),
+      ),
+    OAUTH_TICKET_SECRET: z
+      .string()
+      .min(32, 'OAUTH_TICKET_SECRET must be at least 32 characters.')
+      .default(DEV_DEFAULT_OAUTH_TICKET_SECRET),
+    OAUTH_TICKET_TTL_MINUTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(60)
+      .default(10),
+    PENDING_ACCOUNT_TTL_DAYS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(365)
+      .default(7),
     FRONTEND_URL: z.string().url().default('http://localhost:5173'),
     CLOUDINARY_CLOUD_NAME: z
       .string()
@@ -149,6 +178,30 @@ export const envSchema = z
         code: 'custom',
         path: ['JWT_SECRET'],
         message: 'JWT_SECRET must be explicitly configured in production.',
+      });
+    }
+
+    if (
+      data.NODE_ENV === 'production' &&
+      data.OAUTH_TICKET_SECRET === DEV_DEFAULT_OAUTH_TICKET_SECRET
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OAUTH_TICKET_SECRET'],
+        message:
+          'OAUTH_TICKET_SECRET must be explicitly configured in production.',
+      });
+    }
+
+    if (
+      data.NODE_ENV === 'production' &&
+      data.OAUTH_TICKET_SECRET === data.JWT_SECRET
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OAUTH_TICKET_SECRET'],
+        message:
+          'OAUTH_TICKET_SECRET must be different from JWT_SECRET in production.',
       });
     }
 

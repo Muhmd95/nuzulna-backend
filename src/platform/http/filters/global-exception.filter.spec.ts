@@ -163,6 +163,18 @@ describe('GlobalExceptionFilter', () => {
       hostInternal.mockHost,
     );
     expect(hostInternal.getStatus()).toBe(500);
+
+    // SERVICE_UNAVAILABLE -> 503
+    const hostUnavailable = createMockHost();
+    filter.catch(
+      DomainError.serviceUnavailable(
+        'PROVIDER_UNAVAILABLE',
+        'Google authentication service is temporarily unavailable',
+      ),
+      hostUnavailable.mockHost,
+    );
+    expect(hostUnavailable.getStatus()).toBe(503);
+    expect(hostUnavailable.getBody()?.errorCode).toBe('PROVIDER_UNAVAILABLE');
     expect(hostInternal.getBody()?.errorCode).toBe('STATE_CORRUPTED');
   });
 

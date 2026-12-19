@@ -79,6 +79,26 @@ export class ConfigurationService {
     return this.get('LOGIN_LOCK_MINUTES');
   }
 
+  get googleClientIds(): EnvConfig['GOOGLE_CLIENT_IDS'] {
+    return this.get('GOOGLE_CLIENT_IDS');
+  }
+
+  get isGoogleOAuthConfigured(): boolean {
+    return this.googleClientIds.length > 0;
+  }
+
+  get oauthTicketSecret(): EnvConfig['OAUTH_TICKET_SECRET'] {
+    return this.get('OAUTH_TICKET_SECRET');
+  }
+
+  get oauthTicketTtlMinutes(): EnvConfig['OAUTH_TICKET_TTL_MINUTES'] {
+    return this.get('OAUTH_TICKET_TTL_MINUTES');
+  }
+
+  get pendingAccountTtlDays(): EnvConfig['PENDING_ACCOUNT_TTL_DAYS'] {
+    return this.get('PENDING_ACCOUNT_TTL_DAYS');
+  }
+
   get frontendUrl(): EnvConfig['FRONTEND_URL'] {
     return this.get('FRONTEND_URL');
   }
