@@ -724,7 +724,9 @@ describe('AuthenticationService', () => {
 
       expect(issued.nonce).toBeTypeOf('string');
       expect(Date.parse(issued.expires_at)).toBeGreaterThan(Date.now());
-      expect(verifyOAuthNonce(issued.nonce, oauthTicketSecret).jti).toBeTruthy();
+      expect(
+        verifyOAuthNonce(issued.nonce, oauthTicketSecret).jti,
+      ).toBeTruthy();
     });
 
     it('rejects an invalid nonce before calling the OAuth verifier', async () => {
@@ -1221,9 +1223,12 @@ describe('AuthenticationService', () => {
       const { service, config, cronSecret, purgeStalePendingUsers } =
         createSut();
 
-      await expect(service.runPurgePendingUsersCron(undefined)).rejects.toMatchObject(
-        { code: 'INVALID_CRON_SECRET', category: 'UNAUTHORIZED' },
-      );
+      await expect(
+        service.runPurgePendingUsersCron(undefined),
+      ).rejects.toMatchObject({
+        code: 'INVALID_CRON_SECRET',
+        category: 'UNAUTHORIZED',
+      });
       await expect(
         service.runPurgePendingUsersCron('Bearer wrong-secret-value'),
       ).rejects.toMatchObject({

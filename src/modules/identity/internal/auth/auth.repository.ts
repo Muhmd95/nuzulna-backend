@@ -559,7 +559,9 @@ export class AuthenticationRepository {
           AND NOT EXISTS (SELECT 1 FROM updated_oauth)
       `;
 
-      const oauthUpdated = rows.find((row) => row.match_type === 'oauth_updated');
+      const oauthUpdated = rows.find(
+        (row) => row.match_type === 'oauth_updated',
+      );
       if (oauthUpdated) {
         return {
           outcome: 'authenticated',
@@ -568,9 +570,13 @@ export class AuthenticationRepository {
         };
       }
 
-      const oauthBlocked = rows.find((row) => row.match_type === 'oauth_blocked');
+      const oauthBlocked = rows.find(
+        (row) => row.match_type === 'oauth_blocked',
+      );
       if (oauthBlocked) {
-        if (oauthBlocked.account_status === AccountStatus.PENDING_VERIFICATION) {
+        if (
+          oauthBlocked.account_status === AccountStatus.PENDING_VERIFICATION
+        ) {
           throw DomainError.forbidden(
             'EMAIL_NOT_VERIFIED',
             'Please verify your email before logging in.',
@@ -717,7 +723,10 @@ export class AuthenticationRepository {
           FOR UPDATE
         `;
         if (locked.length === 0) {
-          throw DomainError.notFound('USER_NOT_FOUND', 'User account not found.');
+          throw DomainError.notFound(
+            'USER_NOT_FOUND',
+            'User account not found.',
+          );
         }
 
         const [stats] = await tx.$queryRaw<

@@ -173,7 +173,10 @@ export function verifyOAuthSignupTicket(
   };
 }
 
-function signHs256Jwt(payload: Record<string, unknown>, secret: string): string {
+function signHs256Jwt(
+  payload: Record<string, unknown>,
+  secret: string,
+): string {
   const headerSegment = encodeBase64UrlJson({ alg: 'HS256', typ: 'JWT' });
   const payloadSegment = encodeBase64UrlJson(payload);
   const signingInput = `${headerSegment}.${payloadSegment}`;
