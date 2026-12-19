@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Logger } from 'nestjs-pino';
+import type { NotificationEventPublisher } from '../../../../../platform/notifications/notification-event.publisher.js';
 import { Prisma } from '../../../../../generated/prisma/client.js';
 import type { IdentityFacade } from '../../../../identity/identity.facade.js';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
@@ -127,17 +128,23 @@ function createSut() {
     error: vi.fn(),
   };
 
+  const notificationEventsMock = {
+    publish: vi.fn().mockResolvedValue(undefined),
+  };
+
   const service = new ContractsService(
     repositoryMock as unknown as ContractsRepository,
     propertiesFacadeMock as unknown as PropertiesFacade,
     identityFacadeMock as unknown as IdentityFacade,
     loggerMock as unknown as Logger,
+    notificationEventsMock as unknown as NotificationEventPublisher,
   );
 
   return {
     service,
     repositoryMock,
     propertiesFacadeMock,
+    notificationEventsMock,
     identityFacadeMock,
     loggerMock,
   };

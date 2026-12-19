@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
+import { NOTIFICATION_EVENTS } from '../../../../platform/notifications/notification-events.types.js';
+import { NotificationEventPublisher } from '../../../../platform/notifications/notification-event.publisher.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import { IdentityFacade } from '../../../identity/identity.facade.js';
 import type {
@@ -38,6 +40,8 @@ export class ExtensionsService {
     private readonly identityFacade: IdentityFacade,
     @Inject(Logger)
     private readonly logger: Logger,
+    @Inject(NotificationEventPublisher)
+    private readonly notificationEvents: NotificationEventPublisher,
   ) {}
 
   // =========================================================
@@ -107,6 +111,16 @@ export class ExtensionsService {
         userId: actor.userId,
       },
       'Lease extension request submitted',
+    );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.EXTENSION_SUBMITTED,
+      {
+        extensionRequestId: created.request_id.toString(),
+        landlordId:
+          created.contracts.rental_applications.listings.apartments.landlord_id.toString(),
+        requestedEnd: created.requested_end.toISOString(),
+      },
     );
 
     return toExtensionResponse(
@@ -193,6 +207,15 @@ export class ExtensionsService {
       'Lease extension request withdrawn',
     );
 
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.EXTENSION_WITHDRAWN,
+      {
+        extensionRequestId: withdrawn.request_id.toString(),
+        landlordId:
+          withdrawn.contracts.rental_applications.listings.apartments.landlord_id.toString(),
+      },
+    );
+
     return toExtensionResponse(
       withdrawn,
       tenantsById.get(
@@ -254,6 +277,14 @@ export class ExtensionsService {
       'Landlord approved lease extension request',
     );
 
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.EXTENSION_LANDLORD_APPROVED,
+      {
+        extensionRequestId: updated.request_id.toString(),
+        tenantUserId: updated.contracts.rental_applications.user_id.toString(),
+      },
+    );
+
     return toExtensionResponse(
       updated,
       tenantsById.get(
@@ -307,6 +338,18 @@ export class ExtensionsService {
     this.logger.log(
       { landlordId: actor.userId, requestId: requestIdRaw },
       'Landlord refused lease extension request',
+    );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.EXTENSION_REFUSED,
+      {
+        extensionRequestId: refused.request_id.toString(),
+        recipientUserIds: [
+          refused.contracts.rental_applications.user_id.toString(),
+        ],
+        refusedBy: 'landlord',
+        ...(dto.note !== undefined ? { note: dto.note } : {}),
+      },
     );
 
     return toExtensionResponse(
@@ -384,6 +427,14 @@ export class ExtensionsService {
       'Lease extension request assigned to office staff',
     );
 
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.EXTENSION_ASSIGNED,
+      {
+        extensionRequestId: assigned.request_id.toString(),
+        staffId: dto.staff_id,
+      },
+    );
+
     return toExtensionResponse(
       assigned,
       tenantsById.get(
@@ -452,6 +503,17 @@ export class ExtensionsService {
       'Lease extension approved and contract planned_end updated',
     );
 
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.EXTENSION_APPROVED,
+      {
+        extensionRequestId: approved.request_id.toString(),
+        tenantUserId: approved.contracts.rental_applications.user_id.toString(),
+        landlordId:
+          approved.contracts.rental_applications.listings.apartments.landlord_id.toString(),
+        newPlannedEnd: approved.requested_end.toISOString(),
+      },
+    );
+
     return toExtensionResponse(
       approved,
       tenantsById.get(
@@ -497,6 +559,19 @@ export class ExtensionsService {
         contractId: refused.contract_id.toString(),
       },
       'Lease extension request refused during final review',
+    );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.EXTENSION_REFUSED,
+      {
+        extensionRequestId: refused.request_id.toString(),
+        recipientUserIds: [
+          refused.contracts.rental_applications.user_id.toString(),
+          refused.contracts.rental_applications.listings.apartments.landlord_id.toString(),
+        ],
+        refusedBy: 'staff',
+        ...(dto.note !== undefined ? { note: dto.note } : {}),
+      },
     );
 
     return toExtensionResponse(

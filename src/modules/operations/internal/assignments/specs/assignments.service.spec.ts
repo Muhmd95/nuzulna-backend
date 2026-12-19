@@ -1,5 +1,6 @@
 import type { Logger } from 'nestjs-pino';
 import { describe, expect, it, vi } from 'vitest';
+import type { NotificationEventPublisher } from '../../../../../platform/notifications/notification-event.publisher.js';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
 import { AssignmentsRepository } from '../assignments.repository.js';
 import { AssignmentsService } from '../assignments.service.js';
@@ -68,11 +69,15 @@ describe('AssignmentsService', () => {
       findAssignmentEvents: vi.fn(),
     };
     const loggerMock = { log: vi.fn(), debug: vi.fn(), warn: vi.fn() };
+    const notificationEventsMock = {
+      publish: vi.fn().mockResolvedValue(undefined),
+    };
     const service = new AssignmentsService(
       repositoryMock as unknown as AssignmentsRepository,
       loggerMock as unknown as Logger,
+      notificationEventsMock as unknown as NotificationEventPublisher,
     );
-    return { service, repositoryMock, loggerMock };
+    return { service, repositoryMock, loggerMock, notificationEventsMock };
   }
 
   it('builds moderator dashboard payload from repository data', async () => {

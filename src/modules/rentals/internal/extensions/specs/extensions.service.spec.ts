@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Logger } from 'nestjs-pino';
+import { NOTIFICATION_EVENTS } from '../../../../../platform/notifications/notification-events.types.js';
+import type { NotificationEventPublisher } from '../../../../../platform/notifications/notification-event.publisher.js';
 import { DomainError } from '../../../../../shared/errors/index.js';
 import type { IdentityFacade } from '../../../../identity/identity.facade.js';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
@@ -146,11 +148,16 @@ function createSut() {
     error: vi.fn(),
   };
 
+  const notificationEventsMock = {
+    publish: vi.fn().mockResolvedValue(undefined),
+  };
+
   const service = new ExtensionsService(
     repositoryMock as unknown as ExtensionsRepository,
     contractsServiceMock as unknown as ContractsService,
     identityFacadeMock as unknown as IdentityFacade,
     loggerMock as unknown as Logger,
+    notificationEventsMock as unknown as NotificationEventPublisher,
   );
 
   return {
@@ -158,6 +165,7 @@ function createSut() {
     fakeTx,
     repositoryMock,
     contractsServiceMock,
+    notificationEventsMock,
   };
 }
 
@@ -357,7 +365,7 @@ describe('ExtensionsService', () => {
   });
 
   it('refuses landlord_approved extension atomically on staff refusal', async () => {
-    const { service, repositoryMock } = createSut();
+    const { service, repositoryMock, notificationEventsMock } = createSut();
 
     repositoryMock.closeExtensionAtomic.mockResolvedValueOnce({
       tenant_user_id: 10n,
@@ -372,6 +380,15 @@ describe('ExtensionsService', () => {
       note: 'Overlap found',
     });
     expect(refused.status).toBe('refused');
+    expect(notificationEventsMock.publish).toHaveBeenCalledWith(
+      NOTIFICATION_EVENTS.EXTENSION_REFUSED,
+      {
+        extensionRequestId: '501',
+        recipientUserIds: ['10', '20'],
+        refusedBy: 'staff',
+        note: 'Overlap found',
+      },
+    );
     expect(repositoryMock.closeExtensionAtomic).toHaveBeenCalledWith({
       requestId: 501n,
       actorUserId: 30n,

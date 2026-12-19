@@ -206,6 +206,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         return HttpStatus.UNAUTHORIZED;
       case 'FORBIDDEN':
         return HttpStatus.FORBIDDEN;
+      case 'SERVICE_UNAVAILABLE':
+        return HttpStatus.SERVICE_UNAVAILABLE;
       case 'INTERNAL':
         return HttpStatus.INTERNAL_SERVER_ERROR;
       default:

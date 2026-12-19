@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
+import { NOTIFICATION_EVENTS } from '../../../../platform/notifications/notification-events.types.js';
+import { NotificationEventPublisher } from '../../../../platform/notifications/notification-event.publisher.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import { IdentityFacade } from '../../../identity/identity.facade.js';
 import type {
@@ -41,6 +43,8 @@ export class PropertyReviewsService {
     private readonly identityFacade: IdentityFacade,
     @Inject(Logger)
     private readonly logger: Logger,
+    @Inject(NotificationEventPublisher)
+    private readonly notificationEvents: NotificationEventPublisher,
   ) {}
 
   async createPropertyReview(
@@ -98,6 +102,16 @@ export class PropertyReviewsService {
         reviewerUserId: actor.userId,
       },
       'Property review created',
+    );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.PROPERTY_REVIEW_RECEIVED,
+      {
+        reviewId: created.review_id.toString(),
+        apartmentId: contract.apartmentId,
+        landlordId: contract.landlordId,
+        rating: Number(created.rating),
+      },
     );
 
     return toPropertyReviewResponseDto(

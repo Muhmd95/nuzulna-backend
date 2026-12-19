@@ -29,6 +29,9 @@ describe('ConfigurationService', () => {
     MAIL_PORT: 587,
     MAIL_SECURE: false,
     MAIL_FROM: 'Nuzulna <no-reply@nuzulna.local>',
+    ABLY_API_KEY: undefined,
+    ABLY_CHANNEL_PREFIX: 'nuzulna',
+    ABLY_TOKEN_TTL_SECONDS: 3600,
     RATE_LIMIT_ENABLED: undefined,
     RATE_LIMIT_TTL_SECONDS: 60,
     RATE_LIMIT_LIMIT: 100,
@@ -55,6 +58,11 @@ describe('ConfigurationService', () => {
     expect(service.otelServiceName).toBe('nuzulna-backend');
     expect(service.otelExporterOtlpEndpoint).toBeUndefined();
     expect(service.verificationOtpTtlMinutes).toBe(15);
+    expect(service.ablyApiKey).toBeUndefined();
+    expect(service.ablyChannelPrefix).toBe('nuzulna');
+    expect(service.ablyTokenTtlSeconds).toBe(3600);
+    expect(service.ablyTokenTtlMs).toBe(3_600_000);
+    expect(service.isAblyConfigured).toBe(false);
   });
 
   it('exposes environment status booleans', () => {
