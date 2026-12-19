@@ -3,6 +3,7 @@ import { createZodDto } from 'nestjs-zod';
 import { parseEgyptianNationalId } from '../domain/auth-crypto.js';
 import {
   AccountStatus,
+  AuthProvider,
   LandlordOwnerType,
   UserRoleType,
 } from '../domain/identity.enums.js';
@@ -361,6 +362,33 @@ export const CompleteOAuthSignupSchema = z
 
 export class CompleteOAuthSignupDto extends createZodDto(
   CompleteOAuthSignupSchema,
+) {}
+
+export const LinkedOAuthAccountItemSchema = z.object({
+  provider: z.enum(AuthProvider).describe('Linked OAuth provider'),
+  provider_email: z
+    .string()
+    .nullable()
+    .describe('Snapshot of the email address reported by the provider'),
+  linked_at: z
+    .string()
+    .datetime()
+    .describe('UTC timestamp when the provider account was linked'),
+  last_used_at: z
+    .string()
+    .datetime()
+    .nullable()
+    .describe('UTC timestamp of the last sign-in via this provider'),
+});
+
+export const ListOAuthAccountsResponseSchema = z.object({
+  accounts: z
+    .array(LinkedOAuthAccountItemSchema)
+    .describe('OAuth accounts linked to the authenticated user'),
+});
+
+export class ListOAuthAccountsResponseDto extends createZodDto(
+  ListOAuthAccountsResponseSchema,
 ) {}
 
 export const SessionCredentialsSchema = z.object({

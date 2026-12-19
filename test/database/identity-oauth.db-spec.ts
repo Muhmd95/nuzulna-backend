@@ -514,4 +514,213 @@ describe('AuthenticationRepository Google OAuth resolution (Neon PostgreSQL)', (
       }
     });
   });
+
+  it('T6 Cases 17-18: links with different provider_email, stays idempotent for same user, rejects cross-user and second Google sub', async () => {
+    await inRolledBackTx(async (repo, tx) => {
+      const userASuffix = unique('oauth_lnk_a');
+      const userBSuffix = unique('oauth_lnk_b');
+      const subA = `sub_${userASuffix}`;
+      const subB = `sub_${userBSuffix}`;
+
+      const userA = await tx.users.create({
+        data: {
+          user_name: userASuffix,
+          email: `${userASuffix}@company.test`,
+          national_id: uniqueNationalId(),
+          email_verified_at: new Date(),
+          account_status: 'active',
+        },
+        select: { user_id: true },
+      });
+      const userB = await tx.users.create({
+        data: {
+          user_name: userBSuffix,
+          email: `${userBSuffix}@company.test`,
+          national_id: uniqueNationalId(),
+          email_verified_at: new Date(),
+          account_status: 'active',
+        },
+        select: { user_id: true },
+      });
+
+      // Allow different provider_email than users.email
+      const linked = await repo.linkOAuthAccount({
+        userId: userA.user_id,
+        provider: AuthProvider.GOOGLE,
+        providerAccountId: subA,
+        providerEmail: 'personal_a@gmail.com',
+      });
+      expect(linked).toHaveLength(1);
+      expect(linked[0]?.provider_email).toBe('personal_a@gmail.com');
+
+      // Case 18: idempotent re-link for same user
+      const relinked = await repo.linkOAuthAccount({
+        userId: userA.user_id,
+        provider: AuthProvider.GOOGLE,
+        providerAccountId: subA,
+        providerEmail: 'updated_a@gmail.com',
+      });
+      expect(relinked).toHaveLength(1);
+      expect(relinked[0]?.provider_email).toBe('updated_a@gmail.com');
+
+      // Case 17: linking subA to userB rejected
+      await expect(
+        repo.linkOAuthAccount({
+          userId: userB.user_id,
+          provider: AuthProvider.GOOGLE,
+          providerAccountId: subA,
+          providerEmail: 'updated_a@gmail.com',
+        }),
+      ).rejects.toMatchObject({
+        code: 'OAUTH_IDENTITY_ALREADY_LINKED',
+        category: 'CONFLICT',
+      });
+
+      // Linking a second Google sub to userA rejected
+      await tx.$executeRawUnsafe('SAVEPOINT sp_second_google');
+      try {
+        await expect(
+          repo.linkOAuthAccount({
+            userId: userA.user_id,
+            provider: AuthProvider.GOOGLE,
+            providerAccountId: subB,
+            providerEmail: 'other_a@gmail.com',
+          }),
+        ).rejects.toMatchObject({
+          code: 'PROVIDER_ALREADY_LINKED',
+          category: 'CONFLICT',
+        });
+      } finally {
+        await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT sp_second_google');
+      }
+    });
+  });
+
+  it('T6 Case 20: allows unlink when password exists, refuses last login method, and returns 404 when not linked', async () => {
+    await inRolledBackTx(async (repo, tx) => {
+      const passwordHash = await hashPassword('Password123!');
+      const withPwdSuffix = unique('oauth_unlk_pwd');
+      const withPwdUser = await tx.users.create({
+        data: {
+          user_name: withPwdSuffix,
+          email: `${withPwdSuffix}@example.test`,
+          national_id: uniqueNationalId(),
+          email_verified_at: new Date(),
+          account_status: 'active',
+          user_credentials: { create: { password_hash: passwordHash } },
+          oauth_accounts: {
+            create: {
+              provider: AuthProvider.GOOGLE,
+              provider_account_id: `sub_${withPwdSuffix}`,
+            },
+          },
+        },
+        select: { user_id: true },
+      });
+
+      await repo.unlinkOAuthAccount({
+        userId: withPwdUser.user_id,
+        provider: AuthProvider.GOOGLE,
+      });
+      expect(await repo.findLinkedOAuthAccounts(withPwdUser.user_id)).toEqual(
+        [],
+      );
+
+      // Unlinking again when not linked -> 404
+      await expect(
+        repo.unlinkOAuthAccount({
+          userId: withPwdUser.user_id,
+          provider: AuthProvider.GOOGLE,
+        }),
+      ).rejects.toMatchObject({
+        code: 'OAUTH_ACCOUNT_NOT_FOUND',
+        category: 'NOT_FOUND',
+      });
+
+      // Passwordless user with only Google -> 409 LAST_LOGIN_METHOD
+      const soloSuffix = unique('oauth_unlk_solo');
+      const soloUser = await tx.users.create({
+        data: {
+          user_name: soloSuffix,
+          email: `${soloSuffix}@example.test`,
+          national_id: uniqueNationalId(),
+          email_verified_at: new Date(),
+          account_status: 'active',
+          oauth_accounts: {
+            create: {
+              provider: AuthProvider.GOOGLE,
+              provider_account_id: `sub_${soloSuffix}`,
+            },
+          },
+        },
+        select: { user_id: true },
+      });
+
+      await expect(
+        repo.unlinkOAuthAccount({
+          userId: soloUser.user_id,
+          provider: AuthProvider.GOOGLE,
+        }),
+      ).rejects.toMatchObject({
+        code: 'LAST_LOGIN_METHOD',
+        category: 'CONFLICT',
+      });
+    });
+  });
+
+  it('T6 Case 20 (race): serializes concurrent unlinks via FOR UPDATE so one login method always remains', async () => {
+    const realRepo = new AuthenticationRepository(prisma);
+    const suffix = unique('oauth_race');
+    const created = await prisma.users.create({
+      data: {
+        user_name: suffix,
+        email: `${suffix}@example.test`,
+        national_id: uniqueNationalId(),
+        email_verified_at: new Date(),
+        account_status: 'active',
+        oauth_accounts: {
+          create: [
+            {
+              provider: AuthProvider.GOOGLE,
+              provider_account_id: `sub_g_${suffix}`,
+            },
+            {
+              provider: AuthProvider.APPLE,
+              provider_account_id: `sub_a_${suffix}`,
+            },
+          ],
+        },
+      },
+      select: { user_id: true },
+    });
+
+    try {
+      const results = await Promise.allSettled([
+        realRepo.unlinkOAuthAccount({
+          userId: created.user_id,
+          provider: AuthProvider.GOOGLE,
+        }),
+        realRepo.unlinkOAuthAccount({
+          userId: created.user_id,
+          provider: AuthProvider.APPLE,
+        }),
+      ]);
+
+      const fulfilled = results.filter((r) => r.status === 'fulfilled');
+      const rejected = results.filter((r) => r.status === 'rejected');
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0]?.reason).toMatchObject({
+        code: 'LAST_LOGIN_METHOD',
+        category: 'CONFLICT',
+      });
+
+      const remaining = await prisma.oauth_accounts.count({
+        where: { user_id: created.user_id },
+      });
+      expect(remaining).toBe(1);
+    } finally {
+      await prisma.users.delete({ where: { user_id: created.user_id } });
+    }
+  });
 });

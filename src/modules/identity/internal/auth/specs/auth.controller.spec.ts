@@ -532,4 +532,46 @@ describe('AuthenticationController', () => {
       cookieOptions,
     );
   });
+
+  it('delegates listLinkedOAuthAccounts, linkGoogleAccount, and unlinkGoogleAccount', async () => {
+    const accountsResponse = {
+      accounts: [
+        {
+          provider: 'google' as const,
+          provider_email: 'alice@gmail.com',
+          linked_at: '2026-12-19T22:40:00.000Z',
+          last_used_at: null,
+        },
+      ],
+    };
+    const listLinkedOAuthAccounts = vi.fn().mockResolvedValue(accountsResponse);
+    const linkGoogleAccount = vi.fn().mockResolvedValue(accountsResponse);
+    const unlinkGoogleAccount = vi.fn().mockResolvedValue(undefined);
+    const controller = new AuthenticationController({
+      listLinkedOAuthAccounts,
+      linkGoogleAccount,
+      unlinkGoogleAccount,
+    } as unknown as AuthenticationService);
+
+    const user: AuthenticatedUser = {
+      userId: '1',
+      roleType: 'standard',
+      roles: ['standard'],
+      sessionId: '11111111-1111-4111-8111-111111111111',
+      authTime: Math.floor(Date.now() / 1000),
+    };
+    const dto = { id_token: 'id-tok', nonce: 'nonce-jwt' };
+
+    await expect(controller.listLinkedOAuthAccounts(user)).resolves.toEqual(
+      accountsResponse,
+    );
+    await expect(controller.linkGoogleAccount(user, dto)).resolves.toEqual(
+      accountsResponse,
+    );
+    await expect(controller.unlinkGoogleAccount(user)).resolves.toBeUndefined();
+
+    expect(listLinkedOAuthAccounts).toHaveBeenCalledWith(user);
+    expect(linkGoogleAccount).toHaveBeenCalledWith(user, dto);
+    expect(unlinkGoogleAccount).toHaveBeenCalledWith(user);
+  });
 });

@@ -46,6 +46,9 @@ describe('AuthenticationService', () => {
     const updateUserPasswordHash = vi.fn();
     const resolveGoogleOAuthIdentity = vi.fn();
     const createOAuthUser = vi.fn();
+    const findLinkedOAuthAccounts = vi.fn();
+    const linkOAuthAccount = vi.fn();
+    const unlinkOAuthAccount = vi.fn();
     const createUserSession = vi.fn().mockResolvedValue(undefined);
     const repository = {
       createRegisteredUser,
@@ -60,6 +63,9 @@ describe('AuthenticationService', () => {
       updateUserPasswordHash,
       resolveGoogleOAuthIdentity,
       createOAuthUser,
+      findLinkedOAuthAccounts,
+      linkOAuthAccount,
+      unlinkOAuthAccount,
       createUserSession,
     } as unknown as AuthenticationRepository;
 
@@ -119,6 +125,9 @@ describe('AuthenticationService', () => {
       updateUserPasswordHash,
       resolveGoogleOAuthIdentity,
       createOAuthUser,
+      findLinkedOAuthAccounts,
+      linkOAuthAccount,
+      unlinkOAuthAccount,
       createUserSession,
       oauthVerifier,
       oauthTicketSecret,
@@ -1042,6 +1051,139 @@ describe('AuthenticationService', () => {
       });
 
       expect(createOAuthUser).not.toHaveBeenCalled();
+    });
+
+    it('lists linked OAuth accounts for the authenticated user', async () => {
+      const { service, findLinkedOAuthAccounts } = createSut();
+      const linkedAt = new Date('2026-12-10T10:00:00.000Z');
+      const lastUsedAt = new Date('2026-12-19T12:00:00.000Z');
+      findLinkedOAuthAccounts.mockResolvedValue([
+        {
+          provider: 'google',
+          provider_email: 'alice@gmail.com',
+          created_at: linkedAt,
+          last_used_at: lastUsedAt,
+        },
+      ]);
+
+      const result = await service.listLinkedOAuthAccounts({
+        userId: '101',
+        sessionId: '11111111-1111-4111-8111-111111111111',
+        roleType: 'standard',
+        roles: ['standard'],
+      });
+
+      expect(result).toEqual({
+        accounts: [
+          {
+            provider: 'google',
+            provider_email: 'alice@gmail.com',
+            linked_at: linkedAt.toISOString(),
+            last_used_at: lastUsedAt.toISOString(),
+          },
+        ],
+      });
+    });
+
+    it('Case 19: rejects linkGoogleAccount when authTime is missing or stale (>10m)', async () => {
+      const { service, oauthVerifier, linkOAuthAccount } = createSut();
+      const { nonce } = service.issueOAuthNonce();
+      const verifySpy = vi.spyOn(oauthVerifier, 'verifyGoogleIdToken');
+
+      for (const authTime of [
+        undefined,
+        Math.floor(Date.now() / 1000) - 11 * 60,
+      ]) {
+        await expect(
+          service.linkGoogleAccount(
+            {
+              userId: '101',
+              sessionId: '11111111-1111-4111-8111-111111111111',
+              roleType: 'standard',
+              roles: ['standard'],
+              authTime,
+            },
+            { id_token: 'tok', nonce },
+          ),
+        ).rejects.toMatchObject({
+          code: 'REAUTH_REQUIRED',
+          category: 'FORBIDDEN',
+        });
+      }
+
+      expect(verifySpy).not.toHaveBeenCalled();
+      expect(linkOAuthAccount).not.toHaveBeenCalled();
+    });
+
+    it('links a Google account when authTime is recent and returns updated list', async () => {
+      const { service, oauthVerifier, linkOAuthAccount } = createSut();
+      const { nonce } = service.issueOAuthNonce();
+      const linkedAt = new Date('2026-12-19T22:40:00.000Z');
+      oauthVerifier.registerToken(
+        'link-id-token',
+        {
+          provider: AuthProvider.GOOGLE,
+          providerAccountId: 'google-sub-link',
+          email: 'personal@gmail.com',
+          emailVerified: true,
+        },
+        nonce,
+      );
+      linkOAuthAccount.mockResolvedValue([
+        {
+          provider: 'google',
+          provider_email: 'personal@gmail.com',
+          created_at: linkedAt,
+          last_used_at: null,
+        },
+      ]);
+
+      const result = await service.linkGoogleAccount(
+        {
+          userId: '101',
+          sessionId: '11111111-1111-4111-8111-111111111111',
+          roleType: 'standard',
+          roles: ['standard'],
+          authTime: Math.floor(Date.now() / 1000),
+        },
+        { id_token: 'link-id-token', nonce },
+      );
+
+      expect(linkOAuthAccount).toHaveBeenCalledWith({
+        userId: 101n,
+        provider: AuthProvider.GOOGLE,
+        providerAccountId: 'google-sub-link',
+        providerEmail: 'personal@gmail.com',
+      });
+      expect(result).toEqual({
+        accounts: [
+          {
+            provider: 'google',
+            provider_email: 'personal@gmail.com',
+            linked_at: linkedAt.toISOString(),
+            last_used_at: null,
+          },
+        ],
+      });
+    });
+
+    it('unlinks the Google account for the authenticated user', async () => {
+      const { service, unlinkOAuthAccount } = createSut();
+      unlinkOAuthAccount.mockResolvedValue(undefined);
+
+      await expect(
+        service.unlinkGoogleAccount({
+          userId: '101',
+          sessionId: '11111111-1111-4111-8111-111111111111',
+          roleType: 'standard',
+          roles: ['standard'],
+        }),
+      ).resolves.toBeUndefined();
+
+      expect(unlinkOAuthAccount).toHaveBeenCalledWith({
+        userId: 101n,
+        provider: AuthProvider.GOOGLE,
+      });
     });
   });
 });
