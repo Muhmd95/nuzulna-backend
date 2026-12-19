@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
 import { type assignment_work_status } from '../../../../generated/prisma/enums.js';
+import { NOTIFICATION_EVENTS } from '../../../../platform/notifications/notification-events.types.js';
+import { NotificationEventPublisher } from '../../../../platform/notifications/notification-event.publisher.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type { AuthenticatedUser } from '../../../identity/public/auth.types.js';
 import type {
@@ -47,6 +49,8 @@ export class AssignmentsService {
     private readonly repository: AssignmentsRepository,
     @Inject(Logger)
     private readonly logger: Logger,
+    @Inject(NotificationEventPublisher)
+    private readonly notificationEvents: NotificationEventPublisher,
   ) {}
 
   async getDashboard(
@@ -247,6 +251,16 @@ export class AssignmentsService {
       { actorUserId: actor.userId, assignmentId },
       'Moderator updated assignment details',
     );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.ASSIGNMENT_UPDATED,
+      {
+        assignmentId: updated.assignment_id.toString(),
+        staffId: updated.staff_id.toString(),
+        concernCode: updated.concern_code,
+      },
+    );
+
     return toAssignmentItem(updated);
   }
 
@@ -266,6 +280,17 @@ export class AssignmentsService {
       { actorUserId: actor.userId, assignmentId },
       'Moderator cancelled staff assignment',
     );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.ASSIGNMENT_CANCELLED,
+      {
+        assignmentId: updated.assignment_id.toString(),
+        staffId: updated.staff_id.toString(),
+        concernCode: updated.concern_code,
+        reason: dto.closure_reason,
+      },
+    );
+
     return toAssignmentItem(updated);
   }
 
@@ -392,6 +417,35 @@ export class AssignmentsService {
       { actorUserId: actor.userId, assignmentId, action },
       'Staff updated assignment lifecycle state',
     );
+
+    if (updated.assigned_by_mod_id !== null) {
+      if (action === 'decline') {
+        await this.notificationEvents.publish(
+          NOTIFICATION_EVENTS.ASSIGNMENT_DECLINED,
+          {
+            assignmentId: updated.assignment_id.toString(),
+            moderatorId: updated.assigned_by_mod_id.toString(),
+            concernCode: updated.concern_code,
+            ...(payload.closureReason !== undefined
+              ? { reason: payload.closureReason }
+              : {}),
+          },
+        );
+      } else if (action === 'no_show') {
+        await this.notificationEvents.publish(
+          NOTIFICATION_EVENTS.ASSIGNMENT_NO_SHOW,
+          {
+            assignmentId: updated.assignment_id.toString(),
+            moderatorId: updated.assigned_by_mod_id.toString(),
+            concernCode: updated.concern_code,
+            ...(payload.closureReason !== undefined
+              ? { reason: payload.closureReason }
+              : {}),
+          },
+        );
+      }
+    }
+
     return toAssignmentItem(updated);
   }
 }
