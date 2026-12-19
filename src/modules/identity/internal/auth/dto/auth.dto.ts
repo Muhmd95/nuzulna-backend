@@ -391,6 +391,18 @@ export class ListOAuthAccountsResponseDto extends createZodDto(
   ListOAuthAccountsResponseSchema,
 ) {}
 
+export const PurgePendingUsersResponseSchema = z.object({
+  deleted_count: z
+    .number()
+    .int()
+    .nonnegative()
+    .describe('Number of stale pending_verification accounts purged'),
+});
+
+export class PurgePendingUsersResponseDto extends createZodDto(
+  PurgePendingUsersResponseSchema,
+) {}
+
 export const SessionCredentialsSchema = z.object({
   refresh_token: z
     .string()

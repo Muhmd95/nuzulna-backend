@@ -3,5 +3,11 @@
   "framework": "nestjs",
   "installCommand": "npm install --include=dev --prefer-offline --no-audit --no-fund",
   "buildCommand": "npm run db:generate && npm run build",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "crons": [
+    {
+      "path": "/api/v1/internal/cron/purge-pending-users",
+      "schedule": "0 3 * * *"
+    }
+  ]
 }

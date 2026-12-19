@@ -99,6 +99,10 @@ export class ConfigurationService {
     return this.get('PENDING_ACCOUNT_TTL_DAYS');
   }
 
+  get cronSecret(): EnvConfig['CRON_SECRET'] {
+    return this.get('CRON_SECRET');
+  }
+
   get frontendUrl(): EnvConfig['FRONTEND_URL'] {
     return this.get('FRONTEND_URL');
   }
