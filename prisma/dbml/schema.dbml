@@ -281,6 +281,8 @@ Table oauth_accounts {
   provider auth_provider [not null, default: 'google']
   provider_account_id String [not null]
   created_at DateTime [default: `now()`, not null]
+  provider_email String
+  last_used_at DateTime
   users users [not null]
 
   indexes {
