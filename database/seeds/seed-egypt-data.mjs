@@ -11,7 +11,6 @@ import {
   LANDLORD_AGENCIES,
   LAST_NAMES,
   MALE_FIRST_NAMES,
-  UNIVERSITIES_SEED,
   WORKPLACES,
   createRng,
   generateEgyptianNationalId,
@@ -705,8 +704,6 @@ async function runReset(client, { useCloudinary }) {
       assignment_events,
       staff_assignments,
       amenities,
-      campuses,
-      universities,
       landlords,
       staff,
       moderators,
@@ -844,7 +841,6 @@ async function main() {
       staff: staffMeta.length,
       landlords: landlordMeta.length,
       standard_users: users.filter((u) => u.role_type === 'standard').length,
-      universities: UNIVERSITIES_SEED.length,
       amenities: AMENITIES_CATALOG.length,
       apartments: normalizedApts.length,
       verified_apartments: verifiedAptCount,
@@ -1054,26 +1050,7 @@ async function main() {
       .filter((x) => x.role_type === 'standard')
       .map((x) => userIdByUsername.get(x.user_name));
 
-    // 2. Universities & Campuses
-    for (const uni of UNIVERSITIES_SEED) {
-      await client.query(
-        `INSERT INTO universities (university_id, name, city, website)
-         VALUES ($1::uuid, $2, $3, $4)
-         ON CONFLICT (name) DO NOTHING`,
-        [uni.university_id, uni.name, uni.city, uni.website],
-      );
-      for (const campus of uni.campuses) {
-        await client.query(
-          `INSERT INTO campuses (university_id, campus_name, street_address)
-           SELECT u.university_id, $2, $3
-           FROM universities u WHERE u.name = $1
-           ON CONFLICT DO NOTHING`,
-          [uni.name, campus.campus_name, campus.street_address],
-        );
-      }
-    }
-
-    // 3. Amenities catalog
+    // 2. Amenities catalog
     const amRes = await client.query(
       `INSERT INTO amenities (name, category)
        SELECT * FROM UNNEST($1::varchar[], $2::varchar[])
