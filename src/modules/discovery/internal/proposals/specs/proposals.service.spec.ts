@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Logger } from 'nestjs-pino';
+import type { NotificationEventPublisher } from '../../../../../platform/notifications/notification-event.publisher.js';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
 import type { PropertiesFacade } from '../../../../properties/properties.facade.js';
 import type { PostsService } from '../../posts/posts.service.js';
@@ -68,12 +69,16 @@ function createSut() {
   };
   const log = vi.fn();
   const logger = { log } as unknown as Logger;
+  const notificationEventsMock = {
+    publish: vi.fn().mockResolvedValue(undefined),
+  };
 
   const service = new ProposalsService(
     repositoryMock as unknown as ProposalsRepository,
     postsServiceMock as unknown as PostsService,
     propertiesFacadeMock as unknown as PropertiesFacade,
     logger,
+    notificationEventsMock as unknown as NotificationEventPublisher,
   );
 
   return {
@@ -82,6 +87,7 @@ function createSut() {
     postsServiceMock,
     propertiesFacadeMock,
     log,
+    notificationEventsMock,
   };
 }
 
