@@ -227,6 +227,8 @@ describe('envSchema', () => {
       ...validBase,
       NODE_ENV: 'production',
       JWT_SECRET: 'super-strong-production-jwt-secret-key-32-chars',
+      OAUTH_TICKET_SECRET:
+        'super-strong-production-oauth-ticket-secret-32-chars',
       MAIL_HOST: 'smtp.resend.com',
     });
     expect(prodWithoutAbly.ABLY_API_KEY).toBeUndefined();

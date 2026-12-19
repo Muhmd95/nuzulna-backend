@@ -86,6 +86,12 @@ export const envSchema = z
       .min(1)
       .max(365)
       .default(7),
+    CRON_SECRET: z
+      .string()
+      .trim()
+      .min(16, 'CRON_SECRET must be at least 16 characters.')
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
     FRONTEND_URL: z.string().url().default('http://localhost:5173'),
     CLOUDINARY_CLOUD_NAME: z
       .string()

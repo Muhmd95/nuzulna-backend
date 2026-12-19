@@ -54,6 +54,7 @@ import {
   LoginResponseDto,
   OAuthNonceResponseDto,
   OptionalSessionBodySchema,
+  PurgePendingUsersResponseDto,
   RefreshResponseDto,
   RegisterDto,
   RegisterLandlordDto,
@@ -650,6 +651,29 @@ export class AuthenticationController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<void> {
     await this.service.unlinkGoogleAccount(user);
+  }
+
+  @Public()
+  @Get('internal/cron/purge-pending-users')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Purge stale pending_verification accounts (Vercel Cron)',
+    description:
+      'Protected by Bearer CRON_SECRET. Intended to be invoked daily by Vercel Cron.',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: PurgePendingUsersResponseDto,
+    description: 'Purge completed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid CRON_SECRET bearer token',
+  })
+  async purgePendingUsersCron(
+    @Req() req: Request,
+  ): Promise<PurgePendingUsersResponseDto> {
+    return this.service.runPurgePendingUsersCron(req.get('authorization'));
   }
 
   @ThrottleAuthMutation()

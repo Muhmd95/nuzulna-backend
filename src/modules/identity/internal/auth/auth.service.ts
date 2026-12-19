@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -58,6 +58,7 @@ import {
   type LoginDto,
   LoginResponseDto,
   OAuthNonceResponseDto,
+  PurgePendingUsersResponseDto,
   RefreshResponseDto,
   type RegisterDto,
   type RegisterLandlordDto,
@@ -1047,6 +1048,40 @@ export class AuthenticationService {
     }
 
     return deletedCount;
+  }
+
+  async runPurgePendingUsersCron(
+    authorizationHeader: string | undefined,
+  ): Promise<PurgePendingUsersResponseDto> {
+    const expectedSecret = this.config.cronSecret;
+    const match = authorizationHeader
+      ? /^Bearer\s+(\S+)$/i.exec(authorizationHeader.trim())
+      : null;
+    const providedToken = match?.[1];
+
+    if (!expectedSecret || !providedToken) {
+      throw DomainError.unauthorized(
+        'INVALID_CRON_SECRET',
+        'Invalid or missing cron authorization.',
+      );
+    }
+
+    const actualBuf = Buffer.from(providedToken, 'utf8');
+    const expectedBuf = Buffer.from(expectedSecret, 'utf8');
+    if (
+      actualBuf.length !== expectedBuf.length ||
+      !timingSafeEqual(actualBuf, expectedBuf)
+    ) {
+      throw DomainError.unauthorized(
+        'INVALID_CRON_SECRET',
+        'Invalid or missing cron authorization.',
+      );
+    }
+
+    const deletedCount = await this.purgeStalePendingAccounts();
+    return PurgePendingUsersResponseDto.create({
+      deleted_count: deletedCount,
+    } satisfies PurgePendingUsersResponseDto);
   }
 }
 

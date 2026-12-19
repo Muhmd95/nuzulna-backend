@@ -574,4 +574,27 @@ describe('AuthenticationController', () => {
     expect(linkGoogleAccount).toHaveBeenCalledWith(user, dto);
     expect(unlinkGoogleAccount).toHaveBeenCalledWith(user);
   });
+
+  it('delegates purgePendingUsersCron with authorization header', async () => {
+    const runPurgePendingUsersCron = vi
+      .fn()
+      .mockResolvedValue({ deleted_count: 2 });
+    const controller = new AuthenticationController({
+      runPurgePendingUsersCron,
+    } as unknown as AuthenticationService);
+    const req = {
+      get: vi.fn((header: string) =>
+        header.toLowerCase() === 'authorization'
+          ? 'Bearer test-cron-secret'
+          : undefined,
+      ),
+    } as unknown as Request;
+
+    await expect(controller.purgePendingUsersCron(req)).resolves.toEqual({
+      deleted_count: 2,
+    });
+    expect(runPurgePendingUsersCron).toHaveBeenCalledWith(
+      'Bearer test-cron-secret',
+    );
+  });
 });

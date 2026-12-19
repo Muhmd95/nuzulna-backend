@@ -163,31 +163,32 @@ describe('GlobalExceptionFilter', () => {
       hostInternal.mockHost,
     );
     expect(hostInternal.getStatus()).toBe(500);
+    expect(hostInternal.getBody()?.errorCode).toBe('STATE_CORRUPTED');
 
     // SERVICE_UNAVAILABLE -> 503
-    const hostUnavailable = createMockHost();
+    const hostProviderUnavailable = createMockHost();
     filter.catch(
       DomainError.serviceUnavailable(
         'PROVIDER_UNAVAILABLE',
         'Google authentication service is temporarily unavailable',
       ),
-      hostUnavailable.mockHost,
+      hostProviderUnavailable.mockHost,
     );
-    expect(hostUnavailable.getStatus()).toBe(503);
-    expect(hostUnavailable.getBody()?.errorCode).toBe('PROVIDER_UNAVAILABLE');
-    expect(hostInternal.getBody()?.errorCode).toBe('STATE_CORRUPTED');
+    expect(hostProviderUnavailable.getStatus()).toBe(503);
+    expect(hostProviderUnavailable.getBody()?.errorCode).toBe(
+      'PROVIDER_UNAVAILABLE',
+    );
 
-    // SERVICE_UNAVAILABLE -> 503
-    const hostUnavailable = createMockHost();
+    const hostRealtimeUnavailable = createMockHost();
     filter.catch(
       DomainError.serviceUnavailable(
         'REALTIME_NOT_CONFIGURED',
         'Realtime notifications broker is not configured.',
       ),
-      hostUnavailable.mockHost,
+      hostRealtimeUnavailable.mockHost,
     );
-    expect(hostUnavailable.getStatus()).toBe(503);
-    expect(hostUnavailable.getBody()?.errorCode).toBe(
+    expect(hostRealtimeUnavailable.getStatus()).toBe(503);
+    expect(hostRealtimeUnavailable.getBody()?.errorCode).toBe(
       'REALTIME_NOT_CONFIGURED',
     );
   });

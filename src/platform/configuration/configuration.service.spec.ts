@@ -25,6 +25,7 @@ describe('ConfigurationService', () => {
       'dev-only-insecure-oauth-ticket-secret-change-in-production',
     OAUTH_TICKET_TTL_MINUTES: 10,
     PENDING_ACCOUNT_TTL_DAYS: 7,
+    CRON_SECRET: undefined,
     FRONTEND_URL: 'http://localhost:5173',
     CLOUDINARY_CLOUD_NAME: undefined,
     CLOUDINARY_API_KEY: undefined,
@@ -68,6 +69,7 @@ describe('ConfigurationService', () => {
     expect(service.oauthTicketSecret).toBe(mockEnv.OAUTH_TICKET_SECRET);
     expect(service.oauthTicketTtlMinutes).toBe(10);
     expect(service.pendingAccountTtlDays).toBe(7);
+    expect(service.cronSecret).toBeUndefined();
     expect(service.ablyApiKey).toBeUndefined();
     expect(service.ablyChannelPrefix).toBe('nuzulna');
     expect(service.ablyTokenTtlSeconds).toBe(3600);

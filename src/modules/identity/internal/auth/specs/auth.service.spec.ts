@@ -73,12 +73,14 @@ describe('AuthenticationService', () => {
 
     const oauthTicketSecret =
       'test-oauth-ticket-secret-at-least-32-characters-long';
+    const cronSecret = 'test-cron-secret-value-12345';
     const config = {
       verificationOtpTtlMinutes: 15,
       sessionTtlDays: 30,
       oauthTicketSecret,
       oauthTicketTtlMinutes: 10,
       pendingAccountTtlDays: 7,
+      cronSecret,
       isProduction: false,
     } as ConfigurationService;
 
@@ -135,6 +137,8 @@ describe('AuthenticationService', () => {
       createUserSession,
       oauthVerifier,
       oauthTicketSecret,
+      cronSecret,
+      config,
       signAsync,
       withSpanSpy,
       setAttributesSpy,
@@ -1211,6 +1215,35 @@ describe('AuthenticationService', () => {
       purgeStalePendingUsers.mockResolvedValueOnce(0);
       await expect(service.purgeStalePendingAccounts(now)).resolves.toBe(0);
       expect(logSpy).not.toHaveBeenCalled();
+    });
+
+    it('runPurgePendingUsersCron validates CRON_SECRET bearer token and returns deleted_count', async () => {
+      const { service, config, cronSecret, purgeStalePendingUsers } =
+        createSut();
+
+      await expect(service.runPurgePendingUsersCron(undefined)).rejects.toMatchObject(
+        { code: 'INVALID_CRON_SECRET', category: 'UNAUTHORIZED' },
+      );
+      await expect(
+        service.runPurgePendingUsersCron('Bearer wrong-secret-value'),
+      ).rejects.toMatchObject({
+        code: 'INVALID_CRON_SECRET',
+        category: 'UNAUTHORIZED',
+      });
+
+      Object.assign(config, { cronSecret: undefined });
+      await expect(
+        service.runPurgePendingUsersCron(`Bearer ${cronSecret}`),
+      ).rejects.toMatchObject({
+        code: 'INVALID_CRON_SECRET',
+        category: 'UNAUTHORIZED',
+      });
+
+      Object.assign(config, { cronSecret });
+      purgeStalePendingUsers.mockResolvedValueOnce(4);
+      await expect(
+        service.runPurgePendingUsersCron(`Bearer ${cronSecret}`),
+      ).resolves.toEqual({ deleted_count: 4 });
     });
   });
 });
