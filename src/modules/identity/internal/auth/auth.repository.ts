@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma } from '../../../../generated/prisma/client.js';
+import type {
+  account_status,
+  Prisma,
+  user_role_type,
+} from '../../../../generated/prisma/client.js';
 import { parsePrismaError } from '../../../../platform/database/prisma-error.mapper.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { DomainError } from '../../../../shared/errors/index.js';
@@ -21,6 +25,8 @@ import type {
   ReissueVerificationOtpInput,
   ResetPasswordRecord,
   ResetPasswordWithTokenInput,
+  ResolvedGoogleOAuthIdentityRecord,
+  ResolveGoogleOAuthIdentityInput,
   RevokedUserSessionRecord,
   RevokeUserSessionByIdInput,
   RevokeUserSessionInput,
@@ -427,6 +433,148 @@ export class AuthenticationRepository {
     }
   }
 
+  async resolveGoogleOAuthIdentity(
+    input: ResolveGoogleOAuthIdentityInput,
+  ): Promise<ResolvedGoogleOAuthIdentityRecord> {
+    try {
+      const now = input.now ?? new Date();
+
+      const rows = await this.prisma.$queryRaw<OAuthResolutionRow[]>`
+        WITH updated_oauth AS (
+          UPDATE oauth_accounts oa
+          SET provider_email = ${input.email}::citext,
+              last_used_at = ${now}
+          FROM users u
+          WHERE oa.user_id = u.user_id
+            AND oa.provider = ${input.provider}::auth_provider
+            AND oa.provider_account_id = ${input.providerAccountId}
+            AND u.account_status IN (
+              'active'::account_status,
+              'incomplete_profile'::account_status
+            )
+          RETURNING
+            'oauth_updated'::text AS match_type,
+            u.user_id,
+            u.user_name,
+            u.email::text AS email,
+            u.email_verified_at,
+            u.role_type,
+            u.account_status
+        )
+        SELECT * FROM updated_oauth
+        UNION ALL
+        SELECT
+          'oauth_blocked'::text AS match_type,
+          u.user_id,
+          u.user_name,
+          u.email::text AS email,
+          u.email_verified_at,
+          u.role_type,
+          u.account_status
+        FROM oauth_accounts oa
+        JOIN users u ON u.user_id = oa.user_id
+        WHERE oa.provider = ${input.provider}::auth_provider
+          AND oa.provider_account_id = ${input.providerAccountId}
+          AND NOT EXISTS (SELECT 1 FROM updated_oauth)
+        UNION ALL
+        SELECT
+          'email'::text AS match_type,
+          u.user_id,
+          u.user_name,
+          u.email::text AS email,
+          u.email_verified_at,
+          u.role_type,
+          u.account_status
+        FROM users u
+        WHERE u.email = ${input.email}::citext
+          AND NOT EXISTS (SELECT 1 FROM updated_oauth)
+      `;
+
+      const oauthUpdated = rows.find((row) => row.match_type === 'oauth_updated');
+      if (oauthUpdated) {
+        return {
+          outcome: 'authenticated',
+          linked: false,
+          user: toOAuthUserRecord(oauthUpdated),
+        };
+      }
+
+      const oauthBlocked = rows.find((row) => row.match_type === 'oauth_blocked');
+      if (oauthBlocked) {
+        if (oauthBlocked.account_status === AccountStatus.PENDING_VERIFICATION) {
+          throw DomainError.forbidden(
+            'EMAIL_NOT_VERIFIED',
+            'Please verify your email before logging in.',
+          );
+        }
+        throw DomainError.forbidden(
+          'ACCOUNT_UNAVAILABLE',
+          'This account is not allowed to sign in.',
+        );
+      }
+
+      const emailMatch = rows.find((row) => row.match_type === 'email');
+      if (!emailMatch) {
+        return { outcome: 'signup_required' };
+      }
+
+      if (emailMatch.account_status === AccountStatus.PENDING_VERIFICATION) {
+        const deleted = await this.prisma.users.deleteMany({
+          where: {
+            user_id: emailMatch.user_id,
+            account_status: AccountStatus.PENDING_VERIFICATION,
+          },
+        });
+        if (deleted.count !== 1) {
+          throw DomainError.conflict(
+            'EMAIL_ALREADY_EXISTS',
+            'An account with this email already exists.',
+            { field: 'email' },
+          );
+        }
+        return {
+          outcome: 'signup_required',
+          purgedUserId: emailMatch.user_id,
+        };
+      }
+
+      if (
+        emailMatch.account_status === AccountStatus.ACTIVE ||
+        emailMatch.account_status === AccountStatus.INCOMPLETE_PROFILE
+      ) {
+        if (!emailMatch.email_verified_at) {
+          throw DomainError.forbidden(
+            'EMAIL_NOT_VERIFIED',
+            'Please verify your email before logging in.',
+          );
+        }
+
+        await this.prisma.oauth_accounts.create({
+          data: {
+            user_id: emailMatch.user_id,
+            provider: input.provider,
+            provider_account_id: input.providerAccountId,
+            provider_email: input.email,
+            last_used_at: now,
+          },
+        });
+
+        return {
+          outcome: 'authenticated',
+          linked: true,
+          user: toOAuthUserRecord(emailMatch),
+        };
+      }
+
+      throw DomainError.forbidden(
+        'ACCOUNT_UNAVAILABLE',
+        'This account is not allowed to sign in.',
+      );
+    } catch (error: unknown) {
+      mapAuthPersistenceError(error);
+    }
+  }
+
   async findLoginCredentialsByEmail(
     email: string,
   ): Promise<LoginCredentialsRecord | null> {
@@ -716,6 +864,26 @@ export class AuthenticationRepository {
   }
 }
 
+interface OAuthResolutionRow {
+  readonly match_type: 'oauth_updated' | 'oauth_blocked' | 'email';
+  readonly user_id: bigint;
+  readonly user_name: string;
+  readonly email: string;
+  readonly email_verified_at: Date | null;
+  readonly role_type: user_role_type;
+  readonly account_status: account_status;
+}
+
+function toOAuthUserRecord(row: OAuthResolutionRow) {
+  return {
+    user_id: row.user_id,
+    user_name: row.user_name,
+    email: row.email,
+    role_type: row.role_type,
+    account_status: row.account_status,
+  };
+}
+
 function mapAuthPersistenceError(error: unknown): never {
   if (error instanceof DomainError) {
     throw error;
@@ -753,6 +921,25 @@ function mapAuthPersistenceError(error: unknown): never {
         'REGISTRATION_NO_ALREADY_EXISTS',
         'A landlord with this registration number already exists.',
         { field: 'registration_no' },
+      );
+    }
+    if (
+      dbError.target.includes('provider_account_id') ||
+      dbError.target.includes('uq_oauth_provider_sub')
+    ) {
+      throw DomainError.conflict(
+        'OAUTH_IDENTITY_ALREADY_LINKED',
+        'This Google account is already linked to an account.',
+      );
+    }
+    if (
+      dbError.target.includes('uq_oauth_user_provider') ||
+      (dbError.target.includes('user_id') &&
+        dbError.target.includes('provider'))
+    ) {
+      throw DomainError.conflict(
+        'PROVIDER_ALREADY_LINKED',
+        'A different Google account is already linked to this user.',
       );
     }
     throw DomainError.conflict(

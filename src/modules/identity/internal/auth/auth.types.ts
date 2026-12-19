@@ -8,11 +8,13 @@ import type {
   RefreshTokenCookieOptions,
 } from './domain/auth-crypto.js';
 import type {
+  AuthProvider,
   GenderType,
   LandlordOwnerType,
   UserRoleType,
 } from './domain/identity.enums.js';
 import type {
+  GoogleOAuthSignInResponse,
   LoginResponseDto,
   RefreshResponseDto,
   VerifyEmailResponseDto,
@@ -195,6 +197,37 @@ export interface ActiveUserSessionRecord {
 export interface RevokeUserSessionByIdInput {
   readonly userId: bigint;
   readonly sessionId: string;
+}
+
+export interface OAuthUserRecord {
+  readonly user_id: bigint;
+  readonly user_name: string;
+  readonly email: string;
+  readonly role_type: user_role_type;
+  readonly account_status: account_status;
+}
+
+export interface ResolveGoogleOAuthIdentityInput {
+  readonly provider: AuthProvider;
+  readonly providerAccountId: string;
+  readonly email: string;
+  readonly now?: Date | undefined;
+}
+
+export type ResolvedGoogleOAuthIdentityRecord =
+  | {
+      readonly outcome: 'authenticated';
+      readonly linked: boolean;
+      readonly user: OAuthUserRecord;
+    }
+  | {
+      readonly outcome: 'signup_required';
+      readonly purgedUserId?: bigint | undefined;
+    };
+
+export interface GoogleOAuthSignInResult {
+  readonly response: GoogleOAuthSignInResponse;
+  readonly session?: IssuedLoginSession | undefined;
 }
 
 // =========================================================

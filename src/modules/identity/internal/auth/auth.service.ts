@@ -9,6 +9,7 @@ import type { AuthenticatedUser } from '../../public/auth.types.js';
 import { AuthenticationRepository } from './auth.repository.js';
 import type {
   ClearSessionCookieOptions,
+  GoogleOAuthSignInResult,
   IssuedLoginSession,
   IssueLoginSessionInput,
   JwtAccessClaims,
@@ -32,13 +33,22 @@ import {
   verifyPassword,
   extractEgyptianNationalIdDetails,
 } from './domain/auth-crypto.js';
+import {
+  issueOAuthNonce,
+  issueOAuthSignupTicket,
+  verifyOAuthNonce,
+} from './domain/oauth-tokens.js';
 import { AccountStatus, UserRoleType } from './domain/identity.enums.js';
 import {
   type ChangePasswordDto,
   type ForgotPasswordDto,
+  type GoogleOAuthSignInDto,
+  GoogleOAuthAuthenticatedResponseDto,
+  GoogleOAuthSignupRequiredResponseDto,
   ListSessionsResponseDto,
   type LoginDto,
   LoginResponseDto,
+  OAuthNonceResponseDto,
   RefreshResponseDto,
   type RegisterDto,
   type RegisterLandlordDto,
@@ -50,6 +60,10 @@ import {
   type VerifyEmailDto,
   VerifyEmailResponseDto,
 } from './dto/auth.dto.js';
+import {
+  OAUTH_IDENTITY_VERIFIER,
+  type OAuthIdentityVerifierPort,
+} from './ports/oauth-identity-verifier.port.js';
 import {
   VERIFICATION_EMAIL_PORT,
   type VerificationEmailPort,
@@ -70,6 +84,8 @@ export class AuthenticationService {
     private readonly verificationEmail: VerificationEmailPort,
     @Inject(JwtService)
     private readonly jwtService: JwtService,
+    @Inject(OAUTH_IDENTITY_VERIFIER)
+    private readonly oauthVerifier: OAuthIdentityVerifierPort,
   ) {}
 
   async register(dto: RegisterDto): Promise<RegisterResponseDto> {
@@ -556,6 +572,119 @@ export class AuthenticationService {
         session: issuedSession,
       };
     });
+  }
+
+  issueOAuthNonce(): OAuthNonceResponseDto {
+    const issued = issueOAuthNonce(this.config.oauthTicketSecret);
+    return OAuthNonceResponseDto.create({
+      nonce: issued.nonce,
+      expires_at: issued.expiresAt.toISOString(),
+    } satisfies OAuthNonceResponseDto);
+  }
+
+  async signInWithGoogle(
+    dto: GoogleOAuthSignInDto,
+    context?: RequestSessionContext,
+  ): Promise<GoogleOAuthSignInResult> {
+    return this.tracing.withSpan(
+      'AuthenticationService.signInWithGoogle',
+      async () => {
+        this.tracing.setAttributes({
+          'auth.flow': 'google_oauth',
+        });
+
+        verifyOAuthNonce(dto.nonce, this.config.oauthTicketSecret);
+
+        const identity = await this.oauthVerifier.verifyGoogleIdToken({
+          idToken: dto.id_token,
+          expectedNonce: dto.nonce,
+        });
+
+        const resolved = await this.repository.resolveGoogleOAuthIdentity({
+          provider: identity.provider,
+          providerAccountId: identity.providerAccountId,
+          email: identity.email,
+        });
+
+        if (resolved.outcome === 'authenticated') {
+          const issuedSession = await this.issueLoginSession({
+            userId: resolved.user.user_id,
+            roleType: resolved.user.role_type,
+            userAgent: context?.userAgent,
+            ipAddress: context?.ipAddress,
+          });
+
+          this.logger.log(
+            {
+              provider: identity.provider,
+              userId: resolved.user.user_id.toString(),
+              outcome: resolved.linked ? 'auto_linked_login' : 'login',
+            },
+            'User authenticated with Google OAuth',
+          );
+
+          return {
+            response: GoogleOAuthAuthenticatedResponseDto.create({
+              status: 'authenticated',
+              access_token: issuedSession.accessToken,
+              user: {
+                user_id: resolved.user.user_id.toString(),
+                user_name: resolved.user.user_name,
+                email: resolved.user.email,
+                role_type: resolved.user.role_type,
+                account_status: resolved.user.account_status,
+              },
+              logged_in_at: new Date().toISOString(),
+            } satisfies GoogleOAuthAuthenticatedResponseDto),
+            session: issuedSession,
+          };
+        }
+
+        if (resolved.purgedUserId !== undefined) {
+          this.logger.warn(
+            {
+              provider: identity.provider,
+              purgedUserId: resolved.purgedUserId.toString(),
+              outcome: 'purged_squatter',
+            },
+            'Purged unverified pending account during verified Google sign-in',
+          );
+        }
+
+        const issuedTicket = issueOAuthSignupTicket(
+          {
+            provider: identity.provider,
+            sub: identity.providerAccountId,
+            email: identity.email,
+            name: identity.name,
+            picture: identity.picture,
+          },
+          this.config.oauthTicketSecret,
+          this.config.oauthTicketTtlMinutes,
+        );
+
+        this.logger.log(
+          {
+            provider: identity.provider,
+            outcome: 'signup_required',
+          },
+          'Google OAuth requires signup completion',
+        );
+
+        return {
+          response: GoogleOAuthSignupRequiredResponseDto.create({
+            status: 'signup_required',
+            signup_ticket: issuedTicket.ticket,
+            expires_at: issuedTicket.expiresAt.toISOString(),
+            prefill: {
+              email: identity.email,
+              name: identity.name ?? null,
+              picture: identity.picture ?? null,
+            },
+          } satisfies GoogleOAuthSignupRequiredResponseDto),
+        };
+      },
+    );
   }
 
   private async verifyCredentials(

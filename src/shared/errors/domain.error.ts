@@ -5,7 +5,8 @@ export type DomainErrorCategory =
   | 'CONFLICT'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
-  | 'INTERNAL';
+  | 'INTERNAL'
+  | 'SERVICE_UNAVAILABLE';
 
 export interface DomainErrorPayload {
   readonly code: string;
@@ -105,5 +106,18 @@ export class DomainError extends Error {
     metadata?: Record<string, unknown>,
   ): DomainError {
     return new DomainError({ code, message, category: 'INTERNAL', metadata });
+  }
+
+  static serviceUnavailable(
+    code: string,
+    message: string,
+    metadata?: Record<string, unknown>,
+  ): DomainError {
+    return new DomainError({
+      code,
+      message,
+      category: 'SERVICE_UNAVAILABLE',
+      metadata,
+    });
   }
 }

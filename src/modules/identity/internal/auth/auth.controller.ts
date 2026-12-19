@@ -14,10 +14,12 @@ import {
 import {
   ApiBearerAuth,
   ApiBody,
+  ApiExtraModels,
   ApiOperation,
   ApiParam,
   ApiResponse,
   ApiTags,
+  getSchemaPath,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import {
@@ -41,9 +43,14 @@ import {
 import {
   ChangePasswordDto,
   ForgotPasswordDto,
+  GoogleOAuthAuthenticatedResponseDto,
+  GoogleOAuthSignInDto,
+  type GoogleOAuthSignInResponse,
+  GoogleOAuthSignupRequiredResponseDto,
   ListSessionsResponseDto,
   LoginDto,
   LoginResponseDto,
+  OAuthNonceResponseDto,
   OptionalSessionBodySchema,
   RefreshResponseDto,
   RegisterDto,
@@ -188,6 +195,85 @@ export class AuthenticationController {
     });
 
     this.attachSessionCookies(res, result.session);
+    return result.response;
+  }
+
+  @Public()
+  @ThrottleAuthMutation()
+  @Get('auth/oauth/nonce')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Issue a short-lived signed nonce for Google OAuth Sign-In',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: OAuthNonceResponseDto,
+    description: 'Signed OAuth nonce JWT and expiration timestamp',
+  })
+  getOAuthNonce(): OAuthNonceResponseDto {
+    return this.service.issueOAuthNonce();
+  }
+
+  @Public()
+  @ThrottleStrictAuth()
+  @Post('auth/oauth/google')
+  @HttpCode(HttpStatus.OK)
+  @ApiExtraModels(
+    GoogleOAuthAuthenticatedResponseDto,
+    GoogleOAuthSignupRequiredResponseDto,
+  )
+  @ApiOperation({
+    summary: 'Sign in or initiate signup using a Google ID token',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(GoogleOAuthAuthenticatedResponseDto) },
+        { $ref: getSchemaPath(GoogleOAuthSignupRequiredResponseDto) },
+      ],
+    },
+    description:
+      'Returns authenticated with session cookies, or signup_required with a short-lived signup ticket',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Request validation failed',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Invalid or expired Google ID token or nonce',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Account unavailable or email not verified',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Google OAuth provider is not configured',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'A different Google account is already linked to this user',
+  })
+  @ApiResponse({
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    description: 'Google authentication service is temporarily unavailable',
+  })
+  async signInWithGoogle(
+    @Body() dto: GoogleOAuthSignInDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<GoogleOAuthSignInResponse> {
+    const result = await this.service.signInWithGoogle(dto, {
+      userAgent: req.get('user-agent'),
+      ipAddress: req.ip,
+    });
+
+    if (result.session) {
+      this.attachSessionCookies(res, result.session);
+    }
+
     return result.response;
   }
 
