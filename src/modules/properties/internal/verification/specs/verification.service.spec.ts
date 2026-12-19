@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Logger } from 'nestjs-pino';
+import type { NotificationEventPublisher } from '../../../../../platform/notifications/notification-event.publisher.js';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
 import type { VerificationRepository } from '../verification.repository.js';
 import { VerificationService } from '../verification.service.js';
@@ -102,12 +103,17 @@ function createSut() {
     warn: vi.fn(),
   } as unknown as Logger;
 
+  const notificationEventsMock = {
+    publish: vi.fn().mockResolvedValue(undefined),
+  };
+
   const service = new VerificationService(
     repositoryMock as unknown as VerificationRepository,
     logger,
+    notificationEventsMock as unknown as NotificationEventPublisher,
   );
 
-  return { service, repositoryMock };
+  return { service, repositoryMock, notificationEventsMock };
 }
 
 describe('VerificationService (landlord & request lifecycle)', () => {
