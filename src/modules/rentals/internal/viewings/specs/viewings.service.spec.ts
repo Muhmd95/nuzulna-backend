@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Logger } from 'nestjs-pino';
+import { NOTIFICATION_EVENTS } from '../../../../../platform/notifications/notification-events.types.js';
+import type { NotificationEventPublisher } from '../../../../../platform/notifications/notification-event.publisher.js';
 import type { IdentityFacade } from '../../../../identity/identity.facade.js';
 import type { AuthenticatedUser } from '../../../../identity/public/auth.types.js';
 import type { PropertiesFacade } from '../../../../properties/properties.facade.js';
@@ -151,11 +153,16 @@ function createSut() {
     error: vi.fn(),
   };
 
+  const notificationEventsMock = {
+    publish: vi.fn().mockResolvedValue(undefined),
+  };
+
   const service = new ViewingsService(
     repositoryMock as unknown as ViewingsRepository,
     propertiesFacadeMock as unknown as PropertiesFacade,
     identityFacadeMock as unknown as IdentityFacade,
     loggerMock as unknown as Logger,
+    notificationEventsMock as unknown as NotificationEventPublisher,
   );
 
   return {
@@ -163,12 +170,13 @@ function createSut() {
     fakeTx,
     repositoryMock,
     propertiesFacadeMock,
+    notificationEventsMock,
   };
 }
 
 describe('ViewingsService', () => {
   it('requests a viewing only when caller owns application in pending or landlord_approved status', async () => {
-    const { service, repositoryMock } = createSut();
+    const { service, repositoryMock, notificationEventsMock } = createSut();
 
     repositoryMock.findApplicationForViewing.mockResolvedValueOnce({
       id: 77n,
@@ -211,6 +219,13 @@ describe('ViewingsService', () => {
     });
 
     expect(res.request_id).toBe('101');
+    expect(notificationEventsMock.publish).toHaveBeenCalledWith(
+      NOTIFICATION_EVENTS.VIEWING_REQUESTED,
+      {
+        viewingId: '101',
+        landlordId: '20',
+      },
+    );
     expect(res.listing?.street_address).toBe('10 Nile St');
     expect(res.applicant?.display_name).toBe('Omar Hassan');
   });

@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
+import { NOTIFICATION_EVENTS } from '../../../../platform/notifications/notification-events.types.js';
+import { NotificationEventPublisher } from '../../../../platform/notifications/notification-event.publisher.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import { IdentityFacade } from '../../../identity/identity.facade.js';
 import type {
@@ -57,6 +59,8 @@ export class RentalApplicationsService {
     private readonly viewingsService: ViewingsService,
     @Inject(Logger)
     private readonly logger: Logger,
+    @Inject(NotificationEventPublisher)
+    private readonly notificationEvents: NotificationEventPublisher,
   ) {}
 
   // =========================================================
@@ -118,6 +122,15 @@ export class RentalApplicationsService {
         userId: actor.userId,
       },
       'Rental application submitted',
+    );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.APPLICATION_SUBMITTED,
+      {
+        applicationId: created.id.toString(),
+        landlordId: listing.landlordId,
+        listingTitle: created.listings.title,
+      },
     );
 
     return toApplicationResponse(
@@ -197,6 +210,15 @@ export class RentalApplicationsService {
         assignmentId: closed.assignment_id?.toString() ?? null,
       },
       'Rental application withdrawn',
+    );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.APPLICATION_WITHDRAWN,
+      {
+        applicationId: withdrawn.id.toString(),
+        landlordId: withdrawn.listings.apartments.landlord_id.toString(),
+        listingTitle: withdrawn.listings.title,
+      },
     );
 
     return toApplicationResponse(
@@ -325,6 +347,14 @@ export class RentalApplicationsService {
       'Rental application assigned to office staff',
     );
 
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.APPLICATION_ASSIGNED,
+      {
+        applicationId: assigned.id.toString(),
+        staffId: dto.staff_id,
+      },
+    );
+
     return toApplicationResponse(
       assigned,
       applicantsById.get(assigned.user_id.toString()) ?? null,
@@ -417,6 +447,17 @@ export class RentalApplicationsService {
       'Rental application approved and active contract created',
     );
 
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.CONTRACT_CONFIRMED,
+      {
+        contractId: contract.id.toString(),
+        tenantUserId: application.user_id.toString(),
+        landlordId:
+          contract.rental_applications.listings.apartments.landlord_id.toString(),
+        listingTitle: application.listings.title,
+      },
+    );
+
     return StaffApproveApplicationResponseDto.create({
       application: toApplicationResponse(application, applicant),
       contract: this.contractsService.formatContractDetailResponse(
@@ -461,6 +502,20 @@ export class RentalApplicationsService {
         assignmentId: closed.assignment_id?.toString() ?? null,
       },
       'Rental application refused during final review',
+    );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.APPLICATION_REFUSED,
+      {
+        applicationId: refused.id.toString(),
+        recipientUserIds: [
+          refused.user_id.toString(),
+          refused.listings.apartments.landlord_id.toString(),
+        ],
+        refusedBy: 'staff',
+        listingTitle: refused.listings.title,
+        ...(dto.note !== undefined ? { note: dto.note } : {}),
+      },
     );
 
     return toApplicationResponse(
@@ -571,6 +626,28 @@ export class RentalApplicationsService {
       },
       `Landlord updated application status to ${nextStatus}`,
     );
+
+    if (nextStatus === 'landlord_approved') {
+      await this.notificationEvents.publish(
+        NOTIFICATION_EVENTS.APPLICATION_LANDLORD_APPROVED,
+        {
+          applicationId: updated.id.toString(),
+          tenantUserId: updated.user_id.toString(),
+          listingTitle: updated.listings.title,
+        },
+      );
+    } else {
+      await this.notificationEvents.publish(
+        NOTIFICATION_EVENTS.APPLICATION_REFUSED,
+        {
+          applicationId: updated.id.toString(),
+          recipientUserIds: [updated.user_id.toString()],
+          refusedBy: 'landlord',
+          listingTitle: updated.listings.title,
+          ...(dto.note !== undefined ? { note: dto.note } : {}),
+        },
+      );
+    }
 
     return toApplicationResponse(
       updated,

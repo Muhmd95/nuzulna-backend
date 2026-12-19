@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
 import type { Prisma } from '../../../../generated/prisma/client.js';
+import { NOTIFICATION_EVENTS } from '../../../../platform/notifications/notification-events.types.js';
+import { NotificationEventPublisher } from '../../../../platform/notifications/notification-event.publisher.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import { IdentityFacade } from '../../../identity/identity.facade.js';
 import type {
@@ -42,6 +44,8 @@ export class ViewingsService {
     private readonly identityFacade: IdentityFacade,
     @Inject(Logger)
     private readonly logger: Logger,
+    @Inject(NotificationEventPublisher)
+    private readonly notificationEvents: NotificationEventPublisher,
   ) {}
 
   // =========================================================
@@ -90,6 +94,15 @@ export class ViewingsService {
         userId: actor.userId,
       },
       'Viewing request submitted',
+    );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.VIEWING_REQUESTED,
+      {
+        viewingId: created.id.toString(),
+        landlordId:
+          created.rental_applications.listings.apartments.landlord_id.toString(),
+      },
     );
 
     return this.toHydratedResponse(created);
@@ -151,11 +164,22 @@ export class ViewingsService {
       'Viewing request cancelled',
     );
 
-    return this.loadAndHydrateViewing(
+    const { response, viewing } = await this.loadAndHydrateViewingWithRecord(
       requestId,
       closed.user_id.toString(),
       closed.listing_id.toString(),
     );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.VIEWING_CANCELLED,
+      {
+        viewingId: viewing.id.toString(),
+        landlordId:
+          viewing.rental_applications.listings.apartments.landlord_id.toString(),
+      },
+    );
+
+    return response;
   }
 
   // =========================================================
@@ -254,6 +278,14 @@ export class ViewingsService {
       'Viewing request assigned to office staff',
     );
 
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.VIEWING_ASSIGNED,
+      {
+        viewingId: requestIdRaw,
+        staffId: dto.staff_id,
+      },
+    );
+
     return this.loadAndHydrateViewing(
       requestId,
       assignedResult.user_id.toString(),
@@ -322,6 +354,17 @@ export class ViewingsService {
       'Viewing appointment scheduled',
     );
 
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.VIEWING_SCHEDULED,
+      {
+        viewingId: scheduled.id.toString(),
+        tenantUserId: scheduled.rental_applications.user_id.toString(),
+        landlordId:
+          scheduled.rental_applications.listings.apartments.landlord_id.toString(),
+        scheduledStart: scheduledStart.toISOString(),
+      },
+    );
+
     return this.toHydratedResponse(scheduled);
   }
 
@@ -352,11 +395,24 @@ export class ViewingsService {
       'Viewing appointment outcome recorded',
     );
 
-    return this.loadAndHydrateViewing(
+    const { response, viewing } = await this.loadAndHydrateViewingWithRecord(
       requestId,
       closed.user_id.toString(),
       closed.listing_id.toString(),
     );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.VIEWING_OUTCOME_RECORDED,
+      {
+        viewingId: viewing.id.toString(),
+        tenantUserId: viewing.rental_applications.user_id.toString(),
+        landlordId:
+          viewing.rental_applications.listings.apartments.landlord_id.toString(),
+        outcome: dto.outcome,
+      },
+    );
+
+    return response;
   }
 
   async staffRefuse(
@@ -385,11 +441,23 @@ export class ViewingsService {
       'Viewing request refused by staff',
     );
 
-    return this.loadAndHydrateViewing(
+    const { response, viewing } = await this.loadAndHydrateViewingWithRecord(
       requestId,
       closed.user_id.toString(),
       closed.listing_id.toString(),
     );
+
+    await this.notificationEvents.publish(NOTIFICATION_EVENTS.VIEWING_REFUSED, {
+      viewingId: viewing.id.toString(),
+      recipientUserIds: [
+        viewing.rental_applications.user_id.toString(),
+        viewing.rental_applications.listings.apartments.landlord_id.toString(),
+      ],
+      refusedBy: 'staff',
+      ...(dto.note !== undefined ? { note: dto.note } : {}),
+    });
+
+    return response;
   }
 
   // =========================================================
@@ -458,6 +526,26 @@ export class ViewingsService {
       `Landlord updated viewing request status to ${nextStatus}`,
     );
 
+    if (nextStatus === 'landlord_approved') {
+      await this.notificationEvents.publish(
+        NOTIFICATION_EVENTS.VIEWING_LANDLORD_APPROVED,
+        {
+          viewingId: updated.id.toString(),
+          tenantUserId: updated.rental_applications.user_id.toString(),
+        },
+      );
+    } else {
+      await this.notificationEvents.publish(
+        NOTIFICATION_EVENTS.VIEWING_REFUSED,
+        {
+          viewingId: updated.id.toString(),
+          recipientUserIds: [updated.rental_applications.user_id.toString()],
+          refusedBy: 'landlord',
+          ...(dto.note !== undefined ? { note: dto.note } : {}),
+        },
+      );
+    }
+
     return this.toHydratedResponse(updated);
   }
 
@@ -466,6 +554,22 @@ export class ViewingsService {
     userId: string,
     listingId: string,
   ): Promise<ViewingRequestResponseDto> {
+    const { response } = await this.loadAndHydrateViewingWithRecord(
+      requestId,
+      userId,
+      listingId,
+    );
+    return response;
+  }
+
+  private async loadAndHydrateViewingWithRecord(
+    requestId: bigint,
+    userId: string,
+    listingId: string,
+  ): Promise<{
+    readonly response: ViewingRequestResponseDto;
+    readonly viewing: ViewingRequestRecord;
+  }> {
     const [viewing, applicantsById, listingsById] = await Promise.all([
       this.repository.findViewingById(requestId),
       this.identityFacade.getPublicUserSummaries([userId]),
@@ -478,11 +582,14 @@ export class ViewingsService {
       );
     }
 
-    return toViewingResponse(
+    return {
       viewing,
-      applicantsById.get(userId) ?? null,
-      listingsById.get(listingId) ?? null,
-    );
+      response: toViewingResponse(
+        viewing,
+        applicantsById.get(userId) ?? null,
+        listingsById.get(listingId) ?? null,
+      ),
+    };
   }
 
   private async toHydratedResponse(
