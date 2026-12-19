@@ -275,6 +275,21 @@ Table moderators {
   staff_assignments staff_assignments [not null]
 }
 
+Table notifications {
+  notification_id BigInt [pk, increment]
+  user_id BigInt [not null]
+  notification_type notification_type [not null]
+  title String [not null]
+  body String [not null]
+  related_type notification_related_type
+  related_id BigInt
+  created_at DateTime [default: `now()`, not null]
+  read_at DateTime
+  users users [not null]
+
+  Note: 'This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.'
+}
+
 Table oauth_accounts {
   oauth_id BigInt [pk, increment]
   user_id BigInt [not null]
@@ -505,6 +520,7 @@ Table users {
   housing_wanted_posts housing_wanted_posts [not null]
   landlords landlords
   moderators moderators
+  notifications notifications [not null]
   oauth_accounts oauth_accounts [not null]
   person_reviews person_reviews [not null]
   profiles profiles
@@ -738,6 +754,54 @@ Enum listing_status {
   archived
 }
 
+Enum notification_related_type {
+  rental_application
+  viewing_request
+  contract
+  extension_request
+  accommodation_proposal
+  verification_request
+  property_review
+  person_review
+  staff_assignment
+}
+
+Enum notification_type {
+  application_submitted
+  application_withdrawn
+  application_landlord_approved
+  application_refused
+  application_assigned
+  viewing_requested
+  viewing_cancelled
+  viewing_landlord_approved
+  viewing_refused
+  viewing_assigned
+  viewing_scheduled
+  viewing_outcome_recorded
+  contract_confirmed
+  contract_completed
+  review_unlocked
+  contract_cancelled
+  extension_submitted
+  extension_withdrawn
+  extension_landlord_approved
+  extension_approved
+  extension_refused
+  extension_assigned
+  proposal_created
+  proposal_withdrawn
+  verification_assigned
+  verification_approved
+  verification_rejected
+  property_review_received
+  person_review_received
+  assignment_updated
+  assignment_cancelled
+  assignment_declined
+  assignment_no_show
+}
+
 Enum payment_frequency {
   monthly
   quarterly
@@ -859,6 +923,8 @@ Ref: listings.apartment_id > apartments.id [delete: Cascade]
 Ref: listings.(apartment_id, room_number) > rooms.(apartment_id, room_number) [delete: Cascade]
 
 Ref: moderators.moderator_id - users.user_id [delete: Cascade]
+
+Ref: notifications.user_id > users.user_id [delete: Cascade]
 
 Ref: oauth_accounts.user_id > users.user_id [delete: Cascade]
 
