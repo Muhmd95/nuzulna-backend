@@ -196,7 +196,8 @@ export function toNotificationItemResponse(
     title: record.title,
     body: record.body,
     related_type: record.related_type,
-    related_id: record.related_id !== null ? record.related_id.toString() : null,
+    related_id:
+      record.related_id !== null ? record.related_id.toString() : null,
     created_at: record.created_at.toISOString(),
     read_at: record.read_at ? record.read_at.toISOString() : null,
   } satisfies NotificationItemResponseDto);

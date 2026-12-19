@@ -7,7 +7,8 @@ import { NotificationEventPublisher } from './notification-event.publisher.js';
 describe('NotificationEventPublisher', () => {
   it('awaits emitAsync with the event name and payload', async () => {
     const emitAsync = vi.fn().mockResolvedValue([]);
-    const logger = { error: vi.fn() } as unknown as Logger;
+    const error = vi.fn();
+    const logger = { error } as unknown as Logger;
     const publisher = new NotificationEventPublisher(
       { emitAsync } as unknown as EventEmitter2,
       logger,
@@ -24,13 +25,14 @@ describe('NotificationEventPublisher', () => {
       NOTIFICATION_EVENTS.APPLICATION_SUBMITTED,
       payload,
     );
-    expect(logger.error).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
   });
 
   it('catches and logs listener failures without rethrowing', async () => {
     const err = new Error('DB blip');
     const emitAsync = vi.fn().mockRejectedValue(err);
-    const logger = { error: vi.fn() } as unknown as Logger;
+    const error = vi.fn();
+    const logger = { error } as unknown as Logger;
     const publisher = new NotificationEventPublisher(
       { emitAsync } as unknown as EventEmitter2,
       logger,
@@ -44,7 +46,7 @@ describe('NotificationEventPublisher', () => {
       }),
     ).resolves.toBeUndefined();
 
-    expect(logger.error).toHaveBeenCalledWith(
+    expect(error).toHaveBeenCalledWith(
       { err, event: NOTIFICATION_EVENTS.PROPOSAL_CREATED },
       'Failed to handle notification domain event',
     );

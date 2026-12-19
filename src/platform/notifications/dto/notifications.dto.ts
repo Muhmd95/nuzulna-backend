@@ -117,9 +117,7 @@ export const RealtimeTokenRequestSchema = z.object({
     .int()
     .positive()
     .describe('Unix timestamp in milliseconds when the request was signed'),
-  capability: z
-    .string()
-    .describe('JSON-encoded Ably channel capability grant'),
+  capability: z.string().describe('JSON-encoded Ably channel capability grant'),
   clientId: z.string().describe('Authenticated user client identifier'),
   nonce: z.string().describe('Unique request nonce'),
   mac: z.string().describe('HMAC signature validating the token request'),

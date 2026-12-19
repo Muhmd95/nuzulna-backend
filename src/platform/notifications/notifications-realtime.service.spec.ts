@@ -51,12 +51,17 @@ function makeConfig(overrides: Partial<ConfigurationService> = {}) {
 }
 
 function makeLogger() {
+  const log = vi.fn();
+  const debug = vi.fn();
+  const warn = vi.fn();
+  const error = vi.fn();
   return {
-    log: vi.fn(),
-    debug: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-  } as unknown as Logger;
+    log,
+    debug,
+    warn,
+    error,
+    logger: { log, debug, warn, error } as unknown as Logger,
+  };
 }
 
 const sampleNotification: NotificationItemResponseDto = {
@@ -74,7 +79,7 @@ describe('NotificationsRealtimeService', () => {
   it('builds private per-user channel names using configured prefix', () => {
     const service = new NotificationsRealtimeService(
       makeConfig({ ablyChannelPrefix: 'nuzulna-dev' }),
-      makeLogger(),
+      makeLogger().logger,
     );
     expect(service.buildUserChannel('42')).toBe(
       'nuzulna-dev:notifications:user:42',
@@ -84,7 +89,7 @@ describe('NotificationsRealtimeService', () => {
   it('throws 503 DomainError when minting a token without ABLY_API_KEY', async () => {
     const service = new NotificationsRealtimeService(
       makeConfig({ isAblyConfigured: false, ablyApiKey: undefined }),
-      makeLogger(),
+      makeLogger().logger,
     );
 
     await expect(service.createTokenRequest('7')).rejects.toMatchObject({
@@ -100,7 +105,7 @@ describe('NotificationsRealtimeService', () => {
     createTokenRequestMock.mockClear();
     const service = new NotificationsRealtimeService(
       makeConfig(),
-      makeLogger(),
+      makeLogger().logger,
     );
 
     const response = await service.createTokenRequest('7');
@@ -121,7 +126,7 @@ describe('NotificationsRealtimeService', () => {
 
   it('skips publishing gracefully when ABLY_API_KEY is unset and warns in production', async () => {
     publishMock.mockClear();
-    const logger = makeLogger();
+    const { logger, warn } = makeLogger();
     const service = new NotificationsRealtimeService(
       makeConfig({
         isAblyConfigured: false,
@@ -138,13 +143,13 @@ describe('NotificationsRealtimeService', () => {
     });
 
     expect(publishMock).not.toHaveBeenCalled();
-    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('publishes all 3 realtime event types and isolates Ably errors', async () => {
     publishMock.mockClear();
     channelsGetMock.mockClear();
-    const logger = makeLogger();
+    const { logger, error } = makeLogger();
     const service = new NotificationsRealtimeService(makeConfig(), logger);
 
     await service.publishNotificationCreated('7', sampleNotification);
@@ -177,6 +182,6 @@ describe('NotificationsRealtimeService', () => {
     await expect(
       service.publishNotificationCreated('7', sampleNotification),
     ).resolves.toBeUndefined();
-    expect(logger.error).toHaveBeenCalled();
+    expect(error).toHaveBeenCalled();
   });
 });
