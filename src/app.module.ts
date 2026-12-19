@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ConfigurationModule } from './platform/configuration/configuration.module.js';
@@ -28,6 +29,7 @@ import { AdminModule } from './modules/admin/admin.module.js';
 
 @Module({
   imports: [
+    ScheduleModule.forRoot(),
     ConfigurationModule,
     DatabaseModule,
     PlatformHttpModule,

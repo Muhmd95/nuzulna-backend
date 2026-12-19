@@ -49,6 +49,7 @@ describe('AuthenticationService', () => {
     const findLinkedOAuthAccounts = vi.fn();
     const linkOAuthAccount = vi.fn();
     const unlinkOAuthAccount = vi.fn();
+    const purgeStalePendingUsers = vi.fn();
     const createUserSession = vi.fn().mockResolvedValue(undefined);
     const repository = {
       createRegisteredUser,
@@ -66,6 +67,7 @@ describe('AuthenticationService', () => {
       findLinkedOAuthAccounts,
       linkOAuthAccount,
       unlinkOAuthAccount,
+      purgeStalePendingUsers,
       createUserSession,
     } as unknown as AuthenticationRepository;
 
@@ -76,6 +78,7 @@ describe('AuthenticationService', () => {
       sessionTtlDays: 30,
       oauthTicketSecret,
       oauthTicketTtlMinutes: 10,
+      pendingAccountTtlDays: 7,
       isProduction: false,
     } as ConfigurationService;
 
@@ -128,6 +131,7 @@ describe('AuthenticationService', () => {
       findLinkedOAuthAccounts,
       linkOAuthAccount,
       unlinkOAuthAccount,
+      purgeStalePendingUsers,
       createUserSession,
       oauthVerifier,
       oauthTicketSecret,
@@ -1184,6 +1188,29 @@ describe('AuthenticationService', () => {
         userId: 101n,
         provider: AuthProvider.GOOGLE,
       });
+    });
+
+    it('T8: purges stale pending_verification accounts using configured TTL cutoff and logs when deletedCount > 0', async () => {
+      const { service, purgeStalePendingUsers, logSpy } = createSut();
+      const now = new Date('2026-12-19T03:00:00.000Z');
+      const expectedCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+      purgeStalePendingUsers.mockResolvedValueOnce(3);
+      await expect(service.purgeStalePendingAccounts(now)).resolves.toBe(3);
+      expect(purgeStalePendingUsers).toHaveBeenCalledWith(expectedCutoff);
+      expect(logSpy).toHaveBeenCalledWith(
+        {
+          deletedCount: 3,
+          cutoff: expectedCutoff.toISOString(),
+          ttlDays: 7,
+        },
+        'Purged stale pending_verification accounts',
+      );
+
+      logSpy.mockClear();
+      purgeStalePendingUsers.mockResolvedValueOnce(0);
+      await expect(service.purgeStalePendingAccounts(now)).resolves.toBe(0);
+      expect(logSpy).not.toHaveBeenCalled();
     });
   });
 });

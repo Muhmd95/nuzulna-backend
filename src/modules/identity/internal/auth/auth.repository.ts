@@ -492,6 +492,16 @@ export class AuthenticationRepository {
     }
   }
 
+  async purgeStalePendingUsers(cutoff: Date): Promise<number> {
+    const result = await this.prisma.users.deleteMany({
+      where: {
+        account_status: AccountStatus.PENDING_VERIFICATION,
+        created_at: { lt: cutoff },
+      },
+    });
+    return result.count;
+  }
+
   async resolveGoogleOAuthIdentity(
     input: ResolveGoogleOAuthIdentityInput,
   ): Promise<ResolvedGoogleOAuthIdentityRecord> {

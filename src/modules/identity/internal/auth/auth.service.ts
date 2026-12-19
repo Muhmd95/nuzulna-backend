@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { Logger } from 'nestjs-pino';
 import { ConfigurationService } from '../../../../platform/configuration/configuration.service.js';
 import { TracingService } from '../../../../platform/telemetry/tracing.service.js';
@@ -1024,6 +1025,28 @@ export class AuthenticationService {
       'User password changed; active sessions revoked',
     );
     return this.getClearSessionCookieOptions();
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    name: 'purge-stale-pending-accounts',
+  })
+  async purgeStalePendingAccounts(now: Date = new Date()): Promise<number> {
+    const ttlDays = this.config.pendingAccountTtlDays;
+    const cutoff = new Date(now.getTime() - ttlDays * 24 * 60 * 60 * 1000);
+    const deletedCount = await this.repository.purgeStalePendingUsers(cutoff);
+
+    if (deletedCount > 0) {
+      this.logger.log(
+        {
+          deletedCount,
+          cutoff: cutoff.toISOString(),
+          ttlDays,
+        },
+        'Purged stale pending_verification accounts',
+      );
+    }
+
+    return deletedCount;
   }
 }
 

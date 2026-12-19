@@ -795,4 +795,108 @@ describe('AuthenticationRepository Google OAuth resolution (Neon PostgreSQL)', (
       expect(await repo.findLinkedOAuthAccounts(user.user_id)).toEqual([]);
     });
   });
+
+  it('T8 & Case 22: purges stale pending_verification accounts with cascades and leaves recent/active accounts untouched', async () => {
+    await inRolledBackTx(async (repo, tx) => {
+      const now = Date.now();
+      const tenDaysAgo = new Date(now - 10 * 24 * 60 * 60 * 1000);
+      const oneDayAgo = new Date(now - 1 * 24 * 60 * 60 * 1000);
+      const thirtyDaysAgo = new Date(now - 30 * 24 * 60 * 60 * 1000);
+      const cutoff = new Date(now - 7 * 24 * 60 * 60 * 1000);
+      const passwordHash = await hashPassword('Password123!');
+
+      const staleSuffix = unique('purge_stale');
+      const staleEmail = `${staleSuffix}@example.test`;
+      const staleUser = await tx.users.create({
+        data: {
+          user_name: staleSuffix,
+          email: staleEmail,
+          national_id: uniqueNationalId(),
+          role_type: 'landlord',
+          account_status: 'pending_verification',
+          created_at: tenDaysAgo,
+          user_credentials: { create: { password_hash: passwordHash } },
+          verification_tokens: {
+            create: {
+              token_id: randomUUID(),
+              target_email: staleEmail,
+              purpose: 'account_email',
+              code_hash: hashSha256Hex('123456'),
+              expires_at: new Date(now + 15 * 60 * 1000),
+            },
+          },
+          landlords: {
+            create: {
+              owner_type: 'individual',
+              business_phone: '01012345678',
+            },
+          },
+        },
+        select: { user_id: true },
+      });
+
+      const recentSuffix = unique('purge_recent');
+      const recentPending = await tx.users.create({
+        data: {
+          user_name: recentSuffix,
+          email: `${recentSuffix}@example.test`,
+          national_id: uniqueNationalId(),
+          account_status: 'pending_verification',
+          created_at: oneDayAgo,
+        },
+        select: { user_id: true },
+      });
+
+      const activeSuffix = unique('purge_active');
+      const oldActive = await tx.users.create({
+        data: {
+          user_name: activeSuffix,
+          email: `${activeSuffix}@example.test`,
+          national_id: uniqueNationalId(),
+          email_verified_at: thirtyDaysAgo,
+          account_status: 'active',
+          created_at: thirtyDaysAgo,
+        },
+        select: { user_id: true },
+      });
+
+      const deletedCount = await repo.purgeStalePendingUsers(cutoff);
+      expect(deletedCount).toBeGreaterThanOrEqual(1);
+
+      expect(
+        await tx.users.findUnique({ where: { user_id: staleUser.user_id } }),
+      ).toBeNull();
+      expect(
+        await tx.user_credentials.findUnique({
+          where: { user_id: staleUser.user_id },
+        }),
+      ).toBeNull();
+      expect(
+        await tx.verification_tokens.count({
+          where: { user_id: staleUser.user_id },
+        }),
+      ).toBe(0);
+      expect(
+        await tx.landlords.findUnique({
+          where: { landlord_id: staleUser.user_id },
+        }),
+      ).toBeNull();
+
+      expect(
+        await tx.users.findUnique({
+          where: { user_id: recentPending.user_id },
+        }),
+      ).not.toBeNull();
+      expect(
+        await tx.users.findUnique({ where: { user_id: oldActive.user_id } }),
+      ).not.toBeNull();
+
+      // Case 22: verifying a purged account fails cleanly
+      await expect(
+        repo.verifyUserEmail({ email: staleEmail, otp: '123456' }),
+      ).rejects.toMatchObject({
+        category: 'UNAUTHORIZED',
+      });
+    });
+  });
 });
