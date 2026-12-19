@@ -13,6 +13,7 @@ import {
 } from '../domain/auth-crypto.js';
 import { AuthProvider } from '../domain/identity.enums.js';
 import {
+  issueOAuthSignupTicket,
   verifyOAuthNonce,
   verifyOAuthSignupTicket,
 } from '../domain/oauth-tokens.js';
@@ -44,6 +45,7 @@ describe('AuthenticationService', () => {
     const findPasswordCredentialsByUserId = vi.fn();
     const updateUserPasswordHash = vi.fn();
     const resolveGoogleOAuthIdentity = vi.fn();
+    const createOAuthUser = vi.fn();
     const createUserSession = vi.fn().mockResolvedValue(undefined);
     const repository = {
       createRegisteredUser,
@@ -57,6 +59,7 @@ describe('AuthenticationService', () => {
       findPasswordCredentialsByUserId,
       updateUserPasswordHash,
       resolveGoogleOAuthIdentity,
+      createOAuthUser,
       createUserSession,
     } as unknown as AuthenticationRepository;
 
@@ -115,6 +118,7 @@ describe('AuthenticationService', () => {
       findPasswordCredentialsByUserId,
       updateUserPasswordHash,
       resolveGoogleOAuthIdentity,
+      createOAuthUser,
       createUserSession,
       oauthVerifier,
       oauthTicketSecret,
@@ -907,6 +911,137 @@ describe('AuthenticationService', () => {
       if (result.response.status === 'signup_required') {
         expect(warnPayload).not.toContain(result.response.signup_ticket);
       }
+    });
+
+    it('completes OAuth signup for a standard user with Google name/picture and logs safely', async () => {
+      const {
+        service,
+        createOAuthUser,
+        createUserSession,
+        oauthTicketSecret,
+        logSpy,
+      } = createSut();
+      const { ticket } = issueOAuthSignupTicket(
+        {
+          provider: 'google',
+          sub: 'google-sub-complete',
+          email: 'alice@gmail.com',
+          name: 'Alice Smith',
+          picture: 'https://lh3.googleusercontent.com/alice.png',
+        },
+        oauthTicketSecret,
+        10,
+      );
+      createOAuthUser.mockResolvedValue({
+        user_id: 202n,
+        user_name: 'alice_oauth',
+        email: 'alice@gmail.com',
+        role_type: 'standard',
+        account_status: 'active',
+      });
+
+      const result = await service.completeOAuthSignup(
+        {
+          signup_ticket: ticket,
+          user_name: 'alice_oauth',
+          national_id: '29901011234567',
+          role: 'standard',
+        },
+        { userAgent: 'vitest', ipAddress: '127.0.0.1' },
+      );
+
+      expect(createOAuthUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userName: 'alice_oauth',
+          nationalId: '29901011234567',
+          email: 'alice@gmail.com',
+          roleType: 'standard',
+          provider: 'google',
+          providerAccountId: 'google-sub-complete',
+          displayName: 'Alice Smith',
+          profilePictureUrl: 'https://lh3.googleusercontent.com/alice.png',
+          landlord: undefined,
+        }),
+      );
+      expect(createUserSession).toHaveBeenCalledTimes(1);
+      expect(result.response).toMatchObject({
+        status: 'authenticated',
+        access_token: 'signed-jwt-token',
+        user: {
+          user_id: '202',
+          user_name: 'alice_oauth',
+          email: 'alice@gmail.com',
+          role_type: 'standard',
+          account_status: 'active',
+        },
+      });
+
+      const logPayload = JSON.stringify(logSpy.mock.calls);
+      expect(logPayload).not.toContain(ticket);
+      expect(logPayload).not.toContain('29901011234567');
+    });
+
+    it('completes OAuth signup for a landlord user and falls back displayName to user_name', async () => {
+      const { service, createOAuthUser, oauthTicketSecret } = createSut();
+      const { ticket } = issueOAuthSignupTicket(
+        {
+          provider: 'google',
+          sub: 'google-sub-landlord',
+          email: 'owner@gmail.com',
+        },
+        oauthTicketSecret,
+        10,
+      );
+      createOAuthUser.mockResolvedValue({
+        user_id: 303n,
+        user_name: 'owner_oauth',
+        email: 'owner@gmail.com',
+        role_type: 'landlord',
+        account_status: 'active',
+      });
+
+      const result = await service.completeOAuthSignup({
+        signup_ticket: ticket,
+        user_name: 'owner_oauth',
+        national_id: '29901011234567',
+        role: 'landlord',
+        owner_type: 'agency',
+        business_name: 'Cairo Homes',
+        business_phone: '01012345678',
+      });
+
+      expect(createOAuthUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          roleType: 'landlord',
+          displayName: 'owner_oauth',
+          landlord: {
+            ownerType: 'agency',
+            businessName: 'Cairo Homes',
+            businessPhone: '01012345678',
+            registrationNo: undefined,
+            about: undefined,
+          },
+        }),
+      );
+      expect(result.response.user.role_type).toBe('landlord');
+    });
+
+    it('Case 10: rejects tampered or expired signup ticket without calling repository', async () => {
+      const { service, createOAuthUser } = createSut();
+
+      await expect(
+        service.completeOAuthSignup({
+          signup_ticket: 'tampered.ticket.value',
+          user_name: 'alice_oauth',
+          national_id: '29901011234567',
+          role: 'standard',
+        }),
+      ).rejects.toMatchObject({
+        code: 'INVALID_OR_EXPIRED_OAUTH_TICKET',
+        category: 'UNAUTHORIZED',
+      });
+
+      expect(createOAuthUser).not.toHaveBeenCalled();
     });
   });
 });

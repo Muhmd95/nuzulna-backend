@@ -323,4 +323,195 @@ describe('AuthenticationRepository Google OAuth resolution (Neon PostgreSQL)', (
       }
     });
   });
+
+  it('T5: creates active OAuth standard user with profile, picture URL (null public_id), and no password credentials', async () => {
+    await inRolledBackTx(async (repo, tx) => {
+      const suffix = unique('oauth_su_std');
+      const email = `${suffix}@gmail.com`;
+      const sub = `sub_${suffix}`;
+      const pictureUrl = 'https://lh3.googleusercontent.com/avatar.png';
+
+      const created = await repo.createOAuthUser({
+        userName: suffix,
+        nationalId: uniqueNationalId(),
+        birthDate: new Date('1999-01-01T00:00:00.000Z'),
+        gender: 'male',
+        email,
+        roleType: 'standard',
+        provider: AuthProvider.GOOGLE,
+        providerAccountId: sub,
+        displayName: 'Google Standard User',
+        profilePictureUrl: pictureUrl,
+      });
+
+      expect(created.account_status).toBe('active');
+      expect(created.role_type).toBe('standard');
+      expect(created.email).toBe(email);
+
+      const userRow = await tx.users.findUnique({
+        where: { user_id: created.user_id },
+        select: {
+          email_verified_at: true,
+          account_status: true,
+          user_credentials: { select: { user_id: true } },
+          profiles: {
+            select: {
+              display_name: true,
+              profile_picture_url: true,
+              profile_picture_public_id: true,
+            },
+          },
+          oauth_accounts: {
+            select: { provider: true, provider_account_id: true, provider_email: true },
+          },
+        },
+      });
+      expect(userRow?.email_verified_at).not.toBeNull();
+      expect(userRow?.account_status).toBe('active');
+      expect(userRow?.user_credentials).toBeNull();
+      expect(userRow?.profiles).toEqual({
+        display_name: 'Google Standard User',
+        profile_picture_url: pictureUrl,
+        profile_picture_public_id: null,
+      });
+      expect(userRow?.oauth_accounts).toEqual([
+        {
+          provider: AuthProvider.GOOGLE,
+          provider_account_id: sub,
+          provider_email: email,
+        },
+      ]);
+    });
+  });
+
+  it('T5: creates active OAuth landlord user with landlords row and maps unique conflicts (Cases 11-13)', async () => {
+    await inRolledBackTx(async (repo, tx) => {
+      const suffix = unique('oauth_su_ll');
+      const email = `${suffix}@gmail.com`;
+      const nationalId = uniqueNationalId();
+      const sub = `sub_${suffix}`;
+
+      const created = await repo.createOAuthUser({
+        userName: suffix,
+        nationalId,
+        birthDate: new Date('1995-05-15T00:00:00.000Z'),
+        gender: 'female',
+        email,
+        roleType: 'landlord',
+        provider: AuthProvider.GOOGLE,
+        providerAccountId: sub,
+        displayName: 'OAuth Landlord',
+        landlord: {
+          ownerType: 'agency',
+          businessName: 'Nuzulna Agency',
+          businessPhone: '01012345678',
+        },
+      });
+
+      expect(created.role_type).toBe('landlord');
+      expect(created.account_status).toBe('active');
+
+      const landlordRow = await tx.landlords.findUnique({
+        where: { landlord_id: created.user_id },
+        select: { owner_type: true, business_name: true, business_phone: true },
+      });
+      expect(landlordRow).toEqual({
+        owner_type: 'agency',
+        business_name: 'Nuzulna Agency',
+        business_phone: '01012345678',
+      });
+
+      // Duplicate sub (Case 11: replayed ticket)
+      await tx.$executeRawUnsafe('SAVEPOINT sp_dup_sub');
+      try {
+        await expect(
+          repo.createOAuthUser({
+            userName: unique('oauth_dup1'),
+            nationalId: uniqueNationalId(),
+            birthDate: new Date('1995-05-15T00:00:00.000Z'),
+            gender: 'female',
+            email: `${unique('oauth_dup1')}@gmail.com`,
+            roleType: 'standard',
+            provider: AuthProvider.GOOGLE,
+            providerAccountId: sub,
+            displayName: 'Dup Sub',
+          }),
+        ).rejects.toMatchObject({
+          code: 'OAUTH_IDENTITY_ALREADY_LINKED',
+          category: 'CONFLICT',
+        });
+      } finally {
+        await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT sp_dup_sub');
+      }
+
+      // Duplicate email (Case 12)
+      await tx.$executeRawUnsafe('SAVEPOINT sp_dup_email');
+      try {
+        await expect(
+          repo.createOAuthUser({
+            userName: unique('oauth_dup2'),
+            nationalId: uniqueNationalId(),
+            birthDate: new Date('1995-05-15T00:00:00.000Z'),
+            gender: 'female',
+            email,
+            roleType: 'standard',
+            provider: AuthProvider.GOOGLE,
+            providerAccountId: unique('sub_dup2'),
+            displayName: 'Dup Email',
+          }),
+        ).rejects.toMatchObject({
+          code: 'EMAIL_ALREADY_EXISTS',
+          category: 'CONFLICT',
+        });
+      } finally {
+        await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT sp_dup_email');
+      }
+
+      // Duplicate national_id (Case 13)
+      await tx.$executeRawUnsafe('SAVEPOINT sp_dup_nid');
+      try {
+        await expect(
+          repo.createOAuthUser({
+            userName: unique('oauth_dup3'),
+            nationalId,
+            birthDate: new Date('1995-05-15T00:00:00.000Z'),
+            gender: 'female',
+            email: `${unique('oauth_dup3')}@gmail.com`,
+            roleType: 'standard',
+            provider: AuthProvider.GOOGLE,
+            providerAccountId: unique('sub_dup3'),
+            displayName: 'Dup NID',
+          }),
+        ).rejects.toMatchObject({
+          code: 'NATIONAL_ID_ALREADY_EXISTS',
+          category: 'CONFLICT',
+        });
+      } finally {
+        await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT sp_dup_nid');
+      }
+
+      // Duplicate user_name (Case 13)
+      await tx.$executeRawUnsafe('SAVEPOINT sp_dup_un');
+      try {
+        await expect(
+          repo.createOAuthUser({
+            userName: suffix,
+            nationalId: uniqueNationalId(),
+            birthDate: new Date('1995-05-15T00:00:00.000Z'),
+            gender: 'female',
+            email: `${unique('oauth_dup4')}@gmail.com`,
+            roleType: 'standard',
+            provider: AuthProvider.GOOGLE,
+            providerAccountId: unique('sub_dup4'),
+            displayName: 'Dup Username',
+          }),
+        ).rejects.toMatchObject({
+          code: 'USERNAME_ALREADY_EXISTS',
+          category: 'CONFLICT',
+        });
+      } finally {
+        await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT sp_dup_un');
+      }
+    });
+  });
 });

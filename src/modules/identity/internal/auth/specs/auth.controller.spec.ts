@@ -462,4 +462,74 @@ describe('AuthenticationController', () => {
     ).resolves.toEqual(responseBody);
     expect(cookieSpy).not.toHaveBeenCalled();
   });
+
+  it('delegates completeOAuthSignup to AuthenticationService and attaches session cookies', async () => {
+    const sessionId = '11111111-1111-4111-8111-111111111111';
+    const cookieOptions = {
+      httpOnly: true as const,
+      secure: false,
+      sameSite: 'lax' as const,
+      path: '/api/v1/auth',
+      expires: new Date('2027-01-19T00:00:00.000Z'),
+    };
+    const responseBody = {
+      status: 'authenticated' as const,
+      access_token: 'signup-access-jwt',
+      user: {
+        user_id: '202',
+        user_name: 'alice_oauth',
+        email: 'alice@gmail.com',
+        role_type: 'standard' as const,
+        account_status: 'active' as const,
+      },
+      logged_in_at: '2026-12-19T22:35:00.000Z',
+    };
+    const completeOAuthSignup = vi.fn().mockResolvedValue({
+      response: responseBody,
+      session: {
+        accessToken: 'signup-access-jwt',
+        refreshToken: 'refresh-tok',
+        sessionId,
+        sessionExpiresAt: cookieOptions.expires,
+        cookieOptions,
+      },
+    });
+    const controller = new AuthenticationController({
+      completeOAuthSignup,
+    } as unknown as AuthenticationService);
+
+    const payload = {
+      signup_ticket: 'ticket-jwt',
+      user_name: 'alice_oauth',
+      national_id: '29901011234567',
+      role: 'standard' as const,
+    };
+    const req = {
+      get: vi.fn((header: string) =>
+        header.toLowerCase() === 'user-agent' ? 'vitest-agent' : undefined,
+      ),
+      ip: '127.0.0.1',
+    } as unknown as Request;
+    const cookieSpy = vi.fn();
+    const res = { cookie: cookieSpy } as unknown as Response;
+
+    await expect(
+      controller.completeOAuthSignup(payload, req, res),
+    ).resolves.toEqual(responseBody);
+
+    expect(completeOAuthSignup).toHaveBeenCalledWith(payload, {
+      userAgent: 'vitest-agent',
+      ipAddress: '127.0.0.1',
+    });
+    expect(cookieSpy).toHaveBeenCalledWith(
+      'session_id',
+      sessionId,
+      cookieOptions,
+    );
+    expect(cookieSpy).toHaveBeenCalledWith(
+      'refresh_token',
+      'refresh-tok',
+      cookieOptions,
+    );
+  });
 });
