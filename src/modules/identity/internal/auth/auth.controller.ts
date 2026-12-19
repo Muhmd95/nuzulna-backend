@@ -48,6 +48,7 @@ import {
   GoogleOAuthSignInDto,
   type GoogleOAuthSignInResponse,
   GoogleOAuthSignupRequiredResponseDto,
+  ListOAuthAccountsResponseDto,
   ListSessionsResponseDto,
   LoginDto,
   LoginResponseDto,
@@ -571,6 +572,84 @@ export class AuthenticationController {
   ): Promise<void> {
     const clearOptions = await this.service.revokeAllOwnSessions(user.userId);
     this.clearSessionCookies(res, clearOptions);
+  }
+
+  @ApiBearerAuth('bearer')
+  @Get('me/oauth-accounts')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List OAuth accounts linked to the authenticated user',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ListOAuthAccountsResponseDto,
+    description: 'Linked OAuth accounts',
+  })
+  async listLinkedOAuthAccounts(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ListOAuthAccountsResponseDto> {
+    return this.service.listLinkedOAuthAccounts(user);
+  }
+
+  @ApiBearerAuth('bearer')
+  @ThrottleAuthMutation()
+  @Post('me/oauth-accounts/google')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Link a Google account to the authenticated user',
+    description:
+      'Requires a recent login (auth_time within the last 10 minutes). Idempotent if already linked to the same user.',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    type: ListOAuthAccountsResponseDto,
+    description: 'Updated list of linked OAuth accounts',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Invalid or expired Google ID token or nonce',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Recent re-authentication required (REAUTH_REQUIRED)',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description:
+      'Google identity already linked to another user, or another Google account is already linked',
+  })
+  async linkGoogleAccount(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: GoogleOAuthSignInDto,
+  ): Promise<ListOAuthAccountsResponseDto> {
+    return this.service.linkGoogleAccount(user, dto);
+  }
+
+  @ApiBearerAuth('bearer')
+  @ThrottleAuthMutation()
+  @Delete('me/oauth-accounts/google')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Unlink Google from the authenticated user',
+    description:
+      'Refused if Google is the last remaining sign-in method on the account.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Google account unlinked',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Google is not linked to this account',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Cannot unlink the last remaining sign-in method',
+  })
+  async unlinkGoogleAccount(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<void> {
+    await this.service.unlinkGoogleAccount(user);
   }
 
   @ThrottleAuthMutation()

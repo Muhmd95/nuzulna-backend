@@ -20,6 +20,7 @@ const JwtAccessClaimsSchema = z
     user_id: PositiveNumericIdSchema,
     session_id: z.string().uuid(),
     roles: z.array(z.enum(UserRoleType)).min(1),
+    auth_time: z.number().int().positive().optional(),
   })
   .refine((claims) => claims.sub === claims.user_id, {
     message: 'Token subject must match user_id',
@@ -72,6 +73,7 @@ export class JwtAuthGuard implements CanActivate {
       sessionId: claims.session_id,
       roleType: primaryRole,
       roles: claims.roles,
+      ...(claims.auth_time !== undefined ? { authTime: claims.auth_time } : {}),
     };
 
     return true;

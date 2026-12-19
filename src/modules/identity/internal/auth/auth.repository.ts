@@ -19,6 +19,8 @@ import type {
   CreateUserSessionInput,
   IssuedPasswordResetTokenRecord,
   IssuePasswordResetTokenInput,
+  LinkedOAuthAccountRecord,
+  LinkOAuthAccountInput,
   LoginCredentialsRecord,
   OAuthUserRecord,
   PasswordCredentialsRecord,
@@ -32,6 +34,7 @@ import type {
   RevokedUserSessionRecord,
   RevokeUserSessionByIdInput,
   RevokeUserSessionInput,
+  UnlinkOAuthAccountInput,
   UpdateUserPasswordHashInput,
   RotatedUserSessionRecord,
   RotateUserSessionInput,
@@ -626,6 +629,127 @@ export class AuthenticationRepository {
         'ACCOUNT_UNAVAILABLE',
         'This account is not allowed to sign in.',
       );
+    } catch (error: unknown) {
+      mapAuthPersistenceError(error);
+    }
+  }
+
+  async findLinkedOAuthAccounts(
+    userId: bigint,
+  ): Promise<LinkedOAuthAccountRecord[]> {
+    return this.prisma.oauth_accounts.findMany({
+      where: { user_id: userId },
+      orderBy: [{ created_at: 'asc' }, { oauth_id: 'asc' }],
+      select: {
+        provider: true,
+        provider_email: true,
+        created_at: true,
+        last_used_at: true,
+      },
+    });
+  }
+
+  async linkOAuthAccount(
+    input: LinkOAuthAccountInput,
+  ): Promise<LinkedOAuthAccountRecord[]> {
+    try {
+      const existing = await this.prisma.oauth_accounts.findUnique({
+        where: {
+          provider_provider_account_id: {
+            provider: input.provider,
+            provider_account_id: input.providerAccountId,
+          },
+        },
+        select: {
+          oauth_id: true,
+          user_id: true,
+        },
+      });
+
+      if (existing) {
+        if (existing.user_id !== input.userId) {
+          throw DomainError.conflict(
+            'OAUTH_IDENTITY_ALREADY_LINKED',
+            'This Google account is already linked to an account.',
+          );
+        }
+
+        await this.prisma.oauth_accounts.update({
+          where: { oauth_id: existing.oauth_id },
+          data: { provider_email: input.providerEmail },
+        });
+
+        return this.findLinkedOAuthAccounts(input.userId);
+      }
+
+      await this.prisma.oauth_accounts.create({
+        data: {
+          user_id: input.userId,
+          provider: input.provider,
+          provider_account_id: input.providerAccountId,
+          provider_email: input.providerEmail,
+        },
+      });
+
+      return this.findLinkedOAuthAccounts(input.userId);
+    } catch (error: unknown) {
+      mapAuthPersistenceError(error);
+    }
+  }
+
+  async unlinkOAuthAccount(input: UnlinkOAuthAccountInput): Promise<void> {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<Array<{ user_id: bigint }>>`
+          SELECT user_id
+          FROM users
+          WHERE user_id = ${input.userId}
+          FOR UPDATE
+        `;
+        if (locked.length === 0) {
+          throw DomainError.notFound('USER_NOT_FOUND', 'User account not found.');
+        }
+
+        const [stats] = await tx.$queryRaw<
+          Array<{
+            has_password: boolean;
+            oauth_count: number;
+            has_target_provider: boolean;
+          }>
+        >`
+          SELECT
+            EXISTS (SELECT 1 FROM user_credentials WHERE user_id = ${input.userId}) AS has_password,
+            COUNT(*)::int AS oauth_count,
+            COALESCE(BOOL_OR(provider = ${input.provider}::auth_provider), false) AS has_target_provider
+          FROM oauth_accounts
+          WHERE user_id = ${input.userId}
+        `;
+
+        if (!stats?.has_target_provider) {
+          throw DomainError.notFound(
+            'OAUTH_ACCOUNT_NOT_FOUND',
+            'This provider is not linked to your account.',
+          );
+        }
+
+        const remainingMethods =
+          (stats.has_password ? 1 : 0) + (stats.oauth_count - 1);
+        if (remainingMethods < 1) {
+          throw DomainError.conflict(
+            'LAST_LOGIN_METHOD',
+            'Cannot unlink your only sign-in method. Set a password first.',
+          );
+        }
+
+        await tx.oauth_accounts.delete({
+          where: {
+            user_id_provider: {
+              user_id: input.userId,
+              provider: input.provider,
+            },
+          },
+        });
+      });
     } catch (error: unknown) {
       mapAuthPersistenceError(error);
     }

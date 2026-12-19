@@ -16,6 +16,7 @@ export interface AuthenticatedUser {
   readonly sessionId: string;
   readonly roleType: AuthUserRole;
   readonly roles: readonly AuthUserRole[];
+  readonly authTime?: number | undefined;
 }
 
 /**

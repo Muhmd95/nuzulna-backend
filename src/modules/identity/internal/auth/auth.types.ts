@@ -1,5 +1,6 @@
 import type {
   account_status,
+  auth_provider,
   landlord_owner_type,
   user_role_type,
 } from '../../../../generated/prisma/enums.js';
@@ -259,6 +260,25 @@ export interface CompleteOAuthSignupResult {
   readonly session: IssuedLoginSession;
 }
 
+export interface LinkedOAuthAccountRecord {
+  readonly provider: auth_provider;
+  readonly provider_email: string | null;
+  readonly created_at: Date;
+  readonly last_used_at: Date | null;
+}
+
+export interface LinkOAuthAccountInput {
+  readonly userId: bigint;
+  readonly provider: AuthProvider;
+  readonly providerAccountId: string;
+  readonly providerEmail: string;
+}
+
+export interface UnlinkOAuthAccountInput {
+  readonly userId: bigint;
+  readonly provider: AuthProvider;
+}
+
 // =========================================================
 // Service Workflow & Session Contracts
 // =========================================================
@@ -310,6 +330,7 @@ export interface JwtAccessClaims {
   readonly user_id: string;
   readonly session_id: string;
   readonly roles: readonly UserRoleType[];
+  readonly auth_time?: number | undefined;
 }
 
 export interface AuthSessionResponse<TResponse> {

@@ -40,7 +40,11 @@ import {
   verifyOAuthNonce,
   verifyOAuthSignupTicket,
 } from './domain/oauth-tokens.js';
-import { AccountStatus, UserRoleType } from './domain/identity.enums.js';
+import {
+  AccountStatus,
+  AuthProvider,
+  UserRoleType,
+} from './domain/identity.enums.js';
 import {
   type ChangePasswordDto,
   type CompleteOAuthSignupDto,
@@ -48,6 +52,7 @@ import {
   type GoogleOAuthSignInDto,
   GoogleOAuthAuthenticatedResponseDto,
   GoogleOAuthSignupRequiredResponseDto,
+  ListOAuthAccountsResponseDto,
   ListSessionsResponseDto,
   type LoginDto,
   LoginResponseDto,
@@ -71,6 +76,8 @@ import {
   VERIFICATION_EMAIL_PORT,
   type VerificationEmailPort,
 } from './ports/verification-email.port.js';
+
+const RECENT_AUTH_MAX_AGE_SECONDS = 10 * 60;
 
 @Injectable()
 export class AuthenticationService {
@@ -264,6 +271,7 @@ export class AuthenticationService {
       sessionId,
       refreshToken,
       sessionExpiresAt,
+      authTime: Math.floor(Date.now() / 1000),
     });
   }
 
@@ -420,12 +428,14 @@ export class AuthenticationService {
     readonly sessionId: string;
     readonly refreshToken: string;
     readonly sessionExpiresAt: Date;
+    readonly authTime?: number | undefined;
   }): Promise<IssuedLoginSession> {
     const claims: JwtAccessClaims = {
       sub: input.userId,
       user_id: input.userId,
       session_id: input.sessionId,
       roles: [input.roleType],
+      ...(input.authTime !== undefined ? { auth_time: input.authTime } : {}),
     };
     const accessToken = await this.jwtService.signAsync(claims);
 
@@ -790,6 +800,71 @@ export class AuthenticationService {
     );
   }
 
+  async listLinkedOAuthAccounts(
+    user: AuthenticatedUser,
+  ): Promise<ListOAuthAccountsResponseDto> {
+    const userId = parseBigIntUserId(user.userId);
+    const accounts = await this.repository.findLinkedOAuthAccounts(userId);
+    return toListOAuthAccountsResponse(accounts);
+  }
+
+  async linkGoogleAccount(
+    user: AuthenticatedUser,
+    dto: GoogleOAuthSignInDto,
+  ): Promise<ListOAuthAccountsResponseDto> {
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (
+      user.authTime === undefined ||
+      nowSec - user.authTime > RECENT_AUTH_MAX_AGE_SECONDS
+    ) {
+      throw DomainError.forbidden(
+        'REAUTH_REQUIRED',
+        'Please sign in again before linking a Google account.',
+      );
+    }
+
+    verifyOAuthNonce(dto.nonce, this.config.oauthTicketSecret);
+
+    const identity = await this.oauthVerifier.verifyGoogleIdToken({
+      idToken: dto.id_token,
+      expectedNonce: dto.nonce,
+    });
+
+    const userId = parseBigIntUserId(user.userId);
+    const accounts = await this.repository.linkOAuthAccount({
+      userId,
+      provider: identity.provider,
+      providerAccountId: identity.providerAccountId,
+      providerEmail: identity.email,
+    });
+
+    this.logger.log(
+      {
+        provider: identity.provider,
+        userId: user.userId,
+      },
+      'Linked Google OAuth account',
+    );
+
+    return toListOAuthAccountsResponse(accounts);
+  }
+
+  async unlinkGoogleAccount(user: AuthenticatedUser): Promise<void> {
+    const userId = parseBigIntUserId(user.userId);
+    await this.repository.unlinkOAuthAccount({
+      userId,
+      provider: AuthProvider.GOOGLE,
+    });
+
+    this.logger.log(
+      {
+        provider: AuthProvider.GOOGLE,
+        userId: user.userId,
+      },
+      'Unlinked Google OAuth account',
+    );
+  }
+
   private async verifyCredentials(
     email: string,
     password: string,
@@ -950,6 +1025,26 @@ export class AuthenticationService {
     );
     return this.getClearSessionCookieOptions();
   }
+}
+
+function toListOAuthAccountsResponse(
+  accounts: readonly {
+    readonly provider: AuthProvider;
+    readonly provider_email: string | null;
+    readonly created_at: Date;
+    readonly last_used_at: Date | null;
+  }[],
+): ListOAuthAccountsResponseDto {
+  return ListOAuthAccountsResponseDto.create({
+    accounts: accounts.map((account) => ({
+      provider: account.provider,
+      provider_email: account.provider_email,
+      linked_at: account.created_at.toISOString(),
+      last_used_at: account.last_used_at
+        ? account.last_used_at.toISOString()
+        : null,
+    })),
+  } satisfies ListOAuthAccountsResponseDto);
 }
 
 function parseBigIntUserId(userId: string): bigint {
