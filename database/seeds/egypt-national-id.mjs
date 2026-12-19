@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 /**
  * Deterministic Mulberry32 PRNG for reproducible seed generation.
  * @param {number} seed
@@ -34,10 +32,41 @@ export function randInt(rng, min, max) {
   return Math.floor(rng() * (max - min + 1)) + min;
 }
 
-const EGYPT_GOV_CODES = ['01', '02', '12', '13', '14', '21', '22', '23'];
+const EGYPT_GOV_CODES = [
+  '01',
+  '02',
+  '03',
+  '04',
+  '11',
+  '12',
+  '13',
+  '14',
+  '15',
+  '16',
+  '17',
+  '18',
+  '19',
+  '21',
+  '22',
+  '23',
+  '24',
+  '25',
+  '26',
+  '27',
+  '28',
+  '29',
+  '31',
+  '32',
+  '33',
+  '34',
+  '35',
+];
 
 /**
  * Builds a valid 14-digit Egyptian National ID matching parseEgyptianNationalId().
+ * Uses mixed-radix encoding of `index` across seq (1000), governorate (27),
+ * gender slot (5), and check digit (10) — collision-free up to 1,350,000 IDs
+ * even on identical birth dates.
  * Index 12 (13th digit): odd = male, even = female.
  */
 export function generateEgyptianNationalId({
@@ -47,15 +76,19 @@ export function generateEgyptianNationalId({
   day,
   gender,
 }) {
+  const safeIndex = Math.max(0, Math.floor(index));
   const century = year >= 2000 ? '3' : '2';
   const yy = String(year % 100).padStart(2, '0');
   const mm = String(month).padStart(2, '0');
   const dd = String(day).padStart(2, '0');
-  const gov = EGYPT_GOV_CODES[index % EGYPT_GOV_CODES.length];
-  const seq = String((100 + index) % 1000).padStart(3, '0');
-  const baseGenderDigit = ((index * 2) % 10) & ~1;
-  const genderDigit = gender === 'male' ? baseGenderDigit + 1 : baseGenderDigit;
-  const checkDigit = (index * 7 + year + month + day) % 10;
+  const seq = String(safeIndex % 1000).padStart(3, '0');
+  const gov =
+    EGYPT_GOV_CODES[Math.floor(safeIndex / 1000) % EGYPT_GOV_CODES.length];
+  const genderSlot =
+    Math.floor(safeIndex / (1000 * EGYPT_GOV_CODES.length)) % 5;
+  const genderDigit = gender === 'male' ? genderSlot * 2 + 1 : genderSlot * 2;
+  const checkDigit =
+    Math.floor(safeIndex / (1000 * EGYPT_GOV_CODES.length * 5)) % 10;
 
   return `${century}${yy}${mm}${dd}${gov}${seq}${genderDigit}${checkDigit}`;
 }
@@ -79,6 +112,26 @@ export const MALE_FIRST_NAMES = [
   'Hossam',
   'Amr',
   'Adham',
+  'Ayman',
+  'Basel',
+  'Bilal',
+  'Fady',
+  'George',
+  'Hadi',
+  'Hazem',
+  'Ibrahim',
+  'Islam',
+  'Kareem',
+  'Mazen',
+  'Mina',
+  'Moamen',
+  'Nader',
+  'Ramy',
+  'Sami',
+  'Wael',
+  'Yahia',
+  'Yassin',
+  'Zain',
 ];
 
 export const FEMALE_FIRST_NAMES = [
@@ -98,6 +151,29 @@ export const FEMALE_FIRST_NAMES = [
   'Habiba',
   'Menna',
   'Yasmin',
+  'Aya',
+  'Basma',
+  'Clara',
+  'Dalida',
+  'Eman',
+  'Farah',
+  'Gina',
+  'Hagar',
+  'Ingy',
+  'Jomana',
+  'Karma',
+  'Lina',
+  'Maha',
+  'Maya',
+  'Mira',
+  'Nada',
+  'Noha',
+  'Rania',
+  'Reem',
+  'Rowan',
+  'Sara',
+  'Shahd',
+  'Zeina',
 ];
 
 export const LAST_NAMES = [
@@ -119,6 +195,30 @@ export const LAST_NAMES = [
   'Kamel',
   'Shaker',
   'Barakat',
+  'Abdelaziz',
+  'Amer',
+  'Badawy',
+  'Bishara',
+  'Dawoud',
+  'El-Gendy',
+  'El-Khatib',
+  'El-Shazly',
+  'Fathy',
+  'Fouad',
+  'Gaber',
+  'Hafez',
+  'Helmy',
+  'Kassab',
+  'Maher',
+  'Morsy',
+  'Nassar',
+  'Osman',
+  'Ragab',
+  'Refaat',
+  'Sadek',
+  'Tawfik',
+  'Youssef',
+  'Zaki',
 ];
 
 export const LANDLORD_AGENCIES = [
@@ -128,8 +228,24 @@ export const LANDLORD_AGENCIES = [
   'Nile View Properties',
   'Alexandria Coast Stays',
   'Sheikh Zayed Estates',
-  'Cairo Student Housing Co.',
+  'Cairo Urban Housing Co.',
   'Heliopolis Urban Flats',
+  'Pyramid Horizon Realty',
+  'Delta Key Properties',
+  'Tagamoa Prime Homes',
+  'Corniche Living Egypt',
+  'Zayed Park Apartments',
+  'Dokki Central Estates',
+  'Smouha Bay Realty',
+  'Capital Nest Properties',
+  'Al Rehab Residential',
+  'Madinaty Suites Group',
+  'Mohandessin Corner Flats',
+  'Palm Gate Real Estate',
+  'Red Sea & Nile Homes',
+  'Garden City Heritage',
+  'Sheraton Heights Realty',
+  'October Square Housing',
 ];
 
 export const WORKPLACES = [
@@ -143,6 +259,16 @@ export const WORKPLACES = [
   'New Cairo Business District',
   'Nile University',
   'Zewail City',
+  'British University in Egypt (BUE)',
+  'Vodafone Intelligent Solutions',
+  'Orange Digital Center Egypt',
+  'Instabug Engineering',
+  'Swvl Cairo Office',
+  'Commercial International Bank',
+  'Misr International University',
+  'Alexandria Library Research Center',
+  'New Capital Financial District',
+  'Cairo Festival City Offices',
 ];
 
 export const AMENITIES_CATALOG = [
@@ -160,99 +286,23 @@ export const AMENITIES_CATALOG = [
   { name: 'Smart TV', category: 'comfort' },
   { name: 'Study Desk', category: 'comfort' },
   { name: 'Parking', category: 'building' },
-];
-
-export const UNIVERSITIES_SEED = [
-  {
-    university_id: randomUUID(),
-    name: 'Cairo University',
-    city: 'Giza',
-    website: 'https://cu.edu.eg',
-    campuses: [
-      {
-        campus_name: 'Main Giza Campus',
-        street_address: '1 Gamaa Street, Orman, Giza',
-      },
-      {
-        campus_name: 'Sheikh Zayed Branch',
-        street_address: 'Central Axis, Sheikh Zayed City, Giza',
-      },
-    ],
-  },
-  {
-    university_id: randomUUID(),
-    name: 'Ain Shams University',
-    city: 'Cairo',
-    website: 'https://www.asu.edu.eg',
-    campuses: [
-      {
-        campus_name: 'Abbassia Main Campus',
-        street_address: 'El-Khalifa El-Maamoun St, Abbassia, Cairo',
-      },
-    ],
-  },
-  {
-    university_id: randomUUID(),
-    name: 'The American University in Cairo',
-    city: 'Cairo',
-    website: 'https://www.aucegypt.edu',
-    campuses: [
-      {
-        campus_name: 'New Cairo Campus',
-        street_address: 'AUC Avenue, Fifth Settlement, New Cairo',
-      },
-      {
-        campus_name: 'Tahrir Campus',
-        street_address: '113 Kasr El Aini St, Downtown, Cairo',
-      },
-    ],
-  },
-  {
-    university_id: randomUUID(),
-    name: 'German University in Cairo',
-    city: 'Cairo',
-    website: 'https://www.guc.edu.eg',
-    campuses: [
-      {
-        campus_name: 'New Cairo Campus',
-        street_address: 'Main Entrance El Tagamoa El Khames, New Cairo',
-      },
-    ],
-  },
-  {
-    university_id: randomUUID(),
-    name: 'Alexandria University',
-    city: 'Alexandria',
-    website: 'https://alexu.edu.eg',
-    campuses: [
-      {
-        campus_name: 'El-Shatby Campus',
-        street_address: '22 El-Guish Rd, El-Shatby, Alexandria',
-      },
-    ],
-  },
-  {
-    university_id: randomUUID(),
-    name: 'Nile University',
-    city: 'Giza',
-    website: 'https://www.nu.edu.eg',
-    campuses: [
-      {
-        campus_name: 'Sheikh Zayed Campus',
-        street_address: '26th of July Corridor, Sheikh Zayed, Giza',
-      },
-    ],
-  },
+  { name: 'Dishwasher', category: 'appliances' },
+  { name: 'High-Speed Fiber', category: 'utilities' },
+  { name: 'Gym Access', category: 'building' },
+  { name: 'Furnished Kitchen', category: 'appliances' },
 ];
 
 /**
  * Formats an Egyptian mobile number guaranteed unique for a given sequential index.
- * Matches E.164-like +201[0125]XXXXXXXX within VARCHAR(20).
+ * Matches E.164-like +201[0125]XXXXXXXX within VARCHAR(20) for up to 360M indices.
  * @param {number} index
  */
 export function generateEgyptianPhone(index) {
+  const safeIndex = Math.max(0, Math.floor(index));
   const prefixes = ['010', '011', '012', '015'];
-  const prefix = prefixes[index % prefixes.length];
-  const subscriber = String(10000000 + index * 137).slice(0, 8);
+  const prefix = prefixes[safeIndex % prefixes.length];
+  const subscriber = String(
+    10000000 + Math.floor(safeIndex / prefixes.length),
+  ).padStart(8, '0');
   return `+2${prefix}${subscriber}`;
 }

@@ -107,8 +107,8 @@ def resolve_tonemapped_url(slug: str) -> tuple[str, str] | None:
     return None
 
 
-def convert_panorama(args: tuple[int, str, str, Path, int, int]) -> dict[str, object] | None:
-    idx, slug, url, out_root, width, height = args
+def convert_panorama(args: tuple[int, str, str, Path, int, int, int]) -> dict[str, object] | None:
+    idx, slug, url, out_root, width, height, quality = args
     try:
         raw = fetch_bytes(url, timeout=40)
         with Image.open(io.BytesIO(raw)) as img:
@@ -126,8 +126,8 @@ def convert_panorama(args: tuple[int, str, str, Path, int, int]) -> dict[str, ob
             pano_rel = f'pano_{idx:02d}_{slug[:24]}.webp'
             thumb_rel = f'thumb_{idx:02d}_{slug[:24]}.webp'
 
-            pano_img.save(out_root / pano_rel, format='WEBP', quality=80, method=4)
-            thumb_img.save(out_root / thumb_rel, format='WEBP', quality=75, method=4)
+            pano_img.save(out_root / pano_rel, format='WEBP', quality=quality, method=4)
+            thumb_img.save(out_root / thumb_rel, format='WEBP', quality=min(quality, 75), method=4)
 
             return {
                 'slug': slug,
@@ -147,6 +147,7 @@ def main() -> None:
     parser.add_argument('--count', type=int, default=10, help='Number of indoor 360 panoramas to prepare')
     parser.add_argument('--width', type=int, default=2048, help='Output panorama width (2:1 ratio)')
     parser.add_argument('--height', type=int, default=1024, help='Output panorama height (2:1 ratio)')
+    parser.add_argument('--quality', type=int, default=80, help='WebP quality (1-100)')
     args = parser.parse_args()
 
     t0 = time.monotonic()
@@ -163,7 +164,7 @@ def main() -> None:
                     break
 
     jobs = [
-        (idx, slug, url, out_root, args.width, args.height)
+        (idx, slug, url, out_root, args.width, args.height, args.quality)
         for idx, (slug, url) in enumerate(resolved)
     ]
 

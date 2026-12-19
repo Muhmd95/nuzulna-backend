@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Walks an unzipped Kaggle room image directory (e.g. annielu21/house-rooms),
-keeps ONLY bathroom, bedroom, and living room photos, center-crops to exact
+keeps bathroom, bedroom, living room, and kitchen photos, center-crops to exact
 16:9 (1280x720) WebP files (~50-90 KB each), and writes manifest.json.
 
 Doing WebP conversion locally in the cloud runner avoids Cloudinary upload-time
@@ -11,6 +11,7 @@ format transformation credits.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
 from pathlib import Path
 from PIL import Image, ImageOps
@@ -20,6 +21,7 @@ IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.bmp'}
 CATEGORY_RULES = [
     ('bedroom', ('bedroom', 'bedrooms', 'bed')),
     ('bathroom', ('bathroom', 'bathrooms', 'bath')),
+    ('kitchen', ('kitchen', 'kitchens', 'dining', 'dinning')),
     ('living', ('living', 'living_room', 'livingroom', 'lounge', 'salon')),
 ]
 
@@ -50,6 +52,7 @@ def main() -> None:
         'living': [],
         'bedroom': [],
         'bathroom': [],
+        'kitchen': [],
     }
 
     for file_path in in_root.rglob('*'):
@@ -67,34 +70,44 @@ def main() -> None:
     total_converted = 0
     total_bytes = 0
 
+    def convert_one(job: tuple[str, Path, Path]) -> tuple[str, str, int] | None:
+        category, src, dst = job
+        try:
+            with Image.open(src) as img:
+                img = ImageOps.exif_transpose(img)
+                if img.mode not in ('RGB', 'RGBA'):
+                    img = img.convert('RGB')
+                elif img.mode == 'RGBA':
+                    bg = Image.new('RGB', img.size, (255, 255, 255))
+                    bg.paste(img, mask=img.split()[3])
+                    img = bg
+
+                fitted = ImageOps.fit(
+                    img,
+                    (args.width, args.height),
+                    method=Image.Resampling.LANCZOS,
+                )
+
+                fitted.save(dst, format='WEBP', quality=args.quality, method=4)
+                return category, dst.relative_to(out_root).as_posix(), dst.stat().st_size
+        except Exception:
+            return None
+
+    jobs: list[tuple[str, Path, Path]] = []
     for category, paths in buckets.items():
         cat_dir = out_root / category
         cat_dir.mkdir(parents=True, exist_ok=True)
         for idx, src in enumerate(paths):
-            dst = cat_dir / f'{category}_{idx:04d}.webp'
-            try:
-                with Image.open(src) as img:
-                    img = ImageOps.exif_transpose(img)
-                    if img.mode not in ('RGB', 'RGBA'):
-                        img = img.convert('RGB')
-                    elif img.mode == 'RGBA':
-                        bg = Image.new('RGB', img.size, (255, 255, 255))
-                        bg.paste(img, mask=img.split()[3])
-                        img = bg
+            jobs.append((category, src, cat_dir / f'{category}_{idx:04d}.webp'))
 
-                    fitted = ImageOps.fit(
-                        img,
-                        (args.width, args.height),
-                        method=Image.Resampling.LANCZOS,
-                    )
-
-                    fitted.save(dst, format='WEBP', quality=args.quality, method=4)
-                    rel = dst.relative_to(out_root).as_posix()
-                    manifest[category].append(rel)
-                    total_converted += 1
-                    total_bytes += dst.stat().st_size
-            except Exception:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        for res in pool.map(convert_one, jobs):
+            if res is None:
                 continue
+            category, rel, size_bytes = res
+            manifest[category].append(rel)
+            total_converted += 1
+            total_bytes += size_bytes
 
     manifest_path = out_root / 'manifest.json'
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding='utf-8')

@@ -15,7 +15,7 @@ Thumbs.db
 seed-output.log
 __pycache__/
 *.py[cod]
-
+database/seeds/Panorma/
 /src/generated/prisma
 
 .vercel

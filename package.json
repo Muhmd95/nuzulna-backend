@@ -29,6 +29,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:status": "prisma migrate status",
     "db:seed": "node database/seeds/seed.mjs",
+    "db:seed:egypt": "node database/seeds/seed-egypt-data.mjs",
+    "db:seed:tours": "node database/seeds/seed-panorama-tours.mjs",
     "db:studio": "prisma studio",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run test:e2e && npm run build"
   },

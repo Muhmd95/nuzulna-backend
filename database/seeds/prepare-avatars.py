@@ -51,44 +51,72 @@ def save_square_webp(raw_bytes: bytes, dest: Path, size: int = 400, quality: int
 def gather_cat_urls(target: int) -> list[str]:
     urls: list[str] = []
     seen_ids: set[str] = set()
+    seen_urls: set[str] = set()
     skip = 0
-    while len(urls) < target + 20 and skip <= 400:
+    max_skip = max(target * 4, 2000)
+
+    while len(urls) < target + 50 and skip <= max_skip:
         try:
-            batch_limit = min(100, target + 20 - len(urls))
+            batch_limit = min(100, target + 50 - len(urls))
             data = fetch_json(
                 f'https://cataas.com/api/cats?skip={skip}&limit={batch_limit}',
-                timeout=10,
+                timeout=12,
             )
             if not isinstance(data, list) or len(data) == 0:
                 break
+            added = 0
             for item in data:
                 if not isinstance(item, dict):
                     continue
                 cid = item.get('id') or item.get('_id')
                 if cid and str(cid) not in seen_ids:
                     seen_ids.add(str(cid))
-                    urls.append(f'https://cataas.com/cat/{cid}?width=400&height=400')
+                    u = f'https://cataas.com/cat/{cid}?width=400&height=400'
+                    seen_urls.add(u)
+                    urls.append(u)
+                    added += 1
+            if added == 0:
+                break
             skip += len(data)
         except Exception as exc:
             print(f'CATAAS lookup warning (skip={skip}): {exc}')
             break
 
     if len(urls) < target:
-        needed = min(30, target - len(urls))
-        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        needed = target - len(urls)
+        batch_calls = max(1, (needed + 9) // 10)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
             futs = [
-                pool.submit(fetch_json, 'https://api.thecatapi.com/v1/images/search', 6)
-                for _ in range(needed)
+                pool.submit(
+                    fetch_json,
+                    'https://api.thecatapi.com/v1/images/search?limit=10',
+                    8,
+                )
+                for _ in range(min(batch_calls, 120))
             ]
-            for fut in concurrent.futures.as_completed(futs, timeout=25):
+            for fut in concurrent.futures.as_completed(futs):
                 try:
                     data = fut.result()
-                    if isinstance(data, list) and data and isinstance(data[0], dict) and data[0].get('url'):
-                        urls.append(str(data[0]['url']))
+                    if isinstance(data, list):
+                        for item in data:
+                            if isinstance(item, dict) and item.get('url'):
+                                u = str(item['url'])
+                                if u not in seen_urls:
+                                    seen_urls.add(u)
+                                    urls.append(u)
                 except Exception:
                     continue
 
-    return urls[: target + 20]
+    # Final fallback: deterministic seeded CATAAS endpoints to hit exact target
+    seed_idx = 0
+    while len(urls) < target + 20:
+        u = f'https://cataas.com/cat?width=400&height=400&seed={seed_idx}'
+        seed_idx += 1
+        if u not in seen_urls:
+            seen_urls.add(u)
+            urls.append(u)
+
+    return urls[: target + 50]
 
 
 def download_one(args: tuple[str, Path, int]) -> Path | None:
@@ -104,10 +132,13 @@ def download_one(args: tuple[str, Path, int]) -> Path | None:
 
 def download_cats(urls: list[str], out_dir: Path, target: int) -> list[str]:
     out_dir.mkdir(parents=True, exist_ok=True)
-    jobs = [(url, out_dir / f'cat_{idx:03d}.webp', 8) for idx, url in enumerate(urls[: target + 15])]
+    jobs = [
+        (url, out_dir / f'cat_{idx:04d}.webp', 10)
+        for idx, url in enumerate(urls[: target + 50])
+    ]
     saved: list[str] = []
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=20) as pool:
         for result in pool.map(download_one, jobs):
             if result is not None:
                 saved.append(f'cats/{result.name}')
@@ -119,7 +150,7 @@ def download_cats(urls: list[str], out_dir: Path, target: int) -> list[str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description='Prepare cat WebP avatars for Nuzulna profiles.')
     parser.add_argument('--output-dir', required=True, help='Target directory for WebP avatars & manifest.json')
-    parser.add_argument('--cats', type=int, default=75, help='Number of cat avatars to prepare')
+    parser.add_argument('--cats', type=int, default=1000, help='Number of cat avatars to prepare')
     args = parser.parse_args()
 
     t0 = time.monotonic()

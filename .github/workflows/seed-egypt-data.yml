@@ -3,18 +3,23 @@ name: Seed Egypt Dataset (Neon + Cloudinary)
 on:
   workflow_dispatch:
     inputs:
-      limit:
-        description: 'Number of Egyptian apartments to seed (1-2000)'
+      users:
+        description: 'Total synthetic users to seed across all roles (50-200000)'
         required: false
-        default: '300'
+        default: '10000'
+        type: string
+      avatar_pool:
+        description: 'Unique cat avatars prepared & uploaded to shared Cloudinary pool'
+        required: false
+        default: '1000'
+        type: string
+      limit:
+        description: 'Number of Egyptian apartments to seed (1-100000)'
+        required: false
+        default: '2000'
         type: string
       photos_per_apartment:
-        description: 'WebP photos uploaded to Cloudinary per apartment (1-5)'
-        required: false
-        default: '3'
-        type: string
-      tour_apartments:
-        description: 'Number of verified apartments seeded with 360 virtual tours (0-10)'
+        description: 'WebP photos per apartment (1-8, served from shared Cloudinary pool)'
         required: false
         default: '4'
         type: string
@@ -52,7 +57,7 @@ jobs:
   seed:
     name: Normalize & Seed Egypt Data
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: Check out repository
@@ -171,25 +176,10 @@ jobs:
           mkdir -p .seed-cache/avatars-webp
           if python database/seeds/prepare-avatars.py \
             --output-dir .seed-cache/avatars-webp \
-            --cats 150; then
+            --cats "${{ inputs.avatar_pool }}"; then
             echo "SEED_AVATARS_DIR=.seed-cache/avatars-webp" >> "$GITHUB_ENV"
           else
             echo "Warning: avatar preparation failed; profiles will be seeded without avatars."
-          fi
-
-      - name: Fetch & convert 360 equirectangular tour panoramas to WebP
-        if: ${{ !inputs.skip_cloudinary && !inputs.dry_run && inputs.tour_apartments != '0' }}
-        run: |
-          mkdir -p .seed-cache/tours-webp
-          if python database/seeds/prepare-tours.py \
-            --output-dir .seed-cache/tours-webp \
-            --count 10 \
-            --width 2048 \
-            --height 1024 \
-            --quality 80; then
-            echo "SEED_TOURS_DIR=.seed-cache/tours-webp" >> "$GITHUB_ENV"
-          else
-            echo "Warning: 360 tour preparation failed; seeding without 360 virtual tours."
           fi
 
       - name: Deploy pending SQL migrations to Neon
@@ -207,7 +197,7 @@ jobs:
           CLOUDINARY_BASE_FOLDER: ${{ vars.CLOUDINARY_BASE_FOLDER || 'nuzulna' }}
           SEED_DEFAULT_PASSWORD: ${{ secrets.SEED_DEFAULT_PASSWORD || 'Nuzulna@2026!' }}
         run: |
-          ARGS=(--limit "${{ inputs.limit }}" --photos-per-apartment "${{ inputs.photos_per_apartment }}" --tour-apartments "${{ inputs.tour_apartments }}")
+          ARGS=(--users "${{ inputs.users }}" --limit "${{ inputs.limit }}" --photos-per-apartment "${{ inputs.photos_per_apartment }}" --tour-apartments 0)
           if [ -n "${SEED_CSV_PATH:-}" ]; then
             ARGS+=(--csv "$SEED_CSV_PATH")
           fi
@@ -216,9 +206,6 @@ jobs:
           fi
           if [ -n "${SEED_AVATARS_DIR:-}" ]; then
             ARGS+=(--avatars-dir "$SEED_AVATARS_DIR")
-          fi
-          if [ -n "${SEED_TOURS_DIR:-}" ]; then
-            ARGS+=(--tours-dir "$SEED_TOURS_DIR")
           fi
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             ARGS+=(--dry-run)
