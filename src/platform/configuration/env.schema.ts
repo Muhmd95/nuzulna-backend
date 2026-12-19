@@ -142,6 +142,27 @@ export const envSchema = z
       .trim()
       .min(1)
       .default('Nuzulna <no-reply@nuzulna.local>'),
+    ABLY_API_KEY: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
+    ABLY_CHANNEL_PREFIX: z
+      .string()
+      .trim()
+      .min(1)
+      .regex(
+        /^[a-zA-Z0-9:_-]+$/,
+        'ABLY_CHANNEL_PREFIX must contain only letters, numbers, colons, underscores, or hyphens.',
+      )
+      .default('nuzulna'),
+    ABLY_TOKEN_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(60)
+      .max(86400)
+      .default(3600),
     RATE_LIMIT_ENABLED: z
       .enum(['true', 'false'])
       .optional()

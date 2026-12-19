@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
+import { NOTIFICATION_EVENTS } from '../../../../platform/notifications/notification-events.types.js';
+import { NotificationEventPublisher } from '../../../../platform/notifications/notification-event.publisher.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type {
   AuthenticatedUser,
@@ -34,6 +36,8 @@ export class ProposalsService {
     private readonly propertiesFacade: PropertiesFacade,
     @Inject(Logger)
     private readonly logger: Logger,
+    @Inject(NotificationEventPublisher)
+    private readonly notificationEvents: NotificationEventPublisher,
   ) {}
 
   async createProposal(
@@ -93,6 +97,17 @@ export class ProposalsService {
       },
       'Accommodation proposal submitted',
     );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.PROPOSAL_CREATED,
+      {
+        proposalId: created.id.toString(),
+        postId: dto.post_id,
+        postAuthorUserId: post.author_user_id.toString(),
+        listingTitle: listing.title,
+      },
+    );
+
     return toProposalResponseDto(created, listing);
   }
 
@@ -239,19 +254,33 @@ export class ProposalsService {
       );
     }
 
-    const [updated, listingsMap] = await Promise.all([
+    const [updated, listingsMap, post] = await Promise.all([
       this.repository.withdrawProposal(proposalId),
       this.loadListingsMap([existing]),
+      this.postsService.getPostAccessInfoForProposals(
+        existing.post_id.toString(),
+      ),
     ]);
 
     this.logger.log(
       { proposalId: proposalIdRaw, landlordId: user.userId },
       'Accommodation proposal withdrawn',
     );
-    return toProposalResponseDto(
-      updated,
-      listingsMap.get(updated.listing_id.toString()) ?? null,
-    );
+
+    const listing = listingsMap.get(updated.listing_id.toString()) ?? null;
+    if (post) {
+      await this.notificationEvents.publish(
+        NOTIFICATION_EVENTS.PROPOSAL_WITHDRAWN,
+        {
+          proposalId: updated.id.toString(),
+          postId: existing.post_id.toString(),
+          postAuthorUserId: post.author_user_id.toString(),
+          ...(listing ? { listingTitle: listing.title } : {}),
+        },
+      );
+    }
+
+    return toProposalResponseDto(updated, listing);
   }
 
   private async loadListingsMap(

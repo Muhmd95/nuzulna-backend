@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
 import type { Prisma } from '../../../../generated/prisma/client.js';
+import { NOTIFICATION_EVENTS } from '../../../../platform/notifications/notification-events.types.js';
+import { NotificationEventPublisher } from '../../../../platform/notifications/notification-event.publisher.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import { IdentityFacade } from '../../../identity/identity.facade.js';
 import type {
@@ -57,6 +59,8 @@ export class ContractsService {
     private readonly identityFacade: IdentityFacade,
     @Inject(Logger)
     private readonly logger: Logger,
+    @Inject(NotificationEventPublisher)
+    private readonly notificationEvents: NotificationEventPublisher,
   ) {}
 
   async checkListingAvailability(
@@ -393,6 +397,34 @@ export class ContractsService {
       },
       `Contract marked as ${targetStatus}`,
     );
+
+    const tenantUserId = contract.rental_applications.user_id.toString();
+    const landlordId =
+      contract.rental_applications.listings.apartments.landlord_id.toString();
+    const listingTitle = contract.rental_applications.listings.title;
+
+    if (targetStatus === 'completed') {
+      await this.notificationEvents.publish(
+        NOTIFICATION_EVENTS.CONTRACT_COMPLETED,
+        {
+          contractId: contract.id.toString(),
+          tenantUserId,
+          landlordId,
+          listingTitle,
+        },
+      );
+    } else {
+      await this.notificationEvents.publish(
+        NOTIFICATION_EVENTS.CONTRACT_CANCELLED,
+        {
+          contractId: contract.id.toString(),
+          tenantUserId,
+          landlordId,
+          listingTitle,
+          ...(note !== undefined ? { note } : {}),
+        },
+      );
+    }
 
     return toContractDetailResponse(
       contract,

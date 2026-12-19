@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
 import type { Prisma } from '../../../../generated/prisma/client.js';
+import { NOTIFICATION_EVENTS } from '../../../../platform/notifications/notification-events.types.js';
+import { NotificationEventPublisher } from '../../../../platform/notifications/notification-event.publisher.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import { IdentityFacade } from '../../../identity/identity.facade.js';
 import type {
@@ -39,6 +41,8 @@ export class PeopleReviewsService {
     private readonly identityFacade: IdentityFacade,
     @Inject(Logger)
     private readonly logger: Logger,
+    @Inject(NotificationEventPublisher)
+    private readonly notificationEvents: NotificationEventPublisher,
   ) {}
 
   async createPersonReview(
@@ -119,6 +123,15 @@ export class PeopleReviewsService {
         reviewedUserId: dto.reviewed_user_id,
       },
       'Person review created',
+    );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.PERSON_REVIEW_RECEIVED,
+      {
+        reviewId: created.review_id.toString(),
+        reviewedUserId: dto.reviewed_user_id,
+        rating: Number(created.rating),
+      },
     );
 
     return toPersonReviewResponseDto(created, usersMap);

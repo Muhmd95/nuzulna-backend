@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
+import { NOTIFICATION_EVENTS } from '../../../../platform/notifications/notification-events.types.js';
+import { NotificationEventPublisher } from '../../../../platform/notifications/notification-event.publisher.js';
 import { DomainError } from '../../../../shared/errors/index.js';
 import type {
   AuthenticatedUser,
@@ -35,6 +37,8 @@ export class VerificationService {
     private readonly repository: VerificationRepository,
     @Inject(Logger)
     private readonly logger: Logger,
+    @Inject(NotificationEventPublisher)
+    private readonly notificationEvents: NotificationEventPublisher,
   ) {}
 
   async createVerificationRequest(
@@ -208,6 +212,16 @@ export class VerificationService {
       },
       'Verification request assigned to field staff',
     );
+
+    await this.notificationEvents.publish(
+      NOTIFICATION_EVENTS.VERIFICATION_ASSIGNED,
+      {
+        requestId: assigned.id.toString(),
+        apartmentId: assigned.apartment_id.toString(),
+        staffId: dto.staff_id,
+      },
+    );
+
     return toVerificationRequestDto(assigned);
   }
 
@@ -282,6 +296,21 @@ export class VerificationService {
       },
       'Apartment verification passed',
     );
+
+    const apartment = await this.repository.findApartmentAccessInfo(
+      verified.apartment_id,
+    );
+    if (apartment) {
+      await this.notificationEvents.publish(
+        NOTIFICATION_EVENTS.VERIFICATION_APPROVED,
+        {
+          requestId: verified.id.toString(),
+          apartmentId: verified.apartment_id.toString(),
+          landlordId: apartment.landlord_id.toString(),
+        },
+      );
+    }
+
     return toVerificationRequestDto(verified);
   }
 
@@ -312,6 +341,22 @@ export class VerificationService {
       },
       'Verification request rejected',
     );
+
+    const apartment = await this.repository.findApartmentAccessInfo(
+      rejected.apartment_id,
+    );
+    if (apartment) {
+      await this.notificationEvents.publish(
+        NOTIFICATION_EVENTS.VERIFICATION_REJECTED,
+        {
+          requestId: rejected.id.toString(),
+          apartmentId: rejected.apartment_id.toString(),
+          landlordId: apartment.landlord_id.toString(),
+          reason: dto.reason,
+        },
+      );
+    }
+
     return toVerificationRequestDto(rejected);
   }
 

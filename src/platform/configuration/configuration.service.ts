@@ -163,6 +163,26 @@ export class ConfigurationService {
     return Boolean(this.mailHost);
   }
 
+  get ablyApiKey(): EnvConfig['ABLY_API_KEY'] {
+    return this.get('ABLY_API_KEY');
+  }
+
+  get ablyChannelPrefix(): EnvConfig['ABLY_CHANNEL_PREFIX'] {
+    return this.get('ABLY_CHANNEL_PREFIX');
+  }
+
+  get ablyTokenTtlSeconds(): EnvConfig['ABLY_TOKEN_TTL_SECONDS'] {
+    return this.get('ABLY_TOKEN_TTL_SECONDS');
+  }
+
+  get ablyTokenTtlMs(): number {
+    return this.ablyTokenTtlSeconds * 1000;
+  }
+
+  get isAblyConfigured(): boolean {
+    return Boolean(this.ablyApiKey);
+  }
+
   get rateLimitEnabled(): boolean {
     return this.get('RATE_LIMIT_ENABLED') ?? !this.isTest;
   }

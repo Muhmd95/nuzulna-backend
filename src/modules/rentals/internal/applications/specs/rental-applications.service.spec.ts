@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Logger } from 'nestjs-pino';
+import { NOTIFICATION_EVENTS } from '../../../../../platform/notifications/notification-events.types.js';
+import type { NotificationEventPublisher } from '../../../../../platform/notifications/notification-event.publisher.js';
 import { Prisma } from '../../../../../generated/prisma/client.js';
 import { DomainError } from '../../../../../shared/errors/index.js';
 import type { IdentityFacade } from '../../../../identity/identity.facade.js';
@@ -155,6 +157,10 @@ function createSut() {
     error: vi.fn(),
   };
 
+  const notificationEventsMock = {
+    publish: vi.fn().mockResolvedValue(undefined),
+  };
+
   const service = new RentalApplicationsService(
     repositoryMock as unknown as RentalApplicationsRepository,
     contractsServiceMock as unknown as ContractsService,
@@ -162,6 +168,7 @@ function createSut() {
     identityFacadeMock as unknown as IdentityFacade,
     viewingsServiceMock as unknown as ViewingsService,
     loggerMock as unknown as Logger,
+    notificationEventsMock as unknown as NotificationEventPublisher,
   );
 
   return {
@@ -171,6 +178,7 @@ function createSut() {
     contractsServiceMock,
     propertiesFacadeMock,
     viewingsServiceMock,
+    notificationEventsMock,
   };
 }
 
@@ -181,6 +189,7 @@ describe('RentalApplicationsService', () => {
       repositoryMock,
       contractsServiceMock,
       propertiesFacadeMock,
+      notificationEventsMock,
     } = createSut();
 
     propertiesFacadeMock.getListingForRental.mockResolvedValueOnce({
@@ -239,6 +248,14 @@ describe('RentalApplicationsService', () => {
     });
 
     expect(result.application_id).toBe('77');
+    expect(notificationEventsMock.publish).toHaveBeenCalledWith(
+      NOTIFICATION_EVENTS.APPLICATION_SUBMITTED,
+      {
+        applicationId: '77',
+        landlordId: '20',
+        listingTitle: 'Sunny Apartment',
+      },
+    );
     expect(result.applicant).toEqual({
       user_id: '10',
       display_name: 'Omar Hassan',

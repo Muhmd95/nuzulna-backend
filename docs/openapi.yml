@@ -9,6 +9,200 @@ paths:
           description: ""
       tags:
         - App
+  /api/v1/notifications:
+    get:
+      operationId: NotificationsController_listNotifications
+      parameters:
+        - name: after_created_at
+          required: false
+          in: query
+          description: Cursor created_at timestamp from the previous page last item
+          schema:
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            type: string
+        - name: after_id
+          required: false
+          in: query
+          description: Cursor ID tie-breaker from the previous page last item
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: Maximum number of items per page (1-50)
+          schema:
+            minimum: 1
+            maximum: 50
+            default: 20
+            type: integer
+        - name: unread_only
+          required: false
+          in: query
+          description: When true, return only unread notifications
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: notification_type
+          required: false
+          in: query
+          description: Filter by notification event type
+          schema:
+            type: string
+            enum:
+              - application_submitted
+              - application_withdrawn
+              - application_landlord_approved
+              - application_refused
+              - application_assigned
+              - viewing_requested
+              - viewing_cancelled
+              - viewing_landlord_approved
+              - viewing_refused
+              - viewing_assigned
+              - viewing_scheduled
+              - viewing_outcome_recorded
+              - contract_confirmed
+              - contract_completed
+              - review_unlocked
+              - contract_cancelled
+              - extension_submitted
+              - extension_withdrawn
+              - extension_landlord_approved
+              - extension_approved
+              - extension_refused
+              - extension_assigned
+              - proposal_created
+              - proposal_withdrawn
+              - verification_assigned
+              - verification_approved
+              - verification_rejected
+              - property_review_received
+              - person_review_received
+              - assignment_updated
+              - assignment_cancelled
+              - assignment_declined
+              - assignment_no_show
+        - name: related_type
+          required: false
+          in: query
+          description: Filter by related entity type
+          schema:
+            type: string
+            enum:
+              - rental_application
+              - viewing_request
+              - contract
+              - extension_request
+              - accommodation_proposal
+              - verification_request
+              - property_review
+              - person_review
+              - staff_assignment
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListNotificationsResponseDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Unauthorized
+      security:
+        - JWT-auth: []
+      summary: List notifications for the authenticated user (keyset paginated)
+      tags:
+        - Notifications
+  /api/v1/notifications/unread-count:
+    get:
+      operationId: NotificationsController_getUnreadCount
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnreadCountResponseDto"
+        "401":
+          description: Unauthorized
+      security:
+        - JWT-auth: []
+      summary: Get the unread notification count for the authenticated user
+      tags:
+        - Notifications
+  /api/v1/notifications/realtime-token:
+    post:
+      operationId: NotificationsController_createRealtimeToken
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RealtimeTokenResponseDto"
+        "401":
+          description: Unauthorized
+        "503":
+          description: Realtime broker (ABLY_API_KEY) is not configured
+      security:
+        - JWT-auth: []
+      summary: Mint a subscribe-only Ably TokenRequest scoped to the caller channel
+      tags:
+        - Notifications
+  /api/v1/notifications/read-all:
+    patch:
+      operationId: NotificationsController_markAllRead
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarkAllReadResponseDto"
+        "401":
+          description: Unauthorized
+      security:
+        - JWT-auth: []
+      summary: Mark all unread notifications as read for the authenticated user
+      tags:
+        - Notifications
+  /api/v1/notifications/{id}/read:
+    patch:
+      operationId: NotificationsController_markRead
+      parameters:
+        - name: id
+          required: true
+          in: path
+          description: Notification ID
+          schema:
+            pattern: ^[1-9]\d*$
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationItemResponseDto"
+        "400":
+          description: Invalid notification ID
+        "401":
+          description: Unauthorized
+        "404":
+          description: Notification not found
+      security:
+        - JWT-auth: []
+      summary: Mark a single notification as read (idempotent)
+      tags:
+        - Notifications
   /api/v1/auth/register:
     post:
       operationId: AuthenticationController_register
@@ -7553,6 +7747,290 @@ components:
       type: http
       description: Enter your JWT bearer token
   schemas:
+    ListNotificationsResponseDto:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              notification_id:
+                type: string
+                description: Notification ID
+              notification_type:
+                type: string
+                enum:
+                  - application_submitted
+                  - application_withdrawn
+                  - application_landlord_approved
+                  - application_refused
+                  - application_assigned
+                  - viewing_requested
+                  - viewing_cancelled
+                  - viewing_landlord_approved
+                  - viewing_refused
+                  - viewing_assigned
+                  - viewing_scheduled
+                  - viewing_outcome_recorded
+                  - contract_confirmed
+                  - contract_completed
+                  - review_unlocked
+                  - contract_cancelled
+                  - extension_submitted
+                  - extension_withdrawn
+                  - extension_landlord_approved
+                  - extension_approved
+                  - extension_refused
+                  - extension_assigned
+                  - proposal_created
+                  - proposal_withdrawn
+                  - verification_assigned
+                  - verification_approved
+                  - verification_rejected
+                  - property_review_received
+                  - person_review_received
+                  - assignment_updated
+                  - assignment_cancelled
+                  - assignment_declined
+                  - assignment_no_show
+                description: Type of notification event
+              title:
+                type: string
+                description: Short notification headline
+              body:
+                type: string
+                description: Detailed notification message
+              related_type:
+                type: string
+                enum:
+                  - rental_application
+                  - viewing_request
+                  - contract
+                  - extension_request
+                  - accommodation_proposal
+                  - verification_request
+                  - property_review
+                  - person_review
+                  - staff_assignment
+                  - null
+                description: Type of the related entity, or null
+                nullable: true
+              related_id:
+                description: ID of the related entity as a string, or null
+                type: string
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC timestamp when the notification was created
+              read_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC timestamp when the notification was read, or null
+                nullable: true
+            required:
+              - notification_id
+              - notification_type
+              - title
+              - body
+              - related_type
+              - related_id
+              - created_at
+              - read_at
+        next_cursor:
+          type: object
+          properties:
+            after_created_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              description: Cursor created_at timestamp for fetching the next page
+            after_id:
+              type: string
+              description: Cursor ID tie-breaker for fetching the next page
+          required:
+            - after_created_at
+            - after_id
+          description: Cursor for the next page, or null when no more items exist
+          nullable: true
+        has_more:
+          type: boolean
+          description: Whether another page is available
+      required:
+        - items
+        - next_cursor
+        - has_more
+    UnreadCountResponseDto:
+      type: object
+      properties:
+        unread_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Number of unread notifications for the authenticated user
+      required:
+        - unread_count
+    RealtimeTokenResponseDto:
+      type: object
+      properties:
+        token_request:
+          type: object
+          properties:
+            keyName:
+              type: string
+              description: Ably API key name used to sign the request
+            ttl:
+              type: integer
+              exclusiveMinimum: true
+              maximum: 9007199254740991
+              description: Token lifetime in milliseconds
+              minimum: 0
+            timestamp:
+              type: integer
+              exclusiveMinimum: true
+              maximum: 9007199254740991
+              description: Unix timestamp in milliseconds when the request was signed
+              minimum: 0
+            capability:
+              type: string
+              description: JSON-encoded Ably channel capability grant
+            clientId:
+              type: string
+              description: Authenticated user client identifier
+            nonce:
+              type: string
+              description: Unique request nonce
+            mac:
+              type: string
+              description: HMAC signature validating the token request
+          required:
+            - keyName
+            - ttl
+            - timestamp
+            - capability
+            - clientId
+            - nonce
+            - mac
+          description: Signed Ably TokenRequest payload for Ably.Realtime authCallback
+        channel:
+          type: string
+          description: Private Ably channel name scoped to the authenticated user
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC timestamp when the issued token expires
+      required:
+        - token_request
+        - channel
+        - expires_at
+    MarkAllReadResponseDto:
+      type: object
+      properties:
+        updated_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Number of notifications newly marked as read
+        read_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC timestamp applied to the newly read notifications
+      required:
+        - updated_count
+        - read_at
+    NotificationItemResponseDto:
+      type: object
+      properties:
+        notification_id:
+          type: string
+          description: Notification ID
+        notification_type:
+          type: string
+          enum:
+            - application_submitted
+            - application_withdrawn
+            - application_landlord_approved
+            - application_refused
+            - application_assigned
+            - viewing_requested
+            - viewing_cancelled
+            - viewing_landlord_approved
+            - viewing_refused
+            - viewing_assigned
+            - viewing_scheduled
+            - viewing_outcome_recorded
+            - contract_confirmed
+            - contract_completed
+            - review_unlocked
+            - contract_cancelled
+            - extension_submitted
+            - extension_withdrawn
+            - extension_landlord_approved
+            - extension_approved
+            - extension_refused
+            - extension_assigned
+            - proposal_created
+            - proposal_withdrawn
+            - verification_assigned
+            - verification_approved
+            - verification_rejected
+            - property_review_received
+            - person_review_received
+            - assignment_updated
+            - assignment_cancelled
+            - assignment_declined
+            - assignment_no_show
+          description: Type of notification event
+        title:
+          type: string
+          description: Short notification headline
+        body:
+          type: string
+          description: Detailed notification message
+        related_type:
+          type: string
+          enum:
+            - rental_application
+            - viewing_request
+            - contract
+            - extension_request
+            - accommodation_proposal
+            - verification_request
+            - property_review
+            - person_review
+            - staff_assignment
+            - null
+          description: Type of the related entity, or null
+          nullable: true
+        related_id:
+          description: ID of the related entity as a string, or null
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC timestamp when the notification was created
+        read_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC timestamp when the notification was read, or null
+          nullable: true
+      required:
+        - notification_id
+        - notification_type
+        - title
+        - body
+        - related_type
+        - related_id
+        - created_at
+        - read_at
     RegisterDto:
       type: object
       properties:

@@ -210,4 +210,48 @@ describe('envSchema', () => {
     });
     expect(disabledOverride.RATE_LIMIT_ENABLED).toBe(false);
   });
+
+  it('applies Ably defaults, treats empty key as undefined, and allows leaving ABLY_API_KEY unset in production', () => {
+    const defaults = validateEnv(validBase);
+    expect(defaults.ABLY_API_KEY).toBeUndefined();
+    expect(defaults.ABLY_CHANNEL_PREFIX).toBe('nuzulna');
+    expect(defaults.ABLY_TOKEN_TTL_SECONDS).toBe(3600);
+
+    const emptyKey = validateEnv({
+      ...validBase,
+      ABLY_API_KEY: '',
+    });
+    expect(emptyKey.ABLY_API_KEY).toBeUndefined();
+
+    const prodWithoutAbly = validateEnv({
+      ...validBase,
+      NODE_ENV: 'production',
+      JWT_SECRET: 'super-strong-production-jwt-secret-key-32-chars',
+      MAIL_HOST: 'smtp.resend.com',
+    });
+    expect(prodWithoutAbly.ABLY_API_KEY).toBeUndefined();
+
+    const configured = validateEnv({
+      ...validBase,
+      ABLY_API_KEY: 'appId.keyId:keySecret',
+      ABLY_CHANNEL_PREFIX: 'nuzulna-dev:v1',
+      ABLY_TOKEN_TTL_SECONDS: '1800',
+    });
+    expect(configured.ABLY_API_KEY).toBe('appId.keyId:keySecret');
+    expect(configured.ABLY_CHANNEL_PREFIX).toBe('nuzulna-dev:v1');
+    expect(configured.ABLY_TOKEN_TTL_SECONDS).toBe(1800);
+
+    expect(() =>
+      validateEnv({
+        ...validBase,
+        ABLY_CHANNEL_PREFIX: 'invalid prefix!',
+      }),
+    ).toThrow(/ABLY_CHANNEL_PREFIX/);
+    expect(() =>
+      validateEnv({
+        ...validBase,
+        ABLY_TOKEN_TTL_SECONDS: '30',
+      }),
+    ).toThrow(/ABLY_TOKEN_TTL_SECONDS/);
+  });
 });

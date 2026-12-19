@@ -7,6 +7,8 @@ export type DomainErrorCategory =
   | 'FORBIDDEN'
   | 'INTERNAL'
   | 'SERVICE_UNAVAILABLE';
+  | 'SERVICE_UNAVAILABLE'
+  | 'INTERNAL';
 
 export interface DomainErrorPayload {
   readonly code: string;
@@ -98,6 +100,19 @@ export class DomainError extends Error {
     metadata?: Record<string, unknown>,
   ): DomainError {
     return new DomainError({ code, message, category: 'FORBIDDEN', metadata });
+  }
+
+  static serviceUnavailable(
+    code: string,
+    message: string,
+    metadata?: Record<string, unknown>,
+  ): DomainError {
+    return new DomainError({
+      code,
+      message,
+      category: 'SERVICE_UNAVAILABLE',
+      metadata,
+    });
   }
 
   static internal(
