@@ -1,6 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
 import { ConfigurationService } from '../../../../../platform/configuration/configuration.service.js';
+import {
+  formatEmailExpiry,
+  renderGreeting,
+  renderNuzulnaEmail,
+  renderOtpCodeCard,
+  renderParagraph,
+  renderPrimaryCtaBlock,
+  renderSecurityNotice,
+} from '../../../../../platform/mailer/email-layout.js';
 import { MailerService } from '../../../../../platform/mailer/mailer.service.js';
 import { DomainError } from '../../../../../shared/errors/index.js';
 
@@ -124,15 +133,37 @@ export class SmtpVerificationEmailAdapter implements VerificationEmailPort {
       return this.devFallback.sendAccountVerificationOtp(payload);
     }
 
-    const safeUserName = escapeHtml(payload.userName);
-    const safeOtp = escapeHtml(payload.otp);
-    const expiresIso = payload.expiresAt.toISOString();
+    const expiryText = formatEmailExpiry(payload.expiresAt);
+    const rendered = renderNuzulnaEmail({
+      preheader: `Your Nuzulna verification code is ${payload.otp}. It expires ${expiryText}.`,
+      badge: 'Verification',
+      eyebrow: 'A home that feels like yours',
+      headingPrefix: 'Ahlan! Confirm your',
+      headingAccent: 'email address',
+      subtitle:
+        'One quick step before you unlock inspected homes and rooms across Egypt.',
+      bodyHtml: [
+        renderGreeting(payload.userName),
+        renderParagraph(
+          'Enter the verification code below in the Nuzulna app or website to confirm your email address and activate your account.',
+        ),
+        renderOtpCodeCard({
+          code: payload.otp,
+          expiresAt: payload.expiresAt,
+        }),
+        renderSecurityNotice(
+          'Never share this code with anyone — our team will never ask for it. If you did not create a Nuzulna account, you can safely ignore this email.',
+        ),
+      ].join('\n'),
+      frontendUrl: this.config.frontendUrl,
+    });
 
     await this.mailer.sendMail({
       to: payload.email,
       subject: 'Nuzulna — Verify your email address',
-      text: `Hi ${payload.userName},\n\nYour Nuzulna verification code is: ${payload.otp}\n\nThis code expires at ${expiresIso}.\n`,
-      html: `<p>Hi ${safeUserName},</p><p>Your Nuzulna verification code is: <strong>${safeOtp}</strong></p><p>This code expires at ${expiresIso}.</p>`,
+      text: `Hi ${payload.userName},\n\nYour Nuzulna verification code is: ${payload.otp}\n\nThis code expires ${expiryText}.\n\nNever share this code with anyone. If you did not create a Nuzulna account, you can safely ignore this email.\n`,
+      html: rendered.html,
+      attachments: rendered.attachments,
     });
   }
 
@@ -149,24 +180,37 @@ export class SmtpVerificationEmailAdapter implements VerificationEmailPort {
       return this.devFallback.sendPasswordResetLink(payload);
     }
 
-    const safeUserName = escapeHtml(payload.userName);
-    const safeResetUrl = escapeHtml(payload.resetUrl);
-    const expiresIso = payload.expiresAt.toISOString();
+    const expiryText = formatEmailExpiry(payload.expiresAt);
+    const rendered = renderNuzulnaEmail({
+      preheader: `Reset your Nuzulna password. This link expires ${expiryText}.`,
+      badge: 'Security',
+      eyebrow: 'Account recovery',
+      headingPrefix: 'Reset your',
+      headingAccent: 'Nuzulna password',
+      subtitle: 'We received a request to set a new password for your account.',
+      bodyHtml: [
+        renderGreeting(payload.userName),
+        renderParagraph(
+          'Click the button below to choose a new password for your Nuzulna account. For your security, this link can only be used once.',
+        ),
+        renderPrimaryCtaBlock({
+          label: 'Reset password',
+          href: payload.resetUrl,
+          expiresAt: payload.expiresAt,
+        }),
+        renderSecurityNotice(
+          'If you did not request a password reset, no action is needed — your current password remains unchanged.',
+        ),
+      ].join('\n'),
+      frontendUrl: this.config.frontendUrl,
+    });
 
     await this.mailer.sendMail({
       to: payload.email,
       subject: 'Nuzulna — Reset your password',
-      text: `Hi ${payload.userName},\n\nReset your Nuzulna password using this link:\n${payload.resetUrl}\n\nThis link expires at ${expiresIso}.\n`,
-      html: `<p>Hi ${safeUserName},</p><p>Reset your Nuzulna password using this link:</p><p><a href="${safeResetUrl}">${safeResetUrl}</a></p><p>This link expires at ${expiresIso}.</p>`,
+      text: `Hi ${payload.userName},\n\nReset your Nuzulna password using this link:\n${payload.resetUrl}\n\nThis link expires ${expiryText}.\n\nIf you did not request a password reset, you can safely ignore this email.\n`,
+      html: rendered.html,
+      attachments: rendered.attachments,
     });
   }
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }
