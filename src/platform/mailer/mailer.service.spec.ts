@@ -108,6 +108,60 @@ describe('MailerService', () => {
     });
   });
 
+  it('forwards inline attachments to SMTP transport when provided', async () => {
+    const sendMailMock = vi.fn().mockResolvedValue({ messageId: 'msg-2' });
+    vi.spyOn(nodemailer, 'createTransport').mockReturnValue({
+      sendMail: sendMailMock,
+    } as unknown as ReturnType<typeof nodemailer.createTransport>);
+
+    const config = {
+      isMailerConfigured: true,
+      isProduction: true,
+      mailHost: 'smtp.example.com',
+      mailPort: 587,
+      mailSecure: false,
+      mailUser: 'smtp-user',
+      mailPass: 'smtp-pass',
+      mailFrom: 'Nuzulna <no-reply@nuzulna.app>',
+    } as unknown as ConfigurationService;
+    const logger = createLoggerMock();
+    const service = new MailerService(config, logger);
+    const pngBuffer = Buffer.from([137, 80, 78, 71]);
+
+    await service.sendMail({
+      to: 'user@example.com',
+      subject: 'Welcome to Nuzulna',
+      text: 'Hello',
+      html: '<img src="cid:nuzulna-logo" alt="Nuzulna" />',
+      attachments: [
+        {
+          filename: 'logo.png',
+          content: pngBuffer,
+          cid: 'nuzulna-logo',
+          contentType: 'image/png',
+          contentDisposition: 'inline',
+        },
+      ],
+    });
+
+    expect(sendMailMock).toHaveBeenCalledWith({
+      from: 'Nuzulna <no-reply@nuzulna.app>',
+      to: 'user@example.com',
+      subject: 'Welcome to Nuzulna',
+      text: 'Hello',
+      html: '<img src="cid:nuzulna-logo" alt="Nuzulna" />',
+      attachments: [
+        {
+          filename: 'logo.png',
+          content: pngBuffer,
+          cid: 'nuzulna-logo',
+          contentType: 'image/png',
+          contentDisposition: 'inline',
+        },
+      ],
+    });
+  });
+
   it('maps SMTP send failures to DomainError.internal EMAIL_DELIVERY_FAILED', async () => {
     const sendMailMock = vi
       .fn()

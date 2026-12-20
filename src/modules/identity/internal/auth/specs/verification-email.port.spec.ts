@@ -1,6 +1,7 @@
 import type { Logger } from 'nestjs-pino';
 import { describe, expect, it, vi } from 'vitest';
 import type { ConfigurationService } from '../../../../../platform/configuration/configuration.service.js';
+import { NUZULNA_EMAIL_BRAND } from '../../../../../platform/mailer/email-layout.js';
 import type { MailerService } from '../../../../../platform/mailer/mailer.service.js';
 import { SmtpVerificationEmailAdapter } from '../ports/verification-email.port.js';
 
@@ -8,10 +9,14 @@ function createSut(overrides: {
   readonly isMailerConfigured: boolean;
   readonly isDevelopment: boolean;
   readonly isProduction: boolean;
+  readonly frontendUrl?: string;
 }) {
   const sendMail = vi.fn().mockResolvedValue(undefined);
   const mailer = { sendMail } as unknown as MailerService;
-  const config = overrides as unknown as ConfigurationService;
+  const config = {
+    frontendUrl: 'https://nuzulna.vercel.app',
+    ...overrides,
+  } as unknown as ConfigurationService;
   const log = vi.fn();
   const logger = { log } as unknown as Logger;
 
@@ -22,7 +27,7 @@ function createSut(overrides: {
 describe('SmtpVerificationEmailAdapter', () => {
   const expiresAt = new Date('2026-12-18T12:00:00.000Z');
 
-  it('dispatches verification OTP and password reset emails via MailerService when configured', async () => {
+  it('dispatches branded verification OTP and password reset emails with inline logos when configured', async () => {
     const { adapter, sendMail } = createSut({
       isMailerConfigured: true,
       isDevelopment: false,
@@ -37,12 +42,40 @@ describe('SmtpVerificationEmailAdapter', () => {
       expiresAt,
     });
 
-    expect(sendMail).toHaveBeenCalledWith({
-      to: 'mohamed@example.com',
-      subject: 'Nuzulna — Verify your email address',
-      text: expect.stringContaining('482910'),
-      html: '<p>Hi mohamed&lt;95&gt;,</p><p>Your Nuzulna verification code is: <strong>482910</strong></p><p>This code expires at 2026-12-18T12:00:00.000Z.</p>',
-    });
+    const otpCall = sendMail.mock.calls[0]?.[0] as {
+      readonly to: string;
+      readonly subject: string;
+      readonly text: string;
+      readonly html: string;
+      readonly attachments: readonly {
+        readonly filename: string;
+        readonly cid: string;
+        readonly contentDisposition: string;
+      }[];
+    };
+    expect(otpCall.to).toBe('mohamed@example.com');
+    expect(otpCall.subject).toBe('Nuzulna — Verify your email address');
+    expect(otpCall.text).toContain('482910');
+    expect(otpCall.text).toContain('Dec 18, 2026 at 12:00 UTC');
+    expect(otpCall.html).toContain('Hi mohamed&lt;95&gt;,');
+    expect(otpCall.html).not.toContain('mohamed<95>');
+    expect(otpCall.html).toContain('482910');
+    expect(otpCall.html).toContain(NUZULNA_EMAIL_BRAND.forestPrimary);
+    expect(otpCall.html).toContain(NUZULNA_EMAIL_BRAND.canvasBg);
+    expect(otpCall.html).toContain(`cid:${NUZULNA_EMAIL_BRAND.logoLightCid}`);
+    expect(otpCall.html).toContain(`cid:${NUZULNA_EMAIL_BRAND.logoDarkCid}`);
+    expect(otpCall.attachments).toEqual([
+      expect.objectContaining({
+        filename: 'logo-light.png',
+        cid: NUZULNA_EMAIL_BRAND.logoLightCid,
+        contentDisposition: 'inline',
+      }),
+      expect.objectContaining({
+        filename: 'logo.png',
+        cid: NUZULNA_EMAIL_BRAND.logoDarkCid,
+        contentDisposition: 'inline',
+      }),
+    ]);
 
     await adapter.sendPasswordResetLink({
       userId: '101',
@@ -52,16 +85,30 @@ describe('SmtpVerificationEmailAdapter', () => {
       expiresAt,
     });
 
-    expect(sendMail).toHaveBeenCalledWith({
-      to: 'mohamed@example.com',
-      subject: 'Nuzulna — Reset your password',
-      text: expect.stringContaining(
-        'https://nuzulna.app/reset-password?token=abc&next=home',
-      ),
-      html: expect.stringContaining(
-        'href="https://nuzulna.app/reset-password?token=abc&amp;next=home"',
-      ),
-    });
+    const resetCall = sendMail.mock.calls[1]?.[0] as {
+      readonly to: string;
+      readonly subject: string;
+      readonly text: string;
+      readonly html: string;
+      readonly attachments: readonly {
+        readonly filename: string;
+        readonly cid: string;
+        readonly contentDisposition: string;
+      }[];
+    };
+    expect(resetCall.to).toBe('mohamed@example.com');
+    expect(resetCall.subject).toBe('Nuzulna — Reset your password');
+    expect(resetCall.text).toContain(
+      'https://nuzulna.app/reset-password?token=abc&next=home',
+    );
+    expect(resetCall.text).toContain('Dec 18, 2026 at 12:00 UTC');
+    expect(resetCall.html).toContain(
+      'href="https://nuzulna.app/reset-password?token=abc&amp;next=home"',
+    );
+    expect(resetCall.html).toContain('Reset password');
+    expect(resetCall.html).toContain(`cid:${NUZULNA_EMAIL_BRAND.logoLightCid}`);
+    expect(resetCall.html).toContain(`cid:${NUZULNA_EMAIL_BRAND.logoDarkCid}`);
+    expect(resetCall.attachments).toHaveLength(2);
   });
 
   it('falls back to dev logging in development when MAIL_HOST is unset', async () => {

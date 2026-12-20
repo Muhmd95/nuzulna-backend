@@ -37,6 +37,17 @@ export class MailerService {
       return;
     }
 
+    const attachments =
+      input.attachments !== undefined && input.attachments.length > 0
+        ? input.attachments.map((attachment) => ({
+            filename: attachment.filename,
+            content: attachment.content,
+            cid: attachment.cid,
+            contentType: attachment.contentType,
+            contentDisposition: attachment.contentDisposition,
+          }))
+        : undefined;
+
     const transporter = this.getOrCreateTransporter();
     try {
       await transporter.sendMail({
@@ -45,6 +56,7 @@ export class MailerService {
         subject: input.subject,
         text: input.text,
         ...(input.html !== undefined ? { html: input.html } : {}),
+        ...(attachments !== undefined ? { attachments } : {}),
       });
     } catch (error: unknown) {
       this.logger.error(
