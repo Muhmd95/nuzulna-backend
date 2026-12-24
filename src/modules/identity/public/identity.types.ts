@@ -1,6 +1,8 @@
 import type { languages } from '../../../generated/prisma/enums.js';
 
 export type PublicProfileLanguage = languages;
+export type PublicPeopleSortBy = 'created_at' | 'rating';
+export type PublicPeopleSortDirection = 'asc' | 'desc';
 
 export interface PublicMatchProfile {
   readonly userId: string;
@@ -34,15 +36,21 @@ export interface FindPublicPeopleInput {
   readonly language?: PublicProfileLanguage | undefined;
   readonly location?: string | undefined;
   readonly workplace?: string | undefined;
+  readonly minRating?: number | undefined;
+  readonly maxRating?: number | undefined;
+  readonly sortBy?: PublicPeopleSortBy | undefined;
+  readonly sortDir?: PublicPeopleSortDirection | undefined;
   readonly query?: string | undefined;
   readonly afterCreatedAt?: string | undefined;
   readonly afterUserId?: string | undefined;
+  readonly afterRating?: number | null | undefined;
   readonly limit: number;
 }
 
 export interface PublicPeopleCursor {
   readonly afterCreatedAt: string;
   readonly afterUserId: string;
+  readonly afterRating?: number | null | undefined;
 }
 
 export interface PublicPeoplePage {

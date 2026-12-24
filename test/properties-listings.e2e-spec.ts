@@ -149,6 +149,35 @@ describe('Properties Listings (e2e)', () => {
       .get('/api/v1/discovery/search?min_rent=9000&max_rent=3000')
       .expect(400);
 
+    await request(app.getHttpServer())
+      .get('/api/v1/discovery/search?min_rating=4.5&max_rating=2')
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .get(
+        '/api/v1/discovery/search?after_rating=4.5&after_published_at=2026-12-01T10:00:00.000Z&after_id=77',
+      )
+      .expect(400);
+
+    findPublicListingsKeysetMock.mockResolvedValueOnce({
+      items: [],
+      nextCursor: null,
+    });
+    await request(app.getHttpServer())
+      .get(
+        '/api/v1/discovery/search?min_rating=3.5&max_rating=5&sort_by=rating&sort_dir=desc',
+      )
+      .expect(200);
+    expect(findPublicListingsKeysetMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        minRating: 3.5,
+        maxRating: 5,
+        sortBy: 'rating',
+        sortDir: 'desc',
+        limit: 20,
+      }),
+    );
+
     findApartmentAccessInfoMock.mockResolvedValueOnce({
       id: 50n,
       landlord_id: 10n,

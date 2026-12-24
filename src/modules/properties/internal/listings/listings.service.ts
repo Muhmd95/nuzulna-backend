@@ -439,6 +439,7 @@ export class ListingsService {
     const cursor = parsePublishedKeysetCursor({
       after_published_at: input.afterPublishedAt,
       after_id: input.afterId,
+      after_rating: input.afterRating,
     });
     const amenityIds = input.amenityIds?.map((id) =>
       parseBigIntId(id, 'amenity_ids'),
@@ -456,6 +457,10 @@ export class ListingsService {
       hasPrivateBathroom: input.hasPrivateBathroom,
       minBedrooms: input.minBedrooms,
       minBathrooms: input.minBathrooms,
+      ...(input.minRating !== undefined ? { minRating: input.minRating } : {}),
+      ...(input.maxRating !== undefined ? { maxRating: input.maxRating } : {}),
+      ...(input.sortBy !== undefined ? { sortBy: input.sortBy } : {}),
+      ...(input.sortDir !== undefined ? { sortDir: input.sortDir } : {}),
       query: input.query,
       cursor,
       limit: input.limit,
@@ -467,6 +472,9 @@ export class ListingsService {
         ? {
             afterPublishedAt: page.nextCursor.afterPublishedAt.toISOString(),
             afterId: page.nextCursor.afterId.toString(),
+            ...(page.nextCursor.afterRating !== undefined
+              ? { afterRating: page.nextCursor.afterRating }
+              : {}),
           }
         : null,
     };
@@ -599,6 +607,7 @@ export function parseKeysetCursor(query: {
 export function parsePublishedKeysetCursor(query: {
   readonly after_published_at?: string | undefined;
   readonly after_id?: string | undefined;
+  readonly after_rating?: number | null | undefined;
 }): PublishedKeysetCursorInput | undefined {
   if (query.after_published_at === undefined || query.after_id === undefined) {
     return undefined;
@@ -606,6 +615,9 @@ export function parsePublishedKeysetCursor(query: {
   return {
     afterPublishedAt: new Date(query.after_published_at),
     afterId: parseBigIntId(query.after_id, 'after_id'),
+    ...(query.after_rating !== undefined
+      ? { afterRating: query.after_rating }
+      : {}),
   };
 }
 

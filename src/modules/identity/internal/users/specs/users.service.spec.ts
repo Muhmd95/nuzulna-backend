@@ -476,4 +476,63 @@ describe('UsersService', () => {
       ratingValue: null,
     });
   });
+
+  it('forwards rating filters/sorting and includes afterRating only when sortBy is rating', async () => {
+    const { service, repositoryMock } = createSut();
+    repositoryMock.findPublicPeopleKeyset.mockResolvedValueOnce({
+      items: [
+        {
+          user_id: 99n,
+          display_name: 'Salma',
+          first_name: null,
+          second_name: null,
+          about: null,
+          location: null,
+          is_public: true,
+          profile_picture_url: null,
+          open_to_housemates: true,
+          ok_with_smoking: null,
+          ok_with_pets: null,
+          ok_with_guests: null,
+          ok_with_late_hours: null,
+          workplace: null,
+          rating_value: null,
+          preferences: {},
+          created_at: new Date('2026-12-03T10:00:00.000Z'),
+          updated_at: new Date('2026-12-03T10:00:00.000Z'),
+          profile_languages: [],
+        },
+      ],
+      hasMore: true,
+    });
+
+    const page = await service.findPublicPeopleForFacade({
+      excludeUserId: '42',
+      minRating: 0,
+      maxRating: 5,
+      sortBy: 'rating',
+      sortDir: 'asc',
+      afterRating: 0,
+      afterCreatedAt: '2026-12-04T10:00:00.000Z',
+      afterUserId: '100',
+      limit: 1,
+    });
+
+    expect(repositoryMock.findPublicPeopleKeyset).toHaveBeenCalledWith({
+      excludeUserId: 42n,
+      minRating: 0,
+      maxRating: 5,
+      sortBy: 'rating',
+      sortDir: 'asc',
+      afterRating: 0,
+      afterCreatedAt: new Date('2026-12-04T10:00:00.000Z'),
+      afterUserId: 100n,
+      limit: 1,
+    });
+    expect(page.nextCursor).toEqual({
+      afterCreatedAt: '2026-12-03T10:00:00.000Z',
+      afterUserId: '99',
+      afterRating: null,
+    });
+  });
 });

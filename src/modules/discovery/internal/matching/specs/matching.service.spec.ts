@@ -176,4 +176,79 @@ describe('MatchingService', () => {
     expect(emptyPrefs.items[0]?.compatibility_score).toBeNull();
     expect(emptyPrefs.items[0]?.matched_preferences).toEqual([]);
   });
+
+  it('forwards rating filters, sort params, and zero/null after_rating cursor values', async () => {
+    const { service, repositoryMock } = createSut();
+
+    repositoryMock.findCallerProfile.mockResolvedValue(null);
+    repositoryMock.findPublicPeopleKeyset.mockResolvedValueOnce({
+      items: [publicProfile()],
+      nextCursor: {
+        afterCreatedAt: '2026-12-01T10:00:00.000Z',
+        afterUserId: '88',
+        afterRating: 0,
+      },
+      hasMore: true,
+    });
+
+    const zeroCursorRes = await service.matchPeople(CALLER, {
+      min_rating: 0,
+      max_rating: 4.9,
+      sort_by: 'rating',
+      sort_dir: 'asc',
+      after_rating: 0,
+      after_created_at: '2026-12-02T10:00:00.000Z',
+      after_id: '99',
+      limit: 1,
+    });
+
+    expect(repositoryMock.findPublicPeopleKeyset).toHaveBeenCalledWith({
+      excludeUserId: '42',
+      minRating: 0,
+      maxRating: 4.9,
+      sortBy: 'rating',
+      sortDir: 'asc',
+      afterRating: 0,
+      afterCreatedAt: '2026-12-02T10:00:00.000Z',
+      afterUserId: '99',
+      limit: 1,
+    });
+    expect(zeroCursorRes.next_cursor).toEqual({
+      after_created_at: '2026-12-01T10:00:00.000Z',
+      after_id: '88',
+      after_rating: 0,
+    });
+
+    repositoryMock.findPublicPeopleKeyset.mockResolvedValueOnce({
+      items: [publicProfile()],
+      nextCursor: {
+        afterCreatedAt: '2026-12-01T10:00:00.000Z',
+        afterUserId: '88',
+        afterRating: null,
+      },
+      hasMore: true,
+    });
+
+    const nullCursorRes = await service.matchPeople(CALLER, {
+      sort_by: 'rating',
+      after_rating: null,
+      after_created_at: '2026-12-02T10:00:00.000Z',
+      after_id: '99',
+      limit: 1,
+    });
+
+    expect(repositoryMock.findPublicPeopleKeyset).toHaveBeenLastCalledWith({
+      excludeUserId: '42',
+      sortBy: 'rating',
+      afterRating: null,
+      afterCreatedAt: '2026-12-02T10:00:00.000Z',
+      afterUserId: '99',
+      limit: 1,
+    });
+    expect(nullCursorRes.next_cursor).toEqual({
+      after_created_at: '2026-12-01T10:00:00.000Z',
+      after_id: '88',
+      after_rating: null,
+    });
+  });
 });

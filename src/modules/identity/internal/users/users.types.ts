@@ -3,6 +3,10 @@ import type {
   landlord_owner_type,
   languages,
 } from '../../../../generated/prisma/enums.js';
+import type {
+  PublicPeopleSortBy,
+  PublicPeopleSortDirection,
+} from '../../public/identity.types.js';
 
 /** Selected `profiles` row with its normalized spoken languages. */
 export interface ProfileRecord {
@@ -130,9 +134,14 @@ export interface FindPublicPeopleRepoInput {
   readonly language?: languages | undefined;
   readonly location?: string | undefined;
   readonly workplace?: string | undefined;
+  readonly minRating?: number | undefined;
+  readonly maxRating?: number | undefined;
+  readonly sortBy?: PublicPeopleSortBy | undefined;
+  readonly sortDir?: PublicPeopleSortDirection | undefined;
   readonly query?: string | undefined;
   readonly afterCreatedAt?: Date | undefined;
   readonly afterUserId?: bigint | undefined;
+  readonly afterRating?: number | null | undefined;
   readonly limit: number;
 }
 

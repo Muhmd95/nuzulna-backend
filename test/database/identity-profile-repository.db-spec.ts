@@ -189,4 +189,148 @@ describe('UsersRepository profiles & housemates (PostgreSQL)', () => {
       throw error;
     }
   });
+
+  it('filters and keyset-paginates public profiles by rating_value with NULLS LAST', async () => {
+    try {
+      await prisma.$transaction(
+        async (tx) => {
+          const uniqueLocation = unique('RatingLoc');
+          const createRatedUser = async (
+            label: string,
+            ratingValue: number | null,
+            createdAt: Date,
+          ) => {
+            const name = unique(`rt_${label}`);
+            const user = await tx.users.create({
+              data: {
+                user_name: name,
+                email: `${name}@example.test`,
+                national_id: uniqueNationalId(),
+                account_status: 'active',
+              },
+              select: { user_id: true },
+            });
+            await tx.profiles.create({
+              data: {
+                user_id: user.user_id,
+                display_name: name,
+                location: uniqueLocation,
+                is_public: true,
+                open_to_housemates: true,
+                ...(ratingValue !== null ? { rating_value: ratingValue } : {}),
+                created_at: createdAt,
+                updated_at: createdAt,
+              },
+            });
+            return user.user_id;
+          };
+
+          const callerId = await createRatedUser(
+            'caller',
+            5.0,
+            new Date('2026-12-05T10:00:00.000Z'),
+          );
+          const highOlderId = await createRatedUser(
+            'high_older',
+            4.9,
+            new Date('2026-12-01T10:00:00.000Z'),
+          );
+          const highNewerId = await createRatedUser(
+            'high_newer',
+            4.9,
+            new Date('2026-12-02T10:00:00.000Z'),
+          );
+          const lowId = await createRatedUser(
+            'low',
+            2.5,
+            new Date('2026-12-03T10:00:00.000Z'),
+          );
+          const unratedId = await createRatedUser(
+            'unrated',
+            null,
+            new Date('2026-12-04T10:00:00.000Z'),
+          );
+
+          const repository = new UsersRepository(
+            tx as unknown as PrismaService,
+          );
+
+          const minFiltered = await repository.findPublicPeopleKeyset({
+            excludeUserId: callerId,
+            location: uniqueLocation,
+            minRating: 4.0,
+            limit: 10,
+          });
+          expect(
+            minFiltered.items
+              .map((item) => item.user_id)
+              .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+          ).toEqual(
+            [highOlderId, highNewerId].sort((a, b) =>
+              a < b ? -1 : a > b ? 1 : 0,
+            ),
+          );
+
+          const rangeFiltered = await repository.findPublicPeopleKeyset({
+            excludeUserId: callerId,
+            location: uniqueLocation,
+            minRating: 2.0,
+            maxRating: 3.0,
+            limit: 10,
+          });
+          expect(rangeFiltered.items.map((item) => item.user_id)).toEqual([
+            lowId,
+          ]);
+
+          const collectAllPages = async (sortDir: 'asc' | 'desc') => {
+            const ids: bigint[] = [];
+            let cursor:
+              | {
+                  afterCreatedAt: Date;
+                  afterUserId: bigint;
+                  afterRating: number | null;
+                }
+              | undefined;
+
+            for (let i = 0; i < 10; i += 1) {
+              const page = await repository.findPublicPeopleKeyset({
+                excludeUserId: callerId,
+                location: uniqueLocation,
+                sortBy: 'rating',
+                sortDir,
+                ...(cursor ? cursor : {}),
+                limit: 1,
+              });
+              const lastItem = page.items[page.items.length - 1];
+              ids.push(...page.items.map((item) => item.user_id));
+              if (!page.hasMore || !lastItem) {
+                return ids;
+              }
+              cursor = {
+                afterCreatedAt: lastItem.created_at,
+                afterUserId: lastItem.user_id,
+                afterRating:
+                  lastItem.rating_value === null
+                    ? null
+                    : Number(lastItem.rating_value),
+              };
+            }
+            throw new Error('Pagination did not terminate as expected.');
+          };
+
+          const descIds = await collectAllPages('desc');
+          expect(descIds).toEqual([highNewerId, highOlderId, lowId, unratedId]);
+
+          const ascIds = await collectAllPages('asc');
+          expect(ascIds).toEqual([lowId, highNewerId, highOlderId, unratedId]);
+
+          throw new RollbackTransactionSignal();
+        },
+        { maxWait: 10_000, timeout: 20_000 },
+      );
+    } catch (error: unknown) {
+      if (error instanceof RollbackTransactionSignal) return;
+      throw error;
+    }
+  });
 });

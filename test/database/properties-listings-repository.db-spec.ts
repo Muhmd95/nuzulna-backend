@@ -375,4 +375,163 @@ describe('ListingsRepository (PostgreSQL)', () => {
       }
     }
   });
+
+  it('filters and keyset-paginates public listings by apartment rating with NULLS LAST', async () => {
+    try {
+      await prisma.$transaction(
+        async (tx) => {
+          const suffix = unique('rating_ll');
+          const uniqueCity = unique('RatingCity');
+
+          const landlordUser = await tx.users.create({
+            data: {
+              user_name: suffix,
+              email: `${suffix}@example.test`,
+              national_id: uniqueNationalId(),
+              role_type: 'landlord',
+              account_status: 'active',
+              landlords: {
+                create: {
+                  owner_type: 'individual',
+                  business_phone: '+201000000009',
+                },
+              },
+            },
+            select: { user_id: true },
+          });
+
+          const txPrisma = tx as unknown as PrismaService;
+          const listingsRepo = new ListingsRepository(txPrisma);
+
+          const createRatedListing = async (
+            label: string,
+            rating: number | null,
+            publishedAt: Date,
+          ) => {
+            const apt = await tx.apartments.create({
+              data: {
+                landlord_id: landlordUser.user_id,
+                neighborhood: 'Maadi',
+                city: uniqueCity,
+                street_address: `${label} St`,
+                latitude: 29.96,
+                longitude: 31.25,
+                floor_number: 2,
+                total_area_m2: 100,
+                bedroom_count: 2,
+                bathroom_count: 1,
+                furnished: true,
+                ...(rating !== null ? { rating } : {}),
+              },
+              select: { id: true },
+            });
+            return listingsRepo.createListing({
+              apartmentId: apt.id,
+              title: `Listing ${label}`,
+              rentalMode: 'whole',
+              description: `Rated listing ${label}`,
+              rent: 5000,
+              deposit: 5000,
+              paymentFrequency: 'monthly',
+              publishedAt,
+            });
+          };
+
+          const highOlder = await createRatedListing(
+            'high_older',
+            4.8,
+            new Date('2026-12-01T10:00:00.000Z'),
+          );
+          const highNewer = await createRatedListing(
+            'high_newer',
+            4.8,
+            new Date('2026-12-02T10:00:00.000Z'),
+          );
+          const mid = await createRatedListing(
+            'mid',
+            3.2,
+            new Date('2026-12-03T10:00:00.000Z'),
+          );
+          const unrated = await createRatedListing(
+            'unrated',
+            null,
+            new Date('2026-12-04T10:00:00.000Z'),
+          );
+
+          const minFiltered = await listingsRepo.findPublicListingsKeyset({
+            city: uniqueCity,
+            minRating: 4.0,
+            limit: 10,
+          });
+          expect(
+            minFiltered.items
+              .map((item) => item.id)
+              .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+          ).toEqual(
+            [highOlder.id, highNewer.id].sort((a, b) =>
+              a < b ? -1 : a > b ? 1 : 0,
+            ),
+          );
+
+          const rangeFiltered = await listingsRepo.findPublicListingsKeyset({
+            city: uniqueCity,
+            minRating: 3.0,
+            maxRating: 4.0,
+            limit: 10,
+          });
+          expect(rangeFiltered.items.map((item) => item.id)).toEqual([mid.id]);
+
+          const collectAllPages = async (sortDir: 'asc' | 'desc') => {
+            const ids: bigint[] = [];
+            let cursor:
+              | {
+                  readonly afterPublishedAt: Date;
+                  readonly afterId: bigint;
+                  readonly afterRating?: number | null | undefined;
+                }
+              | undefined;
+
+            for (let i = 0; i < 10; i += 1) {
+              const page = await listingsRepo.findPublicListingsKeyset({
+                city: uniqueCity,
+                sortBy: 'rating',
+                sortDir,
+                ...(cursor ? { cursor } : {}),
+                limit: 1,
+              });
+              ids.push(...page.items.map((item) => item.id));
+              if (!page.nextCursor) {
+                return ids;
+              }
+              cursor = page.nextCursor;
+            }
+            throw new Error('Pagination did not terminate as expected.');
+          };
+
+          const descIds = await collectAllPages('desc');
+          expect(descIds).toEqual([
+            highNewer.id,
+            highOlder.id,
+            mid.id,
+            unrated.id,
+          ]);
+
+          const ascIds = await collectAllPages('asc');
+          expect(ascIds).toEqual([
+            mid.id,
+            highNewer.id,
+            highOlder.id,
+            unrated.id,
+          ]);
+
+          throw new RollbackTransactionSignal();
+        },
+        { maxWait: 10_000, timeout: 20_000 },
+      );
+    } catch (error: unknown) {
+      if (!(error instanceof RollbackTransactionSignal)) {
+        throw error;
+      }
+    }
+  });
 });

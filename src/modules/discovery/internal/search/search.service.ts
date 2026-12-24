@@ -49,11 +49,22 @@ export class SearchService {
       ...(query.min_bathrooms !== undefined
         ? { minBathrooms: query.min_bathrooms }
         : {}),
+      ...(query.min_rating !== undefined
+        ? { minRating: query.min_rating }
+        : {}),
+      ...(query.max_rating !== undefined
+        ? { maxRating: query.max_rating }
+        : {}),
+      ...(query.sort_by !== undefined ? { sortBy: query.sort_by } : {}),
+      ...(query.sort_dir !== undefined ? { sortDir: query.sort_dir } : {}),
       ...(query.q !== undefined ? { query: query.q } : {}),
       ...(query.after_published_at !== undefined
         ? { afterPublishedAt: query.after_published_at }
         : {}),
       ...(query.after_id !== undefined ? { afterId: query.after_id } : {}),
+      ...(query.after_rating !== undefined
+        ? { afterRating: query.after_rating }
+        : {}),
     };
 
     const page = await this.repository.searchPublicListingsKeyset(input);
@@ -73,6 +84,9 @@ export class SearchService {
         ? {
             after_published_at: page.nextCursor.afterPublishedAt,
             after_id: page.nextCursor.afterId,
+            ...(page.nextCursor.afterRating !== undefined
+              ? { after_rating: page.nextCursor.afterRating }
+              : {}),
           }
         : null,
       has_more: page.nextCursor !== null,

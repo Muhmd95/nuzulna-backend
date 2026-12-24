@@ -316,4 +316,100 @@ describe('UsersRepository', () => {
       },
     });
   });
+
+  it('filters and sorts public people by rating with NULLS LAST and keyset cursor', async () => {
+    const { repository, profiles } = createSut();
+    const cursorDate = new Date('2026-12-05T00:00:00.000Z');
+    profiles.findMany.mockResolvedValue([]);
+
+    await repository.findPublicPeopleKeyset({
+      excludeUserId: 42n,
+      minRating: 0,
+      maxRating: 4.5,
+      sortBy: 'rating',
+      sortDir: 'desc',
+      afterRating: 0,
+      afterCreatedAt: cursorDate,
+      afterUserId: 20n,
+      limit: 10,
+    });
+
+    expect(profiles.findMany).toHaveBeenLastCalledWith({
+      where: {
+        AND: [
+          { is_public: true },
+          { user_id: { not: 42n } },
+          { users: { account_status: 'active' } },
+          { rating_value: { gte: 0, lte: 4.5 } },
+          {
+            OR: [
+              { rating_value: null },
+              { rating_value: { lt: 0 } },
+              { rating_value: 0, created_at: { lt: cursorDate } },
+              {
+                rating_value: 0,
+                created_at: cursorDate,
+                user_id: { lt: 20n },
+              },
+            ],
+          },
+        ],
+      },
+      orderBy: [
+        { rating_value: { sort: 'desc', nulls: 'last' } },
+        { created_at: 'desc' },
+        { user_id: 'desc' },
+      ],
+      take: 11,
+      select: expect.objectContaining({ rating_value: true }),
+    });
+
+    await repository.findPublicPeopleKeyset({
+      excludeUserId: 42n,
+      sortBy: 'rating',
+      sortDir: 'asc',
+      afterRating: null,
+      afterCreatedAt: cursorDate,
+      afterUserId: 20n,
+      limit: 10,
+    });
+
+    expect(profiles.findMany).toHaveBeenLastCalledWith({
+      where: {
+        AND: [
+          { is_public: true },
+          { user_id: { not: 42n } },
+          { users: { account_status: 'active' } },
+          {
+            AND: [
+              { rating_value: null },
+              {
+                OR: [
+                  { created_at: { lt: cursorDate } },
+                  { created_at: cursorDate, user_id: { lt: 20n } },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      orderBy: [
+        { rating_value: { sort: 'asc', nulls: 'last' } },
+        { created_at: 'desc' },
+        { user_id: 'desc' },
+      ],
+      take: 11,
+      select: expect.objectContaining({ rating_value: true }),
+    });
+
+    await expect(
+      repository.findPublicPeopleKeyset({
+        excludeUserId: 42n,
+        sortBy: 'rating',
+        afterCreatedAt: cursorDate,
+        afterUserId: 20n,
+        limit: 10,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_CURSOR', category: 'VALIDATION' });
+  });
 });

@@ -454,6 +454,23 @@ export class ListingsRepository {
       });
     }
 
+    if (input.minRating !== undefined || input.maxRating !== undefined) {
+      filters.push({
+        apartments: {
+          is: {
+            rating: {
+              ...(input.minRating !== undefined
+                ? { gte: input.minRating }
+                : {}),
+              ...(input.maxRating !== undefined
+                ? { lte: input.maxRating }
+                : {}),
+            },
+          },
+        },
+      });
+    }
+
     if (input.amenityIds !== undefined && input.amenityIds.length > 0) {
       for (const amenityId of input.amenityIds) {
         filters.push({
@@ -494,18 +511,38 @@ export class ListingsRepository {
       });
     }
 
+    const sortBy = input.sortBy ?? 'published_at';
+    const sortDir = input.sortDir ?? 'desc';
+
     if (input.cursor) {
-      filters.push(buildPublishedAtKeysetWhere(input.cursor));
+      if (sortBy === 'rating') {
+        filters.push(buildRatingPublishedKeysetWhere(input.cursor, sortDir));
+      } else {
+        filters.push(buildPublishedAtKeysetWhere(input.cursor, sortDir));
+      }
     }
+
+    const orderBy: Prisma.listingsOrderByWithRelationInput[] =
+      sortBy === 'rating'
+        ? [
+            { apartments: { rating: { sort: sortDir, nulls: 'last' } } },
+            { published_at: 'desc' },
+            { id: 'desc' },
+          ]
+        : [{ published_at: sortDir }, { id: sortDir }];
 
     const rows = await this.prisma.listings.findMany({
       where: { AND: filters },
-      orderBy: [{ published_at: 'desc' }, { id: 'desc' }],
+      orderBy,
       take: input.limit + 1,
       select: LISTING_CATALOG_SELECT,
     });
 
-    return toPublishedAtKeysetPageResult(rows, input.limit);
+    return toPublishedAtKeysetPageResult(
+      rows,
+      input.limit,
+      sortBy === 'rating',
+    );
   }
 
   async findPublishedListingDetailById(
@@ -643,16 +680,73 @@ function buildCreatedAtKeysetWhere(cursor: KeysetCursorInput): {
   };
 }
 
-function buildPublishedAtKeysetWhere(cursor: PublishedKeysetCursorInput): {
-  readonly OR: [
-    { readonly published_at: { readonly lt: Date } },
-    { readonly published_at: Date; readonly id: { readonly lt: bigint } },
-  ];
-} {
+function buildPublishedAtKeysetWhere(
+  cursor: PublishedKeysetCursorInput,
+  sortDir: 'asc' | 'desc',
+): Prisma.listingsWhereInput {
+  if (sortDir === 'asc') {
+    return {
+      OR: [
+        { published_at: { gt: cursor.afterPublishedAt } },
+        {
+          published_at: cursor.afterPublishedAt,
+          id: { gt: cursor.afterId },
+        },
+      ],
+    };
+  }
   return {
     OR: [
       { published_at: { lt: cursor.afterPublishedAt } },
       {
+        published_at: cursor.afterPublishedAt,
+        id: { lt: cursor.afterId },
+      },
+    ],
+  };
+}
+
+function buildRatingPublishedKeysetWhere(
+  cursor: PublishedKeysetCursorInput,
+  sortDir: 'asc' | 'desc',
+): Prisma.listingsWhereInput {
+  if (cursor.afterRating === undefined) {
+    throw DomainError.validation(
+      'INVALID_CURSOR',
+      'after_rating is required when paginating with sort_by=rating.',
+      { field: 'after_rating' },
+    );
+  }
+
+  const publishedTieBreaker: Prisma.listingsWhereInput = {
+    OR: [
+      { published_at: { lt: cursor.afterPublishedAt } },
+      {
+        published_at: cursor.afterPublishedAt,
+        id: { lt: cursor.afterId },
+      },
+    ],
+  };
+
+  if (cursor.afterRating === null) {
+    return {
+      AND: [{ apartments: { is: { rating: null } } }, publishedTieBreaker],
+    };
+  }
+
+  const ratingComparison =
+    sortDir === 'asc' ? { gt: cursor.afterRating } : { lt: cursor.afterRating };
+
+  return {
+    OR: [
+      { apartments: { is: { rating: null } } },
+      { apartments: { is: { rating: ratingComparison } } },
+      {
+        apartments: { is: { rating: cursor.afterRating } },
+        published_at: { lt: cursor.afterPublishedAt },
+      },
+      {
+        apartments: { is: { rating: cursor.afterRating } },
         published_at: cursor.afterPublishedAt,
         id: { lt: cursor.afterId },
       },
@@ -671,16 +765,32 @@ function toCreatedAtKeysetPageResult<
 }
 
 function toPublishedAtKeysetPageResult<
-  TRecord extends { readonly published_at: Date | null; readonly id: bigint },
+  TRecord extends {
+    readonly published_at: Date | null;
+    readonly id: bigint;
+    readonly apartments: { readonly rating: Prisma.Decimal | null };
+  },
 >(
   rows: readonly TRecord[],
   limit: number,
+  includeRating: boolean,
 ): KeysetPageResult<TRecord, PublishedKeysetCursorInput> {
-  const page = toKeysetPage(rows, limit, (lastItem) =>
-    lastItem.published_at !== null
-      ? { afterPublishedAt: lastItem.published_at, afterId: lastItem.id }
-      : null,
-  );
+  const page = toKeysetPage(rows, limit, (lastItem) => {
+    if (lastItem.published_at === null) {
+      return null;
+    }
+    if (includeRating) {
+      return {
+        afterPublishedAt: lastItem.published_at,
+        afterId: lastItem.id,
+        afterRating:
+          lastItem.apartments.rating === null
+            ? null
+            : Number(lastItem.apartments.rating),
+      };
+    }
+    return { afterPublishedAt: lastItem.published_at, afterId: lastItem.id };
+  });
   return { items: page.items, nextCursor: page.nextCursor };
 }
 

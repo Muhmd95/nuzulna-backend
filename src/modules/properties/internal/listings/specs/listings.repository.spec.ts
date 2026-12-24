@@ -255,4 +255,144 @@ describe('ListingsRepository', () => {
       }),
     });
   });
+
+  it('filters and sorts public listings by rating with NULLS LAST and keyset cursor', async () => {
+    const findMany = vi.fn();
+    const repo = new ListingsRepository({
+      listings: { findMany },
+    } as unknown as PrismaService);
+
+    findMany.mockResolvedValueOnce([
+      {
+        id: 20n,
+        published_at: new Date('2026-12-02T10:00:00.000Z'),
+        apartments: { rating: 4.8 },
+      },
+      {
+        id: 19n,
+        published_at: new Date('2026-12-01T10:00:00.000Z'),
+        apartments: { rating: null },
+      },
+    ]);
+
+    const firstPage = await repo.findPublicListingsKeyset({
+      minRating: 0,
+      maxRating: 5,
+      sortBy: 'rating',
+      sortDir: 'desc',
+      limit: 1,
+    });
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            { apartments: { is: { rating: { gte: 0, lte: 5 } } } },
+          ]),
+        },
+        orderBy: [
+          { apartments: { rating: { sort: 'desc', nulls: 'last' } } },
+          { published_at: 'desc' },
+          { id: 'desc' },
+        ],
+        take: 2,
+      }),
+    );
+    expect(firstPage.nextCursor).toEqual({
+      afterPublishedAt: new Date('2026-12-02T10:00:00.000Z'),
+      afterId: 20n,
+      afterRating: 4.8,
+    });
+
+    findMany.mockResolvedValueOnce([]);
+    await repo.findPublicListingsKeyset({
+      sortBy: 'rating',
+      sortDir: 'asc',
+      cursor: {
+        afterPublishedAt: new Date('2026-12-02T10:00:00.000Z'),
+        afterId: 20n,
+        afterRating: 0,
+      },
+      limit: 10,
+    });
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            {
+              OR: [
+                { apartments: { is: { rating: null } } },
+                { apartments: { is: { rating: { gt: 0 } } } },
+                {
+                  apartments: { is: { rating: 0 } },
+                  published_at: {
+                    lt: new Date('2026-12-02T10:00:00.000Z'),
+                  },
+                },
+                {
+                  apartments: { is: { rating: 0 } },
+                  published_at: new Date('2026-12-02T10:00:00.000Z'),
+                  id: { lt: 20n },
+                },
+              ],
+            },
+          ]),
+        },
+        orderBy: [
+          { apartments: { rating: { sort: 'asc', nulls: 'last' } } },
+          { published_at: 'desc' },
+          { id: 'desc' },
+        ],
+      }),
+    );
+
+    findMany.mockResolvedValueOnce([]);
+    await repo.findPublicListingsKeyset({
+      sortBy: 'rating',
+      sortDir: 'desc',
+      cursor: {
+        afterPublishedAt: new Date('2026-12-01T10:00:00.000Z'),
+        afterId: 19n,
+        afterRating: null,
+      },
+      limit: 10,
+    });
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            {
+              AND: [
+                { apartments: { is: { rating: null } } },
+                {
+                  OR: [
+                    {
+                      published_at: {
+                        lt: new Date('2026-12-01T10:00:00.000Z'),
+                      },
+                    },
+                    {
+                      published_at: new Date('2026-12-01T10:00:00.000Z'),
+                      id: { lt: 19n },
+                    },
+                  ],
+                },
+              ],
+            },
+          ]),
+        },
+      }),
+    );
+
+    await expect(
+      repo.findPublicListingsKeyset({
+        sortBy: 'rating',
+        cursor: {
+          afterPublishedAt: new Date('2026-12-01T10:00:00.000Z'),
+          afterId: 19n,
+        },
+        limit: 10,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_CURSOR', category: 'VALIDATION' });
+  });
 });

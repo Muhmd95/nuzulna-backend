@@ -41,11 +41,18 @@ export class SearchRepository {
       ...(input.minBathrooms !== undefined
         ? { minBathrooms: input.minBathrooms }
         : {}),
+      ...(input.minRating !== undefined ? { minRating: input.minRating } : {}),
+      ...(input.maxRating !== undefined ? { maxRating: input.maxRating } : {}),
+      ...(input.sortBy !== undefined ? { sortBy: input.sortBy } : {}),
+      ...(input.sortDir !== undefined ? { sortDir: input.sortDir } : {}),
       ...(input.query !== undefined ? { query: input.query } : {}),
       ...(input.afterPublishedAt !== undefined
         ? { afterPublishedAt: input.afterPublishedAt }
         : {}),
       ...(input.afterId !== undefined ? { afterId: input.afterId } : {}),
+      ...(input.afterRating !== undefined
+        ? { afterRating: input.afterRating }
+        : {}),
     });
   }
 }

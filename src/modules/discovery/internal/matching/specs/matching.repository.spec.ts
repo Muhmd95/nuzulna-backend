@@ -70,4 +70,37 @@ describe('MatchingRepository', () => {
       limit: 20,
     });
   });
+
+  it('forwards rating filters, sort params, and null afterRating cursors', async () => {
+    const { repository, identityFacadeMock } = createSut();
+    identityFacadeMock.findPublicPeopleKeyset.mockResolvedValue({
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+    });
+
+    await repository.findPublicPeopleKeyset({
+      excludeUserId: '42',
+      minRating: 0,
+      maxRating: 5,
+      sortBy: 'rating',
+      sortDir: 'desc',
+      afterRating: null,
+      afterCreatedAt: '2026-12-01T10:00:00.000Z',
+      afterUserId: '10',
+      limit: 5,
+    });
+
+    expect(identityFacadeMock.findPublicPeopleKeyset).toHaveBeenCalledWith({
+      excludeUserId: '42',
+      minRating: 0,
+      maxRating: 5,
+      sortBy: 'rating',
+      sortDir: 'desc',
+      afterRating: null,
+      afterCreatedAt: '2026-12-01T10:00:00.000Z',
+      afterUserId: '10',
+      limit: 5,
+    });
+  });
 });

@@ -250,6 +250,10 @@ export class UsersService {
       ...(input.language !== undefined ? { language: input.language } : {}),
       ...(input.location !== undefined ? { location: input.location } : {}),
       ...(input.workplace !== undefined ? { workplace: input.workplace } : {}),
+      ...(input.minRating !== undefined ? { minRating: input.minRating } : {}),
+      ...(input.maxRating !== undefined ? { maxRating: input.maxRating } : {}),
+      ...(input.sortBy !== undefined ? { sortBy: input.sortBy } : {}),
+      ...(input.sortDir !== undefined ? { sortDir: input.sortDir } : {}),
       ...(input.query !== undefined ? { query: input.query } : {}),
       ...(input.afterCreatedAt !== undefined
         ? { afterCreatedAt: new Date(input.afterCreatedAt) }
@@ -258,6 +262,9 @@ export class UsersService {
         ? {
             afterUserId: parsePositiveBigInt(input.afterUserId, 'after_id'),
           }
+        : {}),
+      ...(input.afterRating !== undefined
+        ? { afterRating: input.afterRating }
         : {}),
     };
 
@@ -271,6 +278,14 @@ export class UsersService {
           ? {
               afterCreatedAt: lastItem.created_at.toISOString(),
               afterUserId: lastItem.user_id.toString(),
+              ...(input.sortBy === 'rating'
+                ? {
+                    afterRating:
+                      lastItem.rating_value === null
+                        ? null
+                        : Number(lastItem.rating_value),
+                  }
+                : {}),
             }
           : null,
       hasMore: page.hasMore,

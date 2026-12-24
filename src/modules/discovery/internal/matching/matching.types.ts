@@ -1,6 +1,8 @@
 import type {
   PublicMatchProfile,
   PublicPeopleCursor,
+  PublicPeopleSortBy,
+  PublicPeopleSortDirection,
   PublicProfileLanguage,
 } from '../../../identity/public/identity.types.js';
 
@@ -14,9 +16,14 @@ export interface MatchPeopleInput {
   readonly language?: PublicProfileLanguage | undefined;
   readonly location?: string | undefined;
   readonly workplace?: string | undefined;
+  readonly minRating?: number | undefined;
+  readonly maxRating?: number | undefined;
+  readonly sortBy?: PublicPeopleSortBy | undefined;
+  readonly sortDir?: PublicPeopleSortDirection | undefined;
   readonly query?: string | undefined;
   readonly afterCreatedAt?: string | undefined;
   readonly afterUserId?: string | undefined;
+  readonly afterRating?: number | null | undefined;
   readonly limit: number;
 }
 

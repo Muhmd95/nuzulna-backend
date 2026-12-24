@@ -970,6 +970,40 @@ describe('Discovery Matching (e2e)', () => {
       .expect(400);
 
     await request(app.getHttpServer())
+      .get('/api/v1/discovery/matching?min_rating=4.5&max_rating=2')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .get(
+        '/api/v1/discovery/matching?after_rating=4.5&after_created_at=2026-12-01T10:00:00.000Z&after_id=88',
+      )
+      .set('Authorization', `Bearer ${token}`)
+      .expect(400);
+
+    findProfileForMatchingMock.mockResolvedValueOnce(null);
+    findPublicPeopleKeysetMock.mockResolvedValueOnce({
+      items: [],
+      hasMore: false,
+    });
+    await request(app.getHttpServer())
+      .get(
+        '/api/v1/discovery/matching?min_rating=3.5&max_rating=5&sort_by=rating&sort_dir=desc',
+      )
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(findPublicPeopleKeysetMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        excludeUserId: 42n,
+        minRating: 3.5,
+        maxRating: 5,
+        sortBy: 'rating',
+        sortDir: 'desc',
+        limit: 20,
+      }),
+    );
+
+    await request(app.getHttpServer())
       .get('/api/v1/users/housemates')
       .set('Authorization', `Bearer ${token}`)
       .expect(404);

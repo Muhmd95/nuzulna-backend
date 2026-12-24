@@ -42,12 +42,19 @@ export class MatchingRepository {
       ...(input.language !== undefined ? { language: input.language } : {}),
       ...(input.location !== undefined ? { location: input.location } : {}),
       ...(input.workplace !== undefined ? { workplace: input.workplace } : {}),
+      ...(input.minRating !== undefined ? { minRating: input.minRating } : {}),
+      ...(input.maxRating !== undefined ? { maxRating: input.maxRating } : {}),
+      ...(input.sortBy !== undefined ? { sortBy: input.sortBy } : {}),
+      ...(input.sortDir !== undefined ? { sortDir: input.sortDir } : {}),
       ...(input.query !== undefined ? { query: input.query } : {}),
       ...(input.afterCreatedAt !== undefined
         ? { afterCreatedAt: input.afterCreatedAt }
         : {}),
       ...(input.afterUserId !== undefined
         ? { afterUserId: input.afterUserId }
+        : {}),
+      ...(input.afterRating !== undefined
+        ? { afterRating: input.afterRating }
         : {}),
     });
   }
