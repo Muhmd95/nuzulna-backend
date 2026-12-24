@@ -147,12 +147,19 @@ export class ManagementRepository {
         filters.push({ account_status: input.accountStatus });
       }
       if (input.search !== undefined) {
+        const normalizedSearch = input.search.trim().toLowerCase();
+        const genderFilter: Prisma.usersWhereInput[] =
+          normalizedSearch === gender_type.male ||
+          normalizedSearch === gender_type.female
+            ? [{ gender: { equals: normalizedSearch } }]
+            : [];
+
         filters.push({
           OR: [
             { user_name: { contains: input.search, mode: 'insensitive' } },
             { email: { contains: input.search, mode: 'insensitive' } },
             { national_id: { contains: input.search } },
-            { gender: { equals: input.search as gender_type } },
+            ...genderFilter,
           ],
         });
       }
