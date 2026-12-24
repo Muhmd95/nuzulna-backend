@@ -1,37 +1,28 @@
-# ADR 0001: Business modules with internal controller/service/repository features
+# ADR 0001: Modular Monolith with Layer Boundaries
 
-- Status: Accepted for the initial scaffold
-- Date: 21 October 2026
-- Updated: 22 October 2026 — removed redundant persistence placeholder folders.
-- Updated: 27 November 2026 — selected `pg` raw SQL with Prisma as SQL migration runner (`0001`–`0010`); `Operations` and `Viewings`/`Reviews`/`Properties`/`Rentals`/`Identity` hold the active PostgreSQL schema, while `Communication` and `Maintenance` scaffolds remain empty/deferred and `calendar_entries`/`stays`/`students` were removed from scope.
+## Status
 
-## Context
+Accepted — **Amended 2026-12** *(see Current State Amendment below)*
 
-Nuzulna is a learning project with two backend and two frontend developers. The
-team selected TypeScript, NestJS, and PostgreSQL (`pg`) with Prisma as the SQL
-migration runner. Rental correctness requires coordinated contracts and overlap
-queries across apartments and private rooms.
+## Original Context & Decision (Initial Scaffold)
 
-## Decision
+Start as a single NestJS modular monolith backed by PostgreSQL, with strict AST-enforced module boundaries (`test/support/module-boundaries.ts`), acyclic dependencies, and explicit `*.facade.ts` / `public/*` contracts.
 
-Build one Nest application with the business modules (`Identity`, `Operations`,
-`Properties`, `Rentals`, `Viewings`, `Discovery`, `Reviews`, and empty deferred
-scaffolds for `Communication` and `Maintenance`). Organize each into internal
-features with controller, service, repository, and module files. Export a facade
-where other business modules need an entry point. Add abstract API contracts
-only when their indirection is useful. Repositories contain database-access
-implementations directly; separate persistence folders are omitted.
+The original scaffold (migrations `0001`–`0010`) used raw `pg` queries with Prisma strictly as a SQL migration runner, kept `Viewings` as a standalone top-level module, omitted `Admin`, and left `notifications` and `Discovery` tables unmigrated.
 
-Keep applications, contracts, availability, stays queries, and extensions within
-Rentals. Discovery composes property information and rental availability. Defer
-Communication, Maintenance, and notifications table persistence from the initial
-database migrations.
+## Current State Amendment (Through Migration `20261220001500`)
+
+The modular monolith decision and strict boundary enforcement remain in force, with the following implemented evolutions:
+
+1. **Database access:** Repositories now use `PrismaService` (`PrismaClient` with `@prisma/adapter-pg` over `pg.Pool`) in `src/platform/database/prisma.service.ts`, alongside hand-written PostgreSQL SQL migrations, functions, views, and triggers (37 migrations, 34 tables).
+2. **Module consolidation:** `Viewings` was merged into `src/modules/rentals/internal/viewings/` (`20261216225500_viewings_in_rentals`).
+3. **Top-level `Admin` module:** Added `src/modules/admin/` (`management` and `dashboard`) as the top of the dependency DAG (`identity`, `operations`, `properties`, `rentals`, `discovery`, `reviews`).
+4. **Live feature modules:** `Identity`, `Admin`, `Operations`, `Properties` (including `tours`), `Discovery` (`posts`, `proposals`, `search`, `matching`), `Rentals` (`applications`, `contracts`, `extensions`, `viewings`), `Reviews`, and `Platform/notifications` (persisted `notifications` table + `EventEmitter2` + stateless `Ably.Rest`) are all live (**199 route handlers**). Only `Communication` and `Maintenance` remain empty scaffolds.
+5. **Dropped legacy tables:** `students` (`0010`), `reviews` superclass (`0009`), `universities`, `campuses`, and `admin_permission` enum (`20261220001500`).
+6. **Global guard pipeline (`AppModule`):** `JwtAuthGuard` -> `AppThrottlerGuard` -> `RolesGuard`, plus `GlobalExceptionFilter`.
 
 ## Consequences
 
-One startup and release unit. Module boundaries need review and automated checks.
-Persistence and transaction implementation follow database-tool selection. Empty
-scaffold classes are not completed business features.
-
-Keep Vitest and Oxlint from the current official Nest starter, strict TypeScript,
-and a reproducible npm lockfile. Record future tooling changes with evidence.
+- Cross-module collaboration stays in-process via facades and `public/*` contracts, verified on every run of `npm run test:architecture`.
+- Domain side effects (in-app notifications and realtime publishing) stay decoupled via `EventEmitter2` without introducing cycles.
+- Multi-step booking/verification/review invariants live directly in PostgreSQL constraints, triggers, and atomic SQL functions tested via `npm run test:db`.

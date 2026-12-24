@@ -352,7 +352,6 @@ All 7 collection endpoints use **keyset pagination** (no `LIMIT/OFFSET`):
 
 ## Out of Scope (deferred or separate modules)
 
-- **Rental availability / contract overlap date filtering** (`RentalsFacade` / `check_in` & `check_out` exclusion on `GET /discovery/search`) — deferred until the `rentals` module exposes its facade.
-- **Campus / university proximity search** (`NEAR` / `campus_buildings` distance filtering & sorting) — out of scope in the current Discovery schema & endpoints.
-- **Apartment, Room, Amenity & Listing CRUD / Moderation** → owned by **Properties** (`Properties_Endpoints.md`).
-- **User registration, auth & profile editing** → owned by **Identity**.
+- **Rental availability / contract overlap date filtering** (`check_in` & `check_out` exclusion on `GET /discovery/search`) — `RentalsFacade.findUnavailableListingIdsInWindow` exists, but date-window filtering is not yet exposed on `GET /discovery/search`.
+- **Apartment, Room, Amenity, Virtual Tour & Listing CRUD / Moderation** → owned by **Properties** ([Properties_Endpoints.md](./Properties_Endpoints.md)).
+- **User registration, auth & profile editing** → owned by **Identity** ([Identity_Endpoints.md](./Identity_Endpoints.md)).

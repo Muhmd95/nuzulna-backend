@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "ab8374ad-047f-4999-9ae2-106c36496678",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "E:\\Database project\\nuzulna-backend\\.archify\\nuzulna-backend-20261224-2039\\nuzulna-system-overview.candidate.json",
+  "output": "E:\\Database project\\nuzulna-backend\\.archify\\nuzulna-backend-20261224-2039\\nuzulna-system-overview.html",
+  "specification": {
+    "sha256": "163e8ff424b62c2dd17d72d41277fdb0f19f9d25b86fb1b90ffa2330b39e6002",
+    "bytes": 12426
+  },
+  "artifact": {
+    "sha256": "e0c2f8cb35946ff08bb42d1183ab044f0bd62084097e468f9adb432f942baadb",
+    "bytes": 1267167
+  }
+}

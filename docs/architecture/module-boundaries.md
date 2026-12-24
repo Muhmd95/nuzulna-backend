@@ -1,50 +1,67 @@
-# Module boundaries
+# Module Boundaries
 
-## Allowed dependencies
+Boundaries are enforced by [test/support/module-boundaries.ts](../../test/support/module-boundaries.ts) and executed via `npm run test:architecture` (`test/architecture/module-boundaries.spec.ts`).
 
-An arrow means the caller may use the destination's public interface (`*.facade.ts`, `*.module.ts`, or types under `public/`).
+## Allowed Dependency Graph
 
 ```text
-Identity      -> no other business modules
-Operations    -> Identity
-Properties    -> Identity, Operations
-Rentals       -> Properties, Identity, Operations
-Viewings      -> Rentals, Properties, Operations, Identity
-Discovery     -> Properties, Rentals, Identity
-Reviews       -> Rentals, Properties, Identity
-Communication -> Identity, Operations
-Maintenance   -> Rentals, Operations, Identity
-Admin         -> Identity, Operations, Properties, Rentals, Viewings, Discovery, Reviews
+Identity       -> (none)
+Operations     -> Identity
+Properties     -> Identity, Operations
+Rentals        -> Properties, Identity, Operations
+Discovery      -> Properties, Rentals, Identity
+Reviews        -> Rentals, Properties, Identity
+Communication  -> Identity, Operations
+Maintenance    -> Rentals, Operations, Identity
+Admin          -> Identity, Operations, Properties, Rentals, Discovery, Reviews
 ```
 
-Detailed explanations, contract interfaces, and entity ownership mappings are documented in [module-dependencies.md](module-dependencies.md).
+`Viewings` is no longer a top-level module; it lives inside `src/modules/rentals/internal/viewings/` (`20261216225500_viewings_in_rentals`). The graph is strictly acyclic (`findCycles` fails the architecture test on any cycle).
 
-These are permissions, not required injections. Initial facades have no business methods or cross-module dependencies until implemented.
+## Export Rules
 
-## Allowed imports
+A business module may only expose:
+- `<module>.module.ts`
+- `<module>.facade.ts`
+- `public/*` (shared DTOs, decorators, and cross-module TypeScript types)
 
-- Destination root `*.module.ts` for exported Nest providers.
-- Destination root `*.facade.ts` for its callable entry point.
-- Contracts under the destination's `public/` directory.
+Cross-module imports targeting another module's `internal/*` fail `npm run test:architecture`.
 
-Cross-module imports into `internal/` are strictly forbidden. Sibling internal features may coordinate through deliberate Nest imports/exports. They should not import their parent module to reach a sibling.
+Active facades with implemented methods:
+- `IdentityFacade`
+- `OperationsFacade`
+- `PropertiesFacade`
+- `RentalsFacade`
+- `ReviewsFacade`
 
-Nest exports determine injection visibility; TypeScript imports determine source visibility. Importing a class does not register a provider.
+`CommunicationFacade` and `MaintenanceFacade` remain empty scaffolds. `Discovery` and `Admin` expose no facade.
 
-## Platform technical boundary
+## Technical Code Rules
 
-In accordance with strict layering:
-- `platform/` and `shared/` code cannot depend on business modules.
-- `Platform/notifications` owns in-app `NOTIFICATION` behavior (planned in the ERD; no database table migrated yet).
-- Business modules emit domain events via the event emitter/bus; technical code listens to these events without static dependencies on domain modules.
+- `src/platform/` and `src/shared/` must never import `src/modules/`.
+- Relative imports must end with `.js` (NodeNext ESM); `src/` and `@/` path aliases are forbidden.
+- Non-literal dynamic imports (`import(variable)` / `require(variable)`) are rejected by the boundary analyzer.
+- Decoupled side effects (notifications) flow through `EventEmitter2` (`NotificationEventPublisher` in `src/platform/notifications/`), keeping business modules free of circular imports to `NotificationsService` or Ably.
 
-## Data ownership
+## Data Ownership (37 Migrations, 34 Tables)
 
-Only the owning business module writes its records. Repositories are internal. Cross-module foreign keys and reporting reads may be introduced after deliberate ERD review. Sharing PostgreSQL does not make all tables a public API.
-Currently, six business modules (`Identity`, `Operations`, `Properties`, `Rentals`, `Viewings`, `Reviews`) own the 31 tables in PostgreSQL (`0001`–`0010`); `Discovery` and `Platform/notifications` have ERD entities planned for future migrations; `Communication` and `Maintenance` remain empty scaffolds with no tables in the current ERD or database.
+Table ownership follows the owning module (as of `20261220001500_drop_universities_campuses_admin_permission`):
 
-## Automated checks and limits
+| Owner | Tables | Count |
+| --- | --- | :---: |
+| `Platform/notifications` | `notifications` | 1 |
+| `Identity` | `users`, `profiles`, `profile_languages`, `user_credentials`, `oauth_accounts`, `user_sessions`, `verification_tokens`, `landlords`, `staff`, `moderators`, `admins` | 11 |
+| `Operations` | `staff_assignments`, `assignment_events` *(+ view `v_moderator_staff_directory`)* | 2 |
+| `Properties` | `apartments`, `apartment_photos`, `apartment_tours`, `apartment_tour_assets`, `rooms`, `amenities`, `apartment_amenities`, `verification_requests`, `apartment_verifications`, `listings` | 10 |
+| `Rentals` | `rental_applications`, `contracts`, `contract_events`, `extension_requests`, `viewing_requests`, `viewing_appointments` | 6 |
+| `Discovery` | `housing_wanted_posts`, `accommodation_proposals` | 2 |
+| `Reviews` | `property_reviews`, `person_reviews` | 2 |
+| `Admin` | *(no tables; uses `v_admin_staff_overview`, `v_admin_dashboard_kpis`, `v_admin_signups_by_day`, and 3 report functions)* | 0 |
+| `Communication` | *(empty scaffold)* | 0 |
+| `Maintenance` | *(empty scaffold)* | 0 |
 
-`npm run test:architecture` parses static imports, re-exports, literal dynamic imports, and import types. It checks allowed directions, internal access, and cycles. Platform/shared code cannot import business modules. Non-literal dynamic loads are rejected because their destination cannot be checked statically.
+**Total: 34 tables** across 37 SQL migrations (`20261123000001` through `20261220001500`).
 
-Use relative imports for project code. Add explicit resolver support before introducing source aliases. Runtime tokens, SQL access, public types that leak internals, and runtime discovery still require review; these checks are not a complete proof of architectural or security correctness.
+Dropped legacy entities: `students` (`0010`), `reviews` superclass (`0009`), `universities`, `campuses`, and `admin_permission` enum (`20261220001500`).
+
+Do not move tables or query another module's internal repository directly. Use its facade or SQL contract defined by its migrations.

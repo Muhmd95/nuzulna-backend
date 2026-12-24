@@ -20,3 +20,9 @@ __pycache__/
 
 .vercel
 .env*
+
+# Third-party agent skills (restorable via skills-lock.json) & generated diagrams
+.agents/skills/archify/
+.agents/skills/archify-pr/
+.agents/skills/architecture-diagram/
+

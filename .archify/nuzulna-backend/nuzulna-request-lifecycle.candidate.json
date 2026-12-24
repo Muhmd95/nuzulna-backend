@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Protected Request, Guard Chain & Notification Flow",
+    "locale": "en",
+    "output": ".archify/nuzulna-backend-20261224-2039/nuzulna-request-lifecycle.html",
+    "quality_profile": "showcase",
+    "parentHref": "nuzulna-system-overview.html",
+    "repository": {
+      "url": "https://github.com/Muhmd95/nuzulna-backend.git",
+      "provider": "github",
+      "revision": "fb261cafc7598cf54c00aeac1828d746ac468baf"
+    }
+  },
+  "participants": [
+    {
+      "id": "client",
+      "type": "frontend",
+      "label": "Client",
+      "sublabel": "Bearer JWT",
+      "sources": [{ "path": "src/platform/http/configure-http.ts", "line": 15, "end_line": 31 }]
+    },
+    {
+      "id": "jwt",
+      "type": "security",
+      "label": "JwtAuthGuard",
+      "sublabel": "1. Verify token",
+      "sources": [{ "path": "src/modules/identity/internal/auth/guards/jwt-auth.guard.ts", "line": 36, "end_line": 79 }]
+    },
+    {
+      "id": "throttle",
+      "type": "security",
+      "label": "Throttler",
+      "sublabel": "2. Rate limit",
+      "sources": [{ "path": "src/platform/rate-limit/app-throttler.guard.ts", "line": 46, "end_line": 65 }]
+    },
+    {
+      "id": "roles",
+      "type": "security",
+      "label": "RolesGuard",
+      "sublabel": "3. Live DB check",
+      "sources": [{ "path": "src/modules/identity/internal/auth/guards/roles.guard.ts", "line": 38, "end_line": 94 }]
+    },
+    {
+      "id": "service",
+      "type": "backend",
+      "label": "Domain Service",
+      "sublabel": "staffApprove()",
+      "sources": [{ "path": "src/modules/rentals/internal/applications/rental-applications.service.ts", "line": 386, "end_line": 455 }]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "PrismaService",
+      "sources": [{ "path": "src/platform/database/prisma.service.ts", "line": 9, "end_line": 27 }]
+    },
+    {
+      "id": "events",
+      "type": "messagebus",
+      "label": "Notifications",
+      "sublabel": "Emitter + Ably",
+      "sources": [
+        { "path": "src/platform/notifications/notification-event.publisher.ts", "line": 16, "end_line": 36 },
+        { "path": "src/platform/notifications/notifications-realtime.service.ts", "line": 83, "end_line": 135 }
+      ]
+    }
+  ],
+  "segments": [
+    { "from": 165, "to": 310, "label": "Global Guard Chain (AppModule APP_GUARD order)" },
+    { "from": 325, "to": 445, "label": "Validation & Atomic Write" },
+    { "from": 460, "to": 598, "label": "Fault-Isolated Event & Response" }
+  ],
+  "messages": [
+    {
+      "id": "req",
+      "from": "client",
+      "to": "jwt",
+      "y": 182,
+      "label": "POST /rentals/staff/applications/:id/approve",
+      "variant": "emphasis",
+      "citations": [{ "path": "src/modules/rentals/internal/applications/rental-applications.controller.ts", "line": 273, "end_line": 294 }]
+    },
+    {
+      "id": "jwt-ok",
+      "from": "jwt",
+      "to": "throttle",
+      "y": 212,
+      "label": "req.user attached (stateless)",
+      "variant": "security",
+      "citations": [{ "path": "src/modules/identity/internal/auth/guards/jwt-auth.guard.ts", "line": 70, "end_line": 78 }]
+    },
+    {
+      "id": "throttle-ok",
+      "from": "throttle",
+      "to": "roles",
+      "y": 242,
+      "label": "user:<id> within Map limits",
+      "variant": "security",
+      "citations": [{ "path": "src/platform/rate-limit/app-throttler.guard.ts", "line": 154, "end_line": 162 }]
+    },
+    {
+      "id": "role-query",
+      "from": "roles",
+      "to": "db",
+      "y": 272,
+      "label": "check active status + staff row",
+      "variant": "security",
+      "citations": [{ "path": "src/modules/identity/internal/auth/guards/roles.guard.ts", "line": 127, "end_line": 143 }]
+    },
+    {
+      "id": "role-ok",
+      "from": "db",
+      "to": "roles",
+      "y": 300,
+      "label": "active staff confirmed",
+      "variant": "return"
+    },
+    {
+      "id": "dispatch",
+      "from": "roles",
+      "to": "service",
+      "y": 342,
+      "label": "ZodValidationPipe passed",
+      "variant": "emphasis",
+      "citations": [{ "path": "src/platform/http/http.module.ts", "line": 8, "end_line": 11 }]
+    },
+    {
+      "id": "atomic-tx",
+      "from": "service",
+      "to": "db",
+      "y": 374,
+      "label": "staffApproveApplicationAtomic()",
+      "variant": "emphasis",
+      "citations": [{ "path": "src/modules/rentals/internal/applications/rental-applications.service.ts", "line": 411, "end_line": 421 }]
+    },
+    {
+      "id": "tx-ok",
+      "from": "db",
+      "to": "service",
+      "y": 404,
+      "label": "application + contract IDs",
+      "variant": "return"
+    },
+    {
+      "id": "emit-event",
+      "from": "service",
+      "to": "events",
+      "y": 476,
+      "label": "emitAsync CONTRACT_CONFIRMED",
+      "variant": "dashed",
+      "note": "Awaited inside try/catch so delivery errors never fail the HTTP response",
+      "citations": [{ "path": "src/platform/notifications/notification-event.publisher.ts", "line": 24, "end_line": 35 }]
+    },
+    {
+      "id": "persist-notif",
+      "from": "events",
+      "to": "db",
+      "y": 553,
+      "label": "insert notifications rows",
+      "variant": "dashed",
+      "citations": [{ "path": "src/platform/notifications/notifications.service.ts", "line": 142, "end_line": 152 }]
+    },
+    {
+      "id": "http-res",
+      "from": "service",
+      "to": "client",
+      "y": 584,
+      "label": "200 OK (application + contract)",
+      "variant": "return",
+      "citations": [{ "path": "src/modules/rentals/internal/applications/rental-applications.service.ts", "line": 456, "end_line": 462 }]
+    }
+  ],
+  "activations": [
+    { "participant": "jwt", "from": 182, "to": 216, "type": "security" },
+    { "participant": "throttle", "from": 212, "to": 246, "type": "security" },
+    { "participant": "roles", "from": 242, "to": 346, "type": "security" },
+    { "participant": "service", "from": 342, "to": 588, "type": "backend" },
+    { "participant": "db", "from": 272, "to": 304, "type": "database" },
+    { "participant": "db", "from": 374, "to": 408, "type": "database" },
+    { "participant": "events", "from": 476, "to": 558, "type": "messagebus" }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Short-Circuit Error Mapping",
+      "items": [
+        "Missing/invalid JWT throws 401 before throttling; exceeded Map buckets throw 429 before RolesGuard hits PostgreSQL.",
+        "GlobalExceptionFilter maps ZodValidationException (400), DomainError categories, ThrottlerException (429), and unknown errors (500) with traceId."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Role Check Scope",
+      "items": [
+        "Only critical roles (admin, moderator, staff) trigger a live DB check in RolesGuard; standard and landlord rely on verified JWT claims.",
+        "Routes marked @Public() skip JwtAuthGuard and RolesGuard."
+      ]
+    }
+  ]
+}

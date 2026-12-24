@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "sequence",
+  "quality": "showcase",
+  "specification": {
+    "path": "E:\\Database project\\nuzulna-backend\\.archify\\nuzulna-backend-20261224-2039\\nuzulna-request-lifecycle.candidate.json",
+    "sha256": "a2b139dedd82882e1192aec2973cefe2d9e7e33b4b1bd1fea14e5550f7a323cf",
+    "bytes": 6990
+  },
+  "artifact": {
+    "path": "E:\\Database project\\nuzulna-backend\\.archify\\nuzulna-backend-20261224-2039\\nuzulna-request-lifecycle.html",
+    "sha256": "7acb552e9a3cb79cba862b44f29ab155ee174541938dc7acd3d7e0a75fd129bc",
+    "bytes": 1216836
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "E:\\Database project\\nuzulna-backend\\.archify\\nuzulna-backend-20261224-2039\\nuzulna-request-lifecycle.finalize.json",
+    "summaryReceipt": "E:\\Database project\\nuzulna-backend\\.archify\\nuzulna-backend-20261224-2039\\nuzulna-request-lifecycle.finalize-summary.json",
+    "browserCheckReceipt": "E:\\Database project\\nuzulna-backend\\.archify\\nuzulna-backend-20261224-2039\\nuzulna-request-lifecycle.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "fb261cafc7598cf54c00aeac1828d746ac468baf",
+    "count": 17
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.4.0",
+    "availableVersion": "3.4.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-24T18:41:44.718Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 3375,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}
