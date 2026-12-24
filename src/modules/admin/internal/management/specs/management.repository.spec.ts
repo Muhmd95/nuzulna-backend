@@ -93,6 +93,70 @@ describe('ManagementRepository', () => {
     );
   });
 
+  it('omits the gender predicate when searching users with a non-enum term', async () => {
+    const { repository, prismaMock } = createSut();
+    prismaMock.users.findMany.mockResolvedValue([]);
+
+    await repository.findUsers({ limit: 20, search: 'alice' });
+
+    expect(prismaMock.users.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            {
+              OR: [
+                { user_name: { contains: 'alice', mode: 'insensitive' } },
+                { email: { contains: 'alice', mode: 'insensitive' } },
+                { national_id: { contains: 'alice' } },
+              ],
+            },
+          ]),
+        },
+      }),
+    );
+  });
+
+  it('includes the normalized gender predicate when searching users with an enum value', async () => {
+    const { repository, prismaMock } = createSut();
+    prismaMock.users.findMany.mockResolvedValue([]);
+
+    await repository.findUsers({ limit: 20, search: 'male' });
+    expect(prismaMock.users.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            {
+              OR: [
+                { user_name: { contains: 'male', mode: 'insensitive' } },
+                { email: { contains: 'male', mode: 'insensitive' } },
+                { national_id: { contains: 'male' } },
+                { gender: { equals: 'male' } },
+              ],
+            },
+          ]),
+        },
+      }),
+    );
+
+    await repository.findUsers({ limit: 20, search: 'Female' });
+    expect(prismaMock.users.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            {
+              OR: [
+                { user_name: { contains: 'Female', mode: 'insensitive' } },
+                { email: { contains: 'Female', mode: 'insensitive' } },
+                { national_id: { contains: 'Female' } },
+                { gender: { equals: 'female' } },
+              ],
+            },
+          ]),
+        },
+      }),
+    );
+  });
+
   it('provisions staff as active and email-verified inside one transaction', async () => {
     const { repository, txMock } = createSut();
     txMock.users.create.mockResolvedValue({ user_id: 55n });
