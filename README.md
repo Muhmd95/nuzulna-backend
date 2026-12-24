@@ -43,8 +43,8 @@
   <img src="docs/archify/nuzulna-backend-system-architecture.svg" alt="Nuzulna Backend System Architecture" width="100%" />
 </a>
 
-<summary><strong>Module Dependency Architecture</strong></summary>
-<br />
+### Module Dependency Architecture
+
 <a href="https://muhmd95.github.io/nuzulna-backend/diagrams/nuzulna-module-boundaries.html">
   <img src="docs/archify/nuzulna-module-dependency-architecture.svg" alt="Nuzulna Module Dependency Architecture" width="100%" />
 </a>
@@ -77,7 +77,67 @@
 
 *(Plus `GET /api/v1/health` for liveness = **199** total route handlers.)*
 
-Inside each vertical slice under `src/modules/<module>/internal/<feature>/`:
+---
+
+## Repository Structure
+
+```text
+nuzulna-backend/
+├── src/
+│   ├── modules/                     # Domain vertical-slice modules (facade-only cross-module boundaries)
+│   │   ├── identity/                # auth, users (+ IdentityFacade)
+│   │   ├── admin/                   # management, dashboard (top-level orchestrator)
+│   │   ├── operations/              # assignments, schedules (+ OperationsFacade)
+│   │   ├── properties/              # inventory, listings, verification, tours (+ PropertiesFacade)
+│   │   ├── discovery/               # search, matching, posts, proposals
+│   │   ├── rentals/                 # applications, contracts, extensions, viewings (+ RentalsFacade)
+│   │   ├── reviews/                 # property-reviews, people-reviews (+ ReviewsFacade)
+│   │   ├── communication/           # conversations, messages (scaffold)
+│   │   └── maintenance/             # requests (scaffold)
+│   ├── platform/                    # Cross-cutting infrastructure (zero imports from modules/)
+│   │   ├── cloudinary/              # Signed direct media & 360° tour uploads
+│   │   ├── configuration/           # Typed Zod-validated ConfigurationService
+│   │   ├── database/                # PrismaService (@prisma/adapter-pg + pg.Pool)
+│   │   ├── http/                    # GlobalExceptionFilter, response/request middleware
+│   │   ├── logger/                  # Structured nestjs-pino logging
+│   │   ├── mailer/                  # Nodemailer SMTP delivery
+│   │   ├── notifications/           # In-app notifications controller + Ably.Rest realtime bridge
+│   │   ├── rate-limit/              # Global AppThrottlerGuard
+│   │   └── telemetry/               # OpenTelemetry OTLP SDK bootstrap
+│   ├── shared/                      # Framework-agnostic primitives (zero imports from modules/)
+│   │   ├── errors/                  # DomainError.* hierarchy
+│   │   └── schemas/                 # Shared Zod & keyset pagination schemas
+│   ├── generated/prisma/            # Generated Prisma 7 client
+│   ├── app.module.ts                # Root NestJS wiring & global guard pipeline
+│   ├── main.ts                      # HTTP bootstrap, Swagger UI & shutdown hooks
+│   └── generate-openapi.ts          # Headless OpenAPI 3.0 YAML generator
+├── prisma/
+│   ├── schema.prisma                # 34 models, 2 mapped views, 29 enums
+│   ├── migrations/                  # 37 hand-written PostgreSQL SQL migrations, triggers & functions
+│   └── dbml/                        # Generated DBML schema export
+├── test/
+│   ├── architecture/                # Automated module-boundary & dependency-direction enforcement
+│   ├── database/                    # Rolled-back real PostgreSQL integration suites
+│   ├── integration/                 # Full-app HTTP E2E test suites
+│   └── support/                     # Boundary rules, test harnesses & fixtures
+├── docs/
+│   ├── archify/                     # Static SVG architecture exports embedded in README
+│   ├── architecture/                # System overview, boundaries, dependencies & ADR 0001
+│   ├── business-rules/              # Availability, permissions, rental lifecycle & review eligibility
+│   ├── endpoints/                   # Per-module HTTP endpoint references
+│   ├── Submissions/                 # Relational schema SVG, Draw.io ERD, PDFs & Team 9 report
+│   ├── technologies/                # Stack deep-dive guides (12 guides)
+│   └── openapi.yml                  # Generated OpenAPI 3.0 specification
+└── .github/workflows/
+    ├── ci.yml                       # Typecheck, Oxlint, Prettier, tests & build gates
+    ├── deploy-openapi-pages.yml     # Manual GitHub Pages build (Architecture Portal + Swagger UI)
+    ├── deploy-vercel.yml            # Vercel serverless deployment
+    └── seed-egypt-data.yml          # Manual Egypt dataset seeding workflow
+```
+
+### Anatomy of a Vertical Slice
+
+Every business feature inside `src/modules/<module>/internal/<feature>/` follows one uniform layout:
 
 ```text
 <feature>/
