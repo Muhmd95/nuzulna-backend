@@ -73,11 +73,14 @@ Unimplemented business endpoints return HTTP 404.
 | npm run db:seed | Re-insert the legacy deleted-user sentinel (`users.user_id = -1`) |
 | npm run check | Run the complete local verification sequence |
 
-The `Deploy OpenAPI to GitHub Pages` workflow regenerates and publishes the
-OpenAPI contract whenever `trunk` changes. After the first successful deployment,
-the frontend can fetch the current contract from:
+The `Deploy OpenAPI to GitHub Pages` workflow (manually triggered via
+`workflow_dispatch`) regenerates the OpenAPI contract and publishes both the
+Swagger UI and interactive architecture diagrams from
+`.archify/nuzulna-backend/`:
 
-`https://muhmd95.github.io/nuzulna-backend/openapi.yml`
+- OpenAPI contract: `https://muhmd95.github.io/nuzulna-backend/openapi.yml`
+- Swagger UI: `https://muhmd95.github.io/nuzulna-backend/`
+- Architecture diagrams: `https://muhmd95.github.io/nuzulna-backend/diagrams/`
 
 Vitest and Oxlint came with the official Nest starter used for this repository.
 No ORM layer has been added: repositories use raw SQL via `pg`.

@@ -49,7 +49,9 @@ jobs:
 
       - name: Prepare Pages artifact
         run: |
-          mkdir -p site
+          set -euo pipefail
+          rm -rf site
+          mkdir -p site/diagrams
           cp docs/openapi.yml site/openapi.yml
           cat <<'EOF' > site/index.html
           <!doctype html>
@@ -62,8 +64,38 @@ jobs:
                 rel="stylesheet"
                 href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css"
               />
+              <style>
+                .pages-nav {
+                  display: flex;
+                  align-items: center;
+                  justify-content: space-between;
+                  gap: 12px;
+                  padding: 10px 20px;
+                  background: #0f172a;
+                  color: #f8fafc;
+                  font: 600 14px/1.4 system-ui, -apple-system, sans-serif;
+                }
+                .pages-nav a {
+                  color: #93c5fd;
+                  text-decoration: none;
+                }
+                .pages-nav a:hover {
+                  text-decoration: underline;
+                }
+                .pages-nav-links {
+                  display: flex;
+                  gap: 16px;
+                }
+              </style>
             </head>
             <body>
+              <nav class="pages-nav" aria-label="Documentation sections">
+                <span>Nuzulna Backend Docs</span>
+                <div class="pages-nav-links">
+                  <a href="./">API Docs</a>
+                  <a href="./diagrams/">Architecture Diagrams</a>
+                </div>
+              </nav>
               <div id="swagger-ui"></div>
               <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
               <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-standalone-preset.js"></script>
@@ -82,6 +114,145 @@ jobs:
             </body>
           </html>
           EOF
+
+          cp .archify/nuzulna-backend/*.html site/diagrams/
+
+          {
+            cat <<'EOF'
+          <!doctype html>
+          <html lang="en">
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1" />
+              <title>Nuzulna Backend Architecture Diagrams</title>
+              <style>
+                :root {
+                  color-scheme: light dark;
+                  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+                }
+                body {
+                  margin: 0;
+                  background: Canvas;
+                  color: CanvasText;
+                }
+                .pages-nav {
+                  display: flex;
+                  align-items: center;
+                  justify-content: space-between;
+                  gap: 12px;
+                  padding: 10px 20px;
+                  background: #0f172a;
+                  color: #f8fafc;
+                  font: 600 14px/1.4 system-ui, -apple-system, sans-serif;
+                }
+                .pages-nav a {
+                  color: #93c5fd;
+                  text-decoration: none;
+                }
+                .pages-nav a:hover {
+                  text-decoration: underline;
+                }
+                .pages-nav-links {
+                  display: flex;
+                  gap: 16px;
+                }
+                main {
+                  max-width: 880px;
+                  margin: 40px auto;
+                  padding: 0 20px;
+                }
+                h1 {
+                  margin: 0 0 8px;
+                  font-size: 1.8rem;
+                }
+                .subtitle {
+                  margin: 0 0 28px;
+                  opacity: 0.78;
+                }
+                .grid {
+                  display: grid;
+                  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+                  gap: 16px;
+                }
+                .card {
+                  display: block;
+                  padding: 20px;
+                  border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+                  border-radius: 10px;
+                  color: inherit;
+                  text-decoration: none;
+                  transition: border-color 0.15s ease, transform 0.15s ease;
+                }
+                .card:hover {
+                  border-color: #3b82f6;
+                  transform: translateY(-2px);
+                }
+                .card h2 {
+                  margin: 0 0 8px;
+                  font-size: 1.1rem;
+                }
+                .card p {
+                  margin: 0;
+                  font-size: 0.92rem;
+                  line-height: 1.45;
+                  opacity: 0.8;
+                }
+                .card .file {
+                  display: inline-block;
+                  margin-top: 12px;
+                  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                  font-size: 0.78rem;
+                  opacity: 0.65;
+                }
+              </style>
+            </head>
+            <body>
+              <nav class="pages-nav" aria-label="Documentation sections">
+                <span>Nuzulna Backend Docs</span>
+                <div class="pages-nav-links">
+                  <a href="../">API Docs</a>
+                  <a href="./">Architecture Diagrams</a>
+                </div>
+              </nav>
+              <main>
+                <h1>Architecture Diagrams</h1>
+                <p class="subtitle">Interactive standalone diagrams generated for the Nuzulna modular monolith. Click any card to explore, pan, zoom, and drill down between views.</p>
+                <div class="grid">
+          EOF
+
+            for file in site/diagrams/*.html; do
+              base=$(basename "$file")
+              if [ "$base" = "index.html" ]; then continue; fi
+              title=$(sed -n '/<title>/{s:.*<title>\(.*\)</title>.*:\1:p;q;}' "$file")
+              if [ -z "$title" ]; then title="$base"; fi
+              case "$base" in
+                nuzulna-system-overview.html)
+                  desc="High-level system architecture covering runtime layers, business modules, database, and external integrations. Drills down to the request lifecycle."
+                  ;;
+                nuzulna-module-boundaries.html)
+                  desc="Allowed module dependencies, facade boundaries, and architectural enforcement rules. Drills down to the rental application flow."
+                  ;;
+                nuzulna-request-lifecycle.html)
+                  desc="Protected request path through guards, validation, service/repository layers, error handling, and notifications."
+                  ;;
+                nuzulna-rental-application.html)
+                  desc="End-to-end rental application lifecycle and state transitions across modules."
+                  ;;
+                *)
+                  desc="Interactive architecture diagram."
+                  ;;
+              esac
+              printf '          <a class="card" href="%s"><h2>%s</h2><p>%s</p><span class="file">%s</span></a>\n' "$base" "$title" "$desc" "$base"
+            done
+
+            cat <<'EOF'
+                </div>
+              </main>
+            </body>
+          </html>
+          EOF
+          } > site/diagrams/index.html
+
           touch site/.nojekyll
 
       - name: Configure GitHub Pages
