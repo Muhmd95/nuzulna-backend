@@ -24,4 +24,5 @@ __pycache__/
 # Third-party agent skills (restorable via skills-lock.json) & generated diagrams
 .agents/skills/archify/
 .agents/skills/archify-pr/
-.archify/
+.agents/skills/architecture-diagram/
+
