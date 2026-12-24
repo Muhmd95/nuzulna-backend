@@ -2,69 +2,66 @@
 
 ## 1. What is NestJS?
 
-[NestJS](https://nestjs.com/) is a progressive Node.js framework for building efficient, reliable, and scalable enterprise server-side applications. It leverages modern TypeScript and combines elements of Object-Oriented Programming (OOP), Functional Programming (FP), and Functional Reactive Programming (FRP).
-
-In Nuzulna Backend, NestJS serves as the structural foundation of our **Modular Monolith**.
+[NestJS](https://nestjs.com/) is a progressive Node.js framework for building structured, testable server-side applications with TypeScript and Dependency Injection (DI). In Nuzulna Backend, NestJS provides the runtime foundation of the **Modular Monolith**.
 
 ---
 
-## 2. Why NestJS for Nuzulna?
+## 2. Module Layout in Nuzulna
 
-1. **Enterprise Architecture Out of the Box**: Provides strong architectural guidelines (dependency injection, encapsulation, modularity) that prevent codebases from degrading into unmaintainable "spaghetti" scripts.
-2. **Clear Domain Boundaries**: Nest's `@Module` system enables physical and logical separation of business domains (Identity, Properties, Rentals, Discovery, Reviews, Viewings).
-3. **Pluggable Middleware Pipeline**: Standardized interceptors, pipes, filters, and guards ensure cross-cutting concerns (validation, logging, telemetry, security) are handled consistently.
-4. **First-Class TypeScript Support**: Native TypeScript design enables strict type safety across the entire request-response cycle.
+`src/modules/` contains **9 business modules** (7 live, 2 empty scaffolds) plus `src/platform/notifications/`:
+
+- **Live:** `identity`, `admin`, `operations`, `properties`, `discovery`, `rentals` (includes `viewings`), `reviews`, and `platform/notifications`.
+- **Empty scaffolds:** `communication`, `maintenance`.
+
+Module boundaries and DAG acyclicity are enforced by `npm run test:architecture` (`test/support/module-boundaries.ts`).
 
 ---
 
-## 3. The 3-Tier Layered Pattern in Nuzulna
+## 3. Vertical-Slice Architecture
 
-Every internal sub-feature across all 6 business domains adheres to the **Controller → Service → Repository** pattern:
+Every business operation lives in `src/modules/<module>/internal/<feature>/` using the **Controller -> Service -> Repository** pattern:
 
 ```text
 HTTP Request
      │
      ▼
-[Controller]   (@Controller)  --> HTTP routing, DTO extraction, status code mapping
+[Controller]   (@Controller)  -> HTTP routing, Zod DTOs, status codes, Swagger decorators
      │
      ▼
-[Service]      (@Injectable)  --> Business logic, domain rules, validation orchestration
+[Service]      (@Injectable)  -> Business rules, authorization, facade calls, domain events
      │
      ▼
-[Repository]   (@Injectable)  --> Data querying, database persistence, transaction management
+[Repository]   (@Injectable)  -> PrismaService / raw SQL / PostgreSQL functions & transactions
 ```
 
-### Layer Responsibilities
-- **Controllers**: Responsible *only* for the HTTP protocol. They parse routes, request headers, cookies, query parameters, and request bodies. Controllers **never** execute business decisions or SQL queries.
-- **Services**: Own the core domain business rules. They orchestrate workflows, validate invariants, call repositories, and trigger events. Services **never** interact with low-level HTTP `req` or `res` objects.
-- **Repositories**: Own all data access logic. They interact with the database driver, ORM, or SQL query builders. All SQL and persistence logic is strictly contained here.
+Cross-module communication goes strictly through `<module>.facade.ts`, `<module>.module.ts`, or `public/*` — never another module's `internal/*`.
 
 ---
 
-## 4. Key NestJS Building Blocks & Patterns Used
+## 4. Key Building Blocks Registered in `AppModule`
 
-### 1. `@Module({ imports, controllers, providers, exports })`
-The fundamental unit of encapsulation:
-- **`providers`**: Classes instantiated and managed by the Nest Dependency Injection (DI) container. Providers are **private** to the module by default.
-- **`exports`**: The explicit subset of providers that other modules are allowed to inject.
-- **`imports`**: The external modules brought in to use their exported tools.
-- **`controllers`**: HTTP routers registered with the application.
+### Global Modules (`@Global()` / root imports)
+- `ScheduleModule.forRoot()` — Cron/interval support (`@nestjs/schedule`).
+- `EventEmitterModule.forRoot()` — Decoupled in-process domain events (`@nestjs/event-emitter`).
+- `ConfigurationModule` — Exposes typed `ConfigurationService`.
+- `DatabaseModule` — Exposes `PrismaService` (`PrismaClient` + `@prisma/adapter-pg`).
+- `PlatformHttpModule` — Registers global `ZodValidationPipe` (`APP_PIPE`) and `GlobalExceptionFilter` (`APP_FILTER`).
+- `RateLimitModule` — Provides `AppThrottlerGuard`.
+- `TelemetryModule` — Exposes `TracingService`.
+- `AppLoggerModule` — Exposes `Logger` (`nestjs-pino`).
+- `NotificationsModule` — Owns `notifications` table, REST endpoints, event listener, and `Ably.Rest` publisher.
+- `CloudinaryModule` — Exposes `CloudinaryService`.
+- `MailerModule` — Exposes `MailerService`.
 
-### 2. Global Modules (`@Global()`)
-Modules decorated with `@Global()` are registered once in `AppModule` and made available everywhere without requiring other modules to import them:
-- `ConfigurationModule`: Exposes `ConfigurationService`.
-- `PlatformHttpModule`: Registers global `ZodValidationPipe` via `APP_PIPE`.
-- `AppLoggerModule`: Exposes `Logger`.
-- `TelemetryModule`: Exposes `TracingService`.
+### Global Guards (`APP_GUARD` in `src/app.module.ts`)
+Registered explicitly in execution order:
+1. **`JwtAuthGuard`** — Stateless Bearer JWT verification (skips `@Public()`).
+2. **`AppThrottlerGuard`** — Rate limiting keyed by `user:<id>` or `ip:<addr>` before any DB role lookup.
+3. **`RolesGuard`** — Live PostgreSQL role/active verification for `@Roles(...)`.
 
-### 3. Business Facades (`*.facade.ts`)
-To prevent tight coupling between business modules:
-- Internal services (`AuthenticationService`, `UsersService`, `AdminService`) remain private inside their module.
-- Each business domain exports a single **Facade** class (e.g. `IdentityFacade`, `PropertiesFacade`).
-- External modules only inject the Facade to interact across domain boundaries.
+### Explicit `@Inject(ClassName)` Pattern
+Because the repository runs pure ESM (`NodeNext`) and Vitest, every constructor parameter uses explicit `@Inject(...)` metadata:
 
-### 4. Explicit `@Inject(ClassName)` Pattern
-Constructors in Nuzulna use explicit parameter decorators:
 ```typescript
 @Injectable()
 export class ListingsService {
@@ -74,9 +71,6 @@ export class ListingsService {
   ) {}
 }
 ```
-**Why?** Under strict NodeNext ESM and high-performance test runners (Vitest), TypeScript decorator metadata (`emitDecoratorMetadata`) can sometimes be stripped. Using `@Inject(ClassName)` guarantees deterministic, error-free dependency resolution.
 
-### 5. Application Lifecycle & Graceful Shutdown
-In `src/main.ts`:
-- `app.enableShutdownHooks()`: Catches process termination signals (`SIGTERM`, `SIGINT`) to gracefully flush logs, close open database connections, and shut down OpenTelemetry before the process exits.
-- `configureHttp(app)`: Sets global routing prefix `api/v1` and attaches global pipes.
+### Graceful Shutdown (`src/main.ts`)
+`app.enableShutdownHooks()` triggers `OnModuleDestroy` hooks (closing `PrismaService` / `pg.Pool`, clearing `AppThrottlerGuard` sweep timers, flushing logs, and shutting down OpenTelemetry).

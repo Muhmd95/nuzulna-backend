@@ -1,15 +1,31 @@
-# Review eligibility — implementation requirements
+# Review Eligibility
 
-`property_reviews` and `person_reviews` are standalone flattened tables
-(migration `0009` dropped the `reviews` superclass and `reviewer_id`). Both link
-to the reviewer's `contracts` row via `contract_id` (`ON DELETE RESTRICT`):
-- **Reviewer identity**: derived via `contract_id -> contracts.rental_application_id -> rental_applications.user_id`.
-- **Reviewed property**: derived via `contract_id -> contracts.rental_application_id -> rental_applications.listing_id -> listings.apartment_id`.
+Review eligibility is fully implemented in `src/modules/reviews/` (`property-reviews` and `people-reviews`) via `RentalsFacade`, with database triggers synchronizing cached ratings (`20261217031500_reviews_indexes_and_triggers`).
 
-Eligibility rules:
-- **Property reviews**: one per `contract_id` (`uq_property_reviews_contract`). Verify the reviewer's contract qualifies (not cancelled without occupancy).
-- **Person reviews**: one per `(reviewed_user_id, contract_id)` (`uq_person_reviews_target_contract`). Since there is no `stays` table, shared-occupancy eligibility must be verified by joining `contracts` to find **overlapping `contracts` for the same `apartment_id`** between the reviewer and `reviewed_user_id`.
-- **Anti-self-review**: must be enforced in application logic (`reviewer_id != reviewed_user_id`), since `reviewer_id` is not stored on `person_reviews`.
+## Schema Shape
 
-Rentals owns contract/overlap queries; Reviews owns review submission policy.
-These rules are not implemented in the empty services yet.
+- Standalone tables `property_reviews` and `person_reviews` (no `reviews` superclass).
+- Both reference `contracts.contract_id`; author and target apartment/user context is resolved through `contracts` -> `rental_applications` -> `listings`.
+
+## Implemented Eligibility Rules
+
+### Property Reviews (`PropertyReviewsService`)
+- Caller must hold the `standard` role.
+- Caller must be the contract's `tenantUserId`.
+- Contract must have **`status === 'completed'`** (otherwise rejected with `CONTRACT_NOT_COMPLETED`).
+- Enforces uniqueness per contract/author at the database level.
+
+### Person Reviews (`PeopleReviewsService`)
+- **No self-reviews:** `actor.userId !== dto.reviewed_user_id` (otherwise `SELF_REVIEW_FORBIDDEN`).
+- Reviewer's referenced contract must have **`status === 'completed'`**.
+- **Overlapping completed stay:** Verified via `RentalsFacade.hasOverlappingCompletedContract(reviewerContractId, reviewedUserId)` — the reviewed user must hold a **distinct `completed` contract** on the same `apartment_id` whose `[planned_start, planned_end)` window overlaps the reviewer's contract (`planned_start < input.plannedEnd AND planned_end > input.plannedStart`).
+
+## Cached Rating Synchronization
+
+Aggregate ratings are maintained automatically inside PostgreSQL triggers on insert/update/delete — application services do not call `PropertiesFacade` or `IdentityFacade` to recalculate ratings:
+- `trg_property_reviews_sync_apartment_rating` -> updates `apartments.rating`
+- `trg_person_reviews_sync_profile_rating` -> updates `profiles.rating_value`
+
+## Verification
+
+Eligibility rules, uniqueness, and trigger-maintained rating summaries are covered by `test/database/reviews-property.db-spec.ts` and `test/database/reviews-people.db-spec.ts`. For endpoint contracts, see [Reviews_Endpoints.md](../endpoints/Reviews_Endpoints.md).

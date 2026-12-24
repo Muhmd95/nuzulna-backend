@@ -39,13 +39,14 @@ All endpoints in this document belong to the **Properties** module and are handl
 
 ```text
 Properties Module
-├── internal/inventory      ← Apartments, photos, private rooms, amenities catalog & links
-├── internal/verification   ← Verification requests, moderator dispatch, inspection reports
-├── internal/listings       ← Published/paused/archived listings (whole or rooms mode)
-└── properties.facade.ts    ← Public cross-module contract for Rentals, Viewings, Discovery, Reviews (no HTTP endpoints)
+├── internal/inventory      ← Apartments, photos, private rooms, amenities catalog & links (23 routes)
+├── internal/verification   ← Verification requests, moderator dispatch, inspection reports (12 routes)
+├── internal/listings       ← Published/paused/archived listings (whole or rooms mode) (8 routes)
+├── internal/tours          ← 360° virtual tours & room panorama assets (5 routes)
+└── properties.facade.ts    ← Public cross-module contract for Rentals, Discovery, Reviews, Admin (no HTTP endpoints)
 ```
 
-> **Controller Status:** All three sub-module controllers (`InventoryController`, `VerificationController`, `ListingsController`) are implemented and live under `/api/v1` (with `/admin/amenities*` served by `Admin` via `PropertiesFacade`). Public catalog search (`GET /discovery/search`) lives in [Discovery_Endpoints.md](./Discovery_Endpoints.md); see [Frontend_Properties_Inventory_Guide.md](./Frontend_Properties_Inventory_Guide.md) and [Frontend_Properties_Verification_Listings_Guide.md](./Frontend_Properties_Verification_Listings_Guide.md) for frontend integration.
+> **Controller Status:** All four sub-module controllers (`InventoryController`, `VerificationController`, `ListingsController`, `ToursController`) are implemented and live under `/api/v1` (with `/admin/amenities*` served by `Admin` via `PropertiesFacade`). Public catalog search (`GET /discovery/search`) lives in [Discovery_Endpoints.md](./Discovery_Endpoints.md).
 
 ---
 
@@ -54,7 +55,7 @@ Properties Module
 ```mermaid
 flowchart TD
     Start([Active Landlord]) --> APT["POST /apartments<br/>Create apartment inventory"]
-    APT --> DETAILS["Add media & structure:<br/>POST /apartments/:id/photos/upload-url + POST .../photos<br/>POST /apartments/:id/rooms<br/>PUT /apartments/:id/amenities"]
+    APT --> DETAILS["Add media & structure:<br/>POST /apartments/:id/photos (multipart)<br/>POST /apartments/:id/rooms<br/>PUT /apartments/:id/amenities"]
     DETAILS --> VREQ["POST /apartments/:id/verification-requests<br/>status = pending"]
     VREQ --> MODQ["Moderator: GET /moderation/verification-requests"]
     MODQ --> ASSIGN["Moderator: POST /moderation/verification-requests/:requestId/assign<br/>OperationsFacade → staff_assignments (concern = verification)<br/>status → assigned"]
@@ -85,11 +86,12 @@ flowchart TD
 > - **Rooms normalization (`0010`):** `rooms.rent` was dropped in migration `0010`. Commercial pricing (`rent`, `deposit`, `payment_frequency`) lives exclusively on `listings`. `rooms.capacity` is fixed at `1` (`chk_rooms_capacity`) — private bedrooms only; shared rooms are out of scope.
 > - **Verification split (`0008`) & rejection rule:** Verification is split into `verification_requests` (request lifecycle + `assignment_id` FK to `staff_assignments`) and `apartment_verifications` (verified inspection record, `PK = request_id`, `verification_date` & `result` `NOT NULL`). **If a verification request is rejected (either pre-inspection by a moderator or after inspection), no record is inserted into `apartment_verifications`** — the rejection is recorded solely on `verification_requests` (`status = 'cancelled'`, `cancelled_at`, `cancel_reason`, since `verification_request_status` in `0008` defines `pending | assigned | completed | cancelled`; if you want a distinct `'rejected'` enum value later, add it in a new migration). Only passed verifications insert a row into `apartment_verifications` (`result = 'passed'`).
 > - **Listing statuses (`0002`):** `listing_status` only models publicly addressable states (`published`, `paused`, `archived`). There is no `draft` or `under_verification` row in `listings` — the verification gate (Rule B06) is enforced before `POST /listings` (or resuming from `paused`).
-> - **Campus proximity (`NEAR`):** Planned in the ERD for a future migration; not yet in PostgreSQL (`0001`–`0010`).
+> - **Virtual tours (`20261217220000_apartment_virtual_tours`):** `apartment_tours` and `apartment_tour_assets` store 360° room panorama graphs (draft/published) uploaded directly via Cloudinary multipart endpoints (`POST /apartments/:apartmentId/tour/panoramas`).
+> - **Campus proximity (`NEAR`):** Removed from scope (`universities` and `campuses` were dropped in `20261220001500`).
 
 ### Verification request, rejection & cancellation flow
 
-`verification_requests` coordinates between the landlord, moderator (`can_verify_apartments`, `can_assign_staff`), and assigned field staff through `OperationsFacade`. Only a passing verification writes to `apartment_verifications`; rejected or cancelled requests never add a row to `apartment_verifications`.
+`verification_requests` coordinates between the landlord, moderator/admin (`@Roles('moderator', 'admin')`; granular `can_*` guard enforcement is pending backlog), and assigned field staff through `Operations`. Only a passing verification writes to `apartment_verifications`; rejected or cancelled requests never add a row to `apartment_verifications`.
 
 ```mermaid
 flowchart TD
@@ -131,7 +133,7 @@ flowchart TD
 | `POST` | `/apartments` | Bearer (landlord) | Create an apartment for the authenticated landlord (`landlords.landlord_id`). Body: `{ neighborhood, city, street_address, latitude, longitude, floor_number, total_area_m2, bedroom_count?, bathroom_count?, furnished? }`. `rating` starts `NULL` | `apartments`, `landlords` (check) |
 | `GET` | `/me/apartments` | Bearer (landlord) | List the authenticated landlord's own apartments. Filters: `city`, `neighborhood`, `furnished`. Keyset pagination on `(created_at, id)` | `apartments` |
 | `GET` | `/apartments` | Bearer (staff/mod/admin) | Platform-wide paginated apartment directory for operational inspection and oversight. Filters: `landlord_id`, `city`, `neighborhood`, `furnished`, `created_at` range. Keyset on `(created_at, id)` | `apartments` |
-| `GET` | `/apartments/:apartmentId` | Bearer (owner/staff/mod/admin) | Full apartment record with nested `apartment_photos`, `rooms`, `apartment_amenities` (+ `amenities`), and latest verification summary | `apartments`, `apartment_photos`, `rooms`, `apartment_amenities`, `amenities`, `verification_requests`, `apartment_verifications` |
+| `GET` | `/apartments/:apartmentId` | Bearer (owner/staff/mod/admin) | Full apartment record with nested `photos`, `rooms`, and `amenities` | `apartments`, `apartment_photos`, `rooms`, `apartment_amenities`, `amenities` |
 | `PATCH` | `/apartments/:apartmentId` | Bearer (owner/admin) | Partial update of physical and address fields (`neighborhood`, `city`, `street_address`, `latitude`, `longitude`, `floor_number`, `total_area_m2`, `bedroom_count`, `bathroom_count`, `furnished`). **Never updates `landlord_id` or `rating`** | `apartments` |
 | `DELETE` | `/apartments/:apartmentId` | Bearer (owner/admin) | Hard delete apartment (cascades photos, virtual tours, rooms, amenity links, verification history, listings, and best-effort deletes Cloudinary photo/tour assets). **Blocked (`409 Conflict`)** if any listing has `contracts` (`ON DELETE RESTRICT`); archive listings instead | `apartments` + owned rows |
 
@@ -204,8 +206,8 @@ Binary image bytes are never stored in PostgreSQL; images are uploaded via `mult
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
-| `GET` | `/moderation/verification-requests` | Bearer (mod [`can_verify_apartments`] / admin) | Supervisory queue of verification requests across apartments. Filters: `status` (`pending`, `assigned`, `completed`, `cancelled`), `apartment_id`, `created_at` range. Keyset on `(created_at, id)` | `verification_requests`, `apartments`, `apartment_verifications` |
-| `POST` | `/moderation/verification-requests/:requestId/assign` | Bearer (mod [`can_assign_staff` & `can_verify_apartments`] / admin) | Dispatch field staff. Body: `{ staff_id, scheduled_start?, scheduled_end?, due_at?, priority?, notes? }`. Calls `OperationsFacade.createAssignment` (`concern_code = 'verification'`), attaches `assignment_id`, sets `status = 'assigned'`. `422` if request not `pending` | `verification_requests` |
+| `GET` | `/moderation/verification-requests` | Bearer (mod / admin) | Supervisory queue of verification requests across apartments. Filters: `status` (`pending`, `assigned`, `completed`, `cancelled`), `apartment_id`, `created_at` range. Keyset on `(created_at, id)` | `verification_requests`, `apartments`, `apartment_verifications` |
+| `POST` | `/moderation/verification-requests/:requestId/assign` | Bearer (mod / admin) | Dispatch field staff. Body: `{ staff_id, scheduled_start?, scheduled_end?, due_at?, priority?, notes? }`. Atomically creates `staff_assignments` (`concern_code = 'verification'`) inside PostgreSQL, attaches `assignment_id`, sets `status = 'assigned'`. `422` if request not `pending` | `verification_requests`, `staff_assignments` |
 | `GET` | `/staff/verification-requests` | Bearer (staff) | List verification requests linked to the calling staff member's assignments (resolved via `OperationsFacade`). Filters: `status` | `verification_requests`, `apartments` |
 | `GET` | `/staff/verification-requests/:requestId` | Bearer (assigned staff) | Get single verification request for staff inspection (`assignment_id`, notes, rejection/cancel reason, and attached `apartment_verifications` if passed; staff ownership validated via `OperationsFacade`) | `verification_requests`, `apartment_verifications` |
 
@@ -213,8 +215,8 @@ Binary image bytes are never stored in PostgreSQL; images are uploaded via `mult
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
-| `POST` | `/staff/verification-requests/:requestId/verify` | Bearer (assigned staff / mod [`can_verify_apartments`] / admin) | Approve/pass verification and create the `apartment_verifications` record (`PK = request_id`). Requires `status = 'assigned'` (and active assignment ownership via `OperationsFacade` when called by staff). Body: `{ findings?, verification_date? }`. Atomically inserts `apartment_verifications` with `result = 'passed'`, sets `verification_requests.status = 'completed'`, and completes the `staff_assignments` work order via `OperationsFacade`. `409` if already verified | `apartment_verifications`, `verification_requests` |
-| `POST` | `/staff/verification-requests/:requestId/reject` | Bearer (assigned staff / mod [`can_verify_apartments`] / admin) | Reject a verification request (`status IN ('pending', 'assigned')`). Body: `{ reason }`. **Inserts NO row into `apartment_verifications`.** Sets `verification_requests.status = 'cancelled'`, `cancelled_at = now()`, `cancel_reason = reason`, and closes/cancels any linked `staff_assignments` via `OperationsFacade`. `422` if already `completed` or `cancelled` | `verification_requests` |
+| `POST` | `/staff/verification-requests/:requestId/verify` | Bearer (assigned staff / mod / admin) | Approve/pass verification and create the `apartment_verifications` record (`PK = request_id`). Requires `status = 'assigned'` (and active assignment ownership when called by staff). Body: `{ findings?, verification_date? }`. Atomically inserts `apartment_verifications` with `result = 'passed'`, sets `verification_requests.status = 'completed'`, and completes the `staff_assignments` work order via PostgreSQL lifecycle function. `409` if already verified | `apartment_verifications`, `verification_requests`, `staff_assignments` |
+| `POST` | `/staff/verification-requests/:requestId/reject` | Bearer (assigned staff / mod / admin) | Reject a verification request (`status IN ('pending', 'assigned')`). Body: `{ reason }`. **Inserts NO row into `apartment_verifications`.** Sets `verification_requests.status = 'cancelled'`, `cancelled_at = now()`, `cancel_reason = reason`, and closes/cancels any linked `staff_assignments`. `422` if already `completed` or `cancelled` | `verification_requests`, `staff_assignments` |
 | `GET` | `/apartments/:apartmentId/verifications` | Bearer (owner/staff/mod/admin) | List `apartment_verifications` records for an apartment ordered by `verification_date DESC` (contains only passed/verified records; rejected requests appear in `/verification-requests`) | `apartment_verifications`, `verification_requests` |
 | `GET` | `/apartments/:apartmentId/verifications/latest` | Bearer (owner/staff/mod/admin) | Return the most recent `apartment_verifications` record (`result = 'passed'`, `verification_date`, `findings`) used to gate listing publication (`404` if never verified) | `apartment_verifications`, `verification_requests` |
 
@@ -232,7 +234,7 @@ Binary image bytes are never stored in PostgreSQL; images are uploaded via `mult
 | `GET` | `/me/listings` | Bearer (landlord) | List the authenticated landlord's listings across all statuses (`published`, `paused`, `archived`). Filters: `listing_status`, `rental_mode`, `apartment_id`. Keyset on `(created_at, id)` | `listings`, `apartments` |
 | `GET` | `/apartments/:apartmentId/listings` | Public | List **published** listings for a specific apartment (`listing_status = 'published'`). Landlords use `GET /me/listings` and moderators/admins use `GET /moderation/listings` for non-published statuses | `listings` |
 | `PATCH` | `/listings/:listingId` | Bearer (owner/admin) | Partial update of mutable commercial/descriptive fields (`title`, `description`, `rent`, `deposit`, `payment_frequency`, `rules`). **`apartment_id`, `room_number`, and `rental_mode` are immutable.** Existing `contracts` keep their agreed snapshot (Rule B02) | `listings` |
-| `PATCH` | `/listings/:listingId/status` | Bearer (owner/mod [`can_moderate_listings`]/admin) | Transition `listing_status` (`published` ↔ `paused` → `archived`). Body: `{ listing_status }`. Resuming `paused → published` re-checks that a passed `apartment_verifications` record exists (`result = 'passed'`) and clears `paused_at`; `paused` stamps `paused_at = now()`; `archived` is terminal (`422` to reopen) | `listings`, `verification_requests` + `apartment_verifications` (check on resume) |
+| `PATCH` | `/listings/:listingId/status` | Bearer (owner/mod/admin) | Transition `listing_status` (`published` ↔ `paused` → `archived`). Body: `{ listing_status }`. Resuming `paused → published` re-checks that a passed `apartment_verifications` record exists (`result = 'passed'`) and clears `paused_at`; `paused` stamps `paused_at = now()`; `archived` is terminal (`422` to reopen) | `listings`, `verification_requests` + `apartment_verifications` (check on resume) |
 | `DELETE` | `/listings/:listingId` | Bearer (owner/admin) | Hard delete listing if no `contracts` exist via `rental_applications`. **Blocked (`409 Conflict`)** when contracts exist (`ON DELETE RESTRICT`) — use `listing_status = 'archived'` instead | `listings` |
 
 ## 3.2 Public Listing Detail *(Catalog search moved to `Discovery`)*
@@ -247,20 +249,34 @@ Binary image bytes are never stored in PostgreSQL; images are uploaded via `mult
 
 | Method | Path | Auth | Description | Tables |
 | --- | --- | --- | --- | --- |
-| `GET` | `/moderation/listings` | Bearer (mod [`can_moderate_listings`] / admin) | Platform-wide listing list across all statuses (`published`, `paused`, `archived`). Filters: `listing_status`, `rental_mode`, `apartment_id`, `landlord_id`, `created_at` range. Keyset on `(created_at, id)` | `listings`, `apartments` |
+| `GET` | `/moderation/listings` | Bearer (mod / admin) | Platform-wide listing list across all statuses (`published`, `paused`, `archived`). Filters: `listing_status`, `rental_mode`, `apartment_id`, `landlord_id`, `created_at` range. Keyset on `(created_at, id)` | `listings`, `apartments` |
+
+---
+
+# 3.4 · `internal/tours` — 360° Virtual Tours
+
+| Method | Path | Auth | Description | Tables |
+| --- | --- | --- | --- | --- |
+| `GET` | `/apartments/:apartmentId/tour` | Public | Fetch the **published** 360° virtual tour graph for an apartment (`404` if none published) | `apartment_tours`, `apartment_tour_assets` |
+| `GET` | `/landlord/apartments/:apartmentId/tour` | Bearer (landlord owner / admin) | Fetch the draft or published virtual tour for editing | `apartment_tours`, `apartment_tour_assets` |
+| `PUT` | `/apartments/:apartmentId/tour` | Bearer (landlord owner / admin) | Save draft or publish the virtual tour node/hotspot graph | `apartment_tours`, `apartment_tour_assets` |
+| `POST` | `/apartments/:apartmentId/tour/panoramas` | Bearer (landlord owner / admin) | Upload a 2:1 equirectangular 360° room panorama (`file`) and optional `thumbnail` + `node_id` via multipart upload (`@ThrottleUpload()`, Cloudinary) | `apartment_tour_assets` |
+| `DELETE` | `/apartments/:apartmentId/tour/panoramas/:nodeId` | Bearer (landlord owner / admin) | Delete an uploaded panorama asset and clean up its tour links (`204`) | `apartment_tour_assets`, `apartment_tours` |
 
 ---
 
 # 4 · `properties.facade.ts` & `public/`
 
-No HTTP endpoints. Provides the cross-module boundary consumed by `Rentals`, `Viewings`, `Discovery`, and `Reviews`:
+No HTTP endpoints. Provides the cross-module boundary consumed by `Rentals`, `Discovery`, `Reviews`, and `Admin` (`src/modules/properties/properties.facade.ts`):
 
-- `getListing(listingId)` — Returns listing pricing (`rent`, `deposit`, `payment_frequency`), `rental_mode`, `apartment_id`, `room_number`, and `listing_status` for `Rentals` and `Discovery`
-- `verifyLandlordOwnsApartment(landlordId, apartmentId)` — Authorizes `Rentals` (`landlord-intake`) queries
-- `updateApartmentRating(apartmentId, aggregateRating)` — Updates cached `apartments.rating` (`0.00`–`5.00`) from `Reviews`
-- `getListingViewingDetails(listingId)` — Supplies property address and landlord reference to `Viewings`
+- `getListing(listingId)` — Returns public listing summary (`PublicListingSummary`)
+- `getListingViewingDetails(listingId)` / `getListingViewingDetailsByIds(listingIds)` — Property address and landlord references for `Rentals` viewings
+- `getListingForRental(listingId)` — Pricing, `rental_mode`, and status snapshot for `Rentals` applications/contracts
+- `searchPublicListingsKeyset(input)` / `getPublicListingsByIds(listingIds)` — Public catalog lookup for `Discovery` search & proposals
+- `verifyLandlordOwnsApartment(landlordId, apartmentId)` / `verifyApartmentExists(apartmentId)` — Ownership & existence checks
+- `createAmenity(actor, dto)` / `updateAmenity(actor, amenityId, dto)` / `deleteAmenity(actor, amenityId)` — Delegated from `Admin` (`ManagementController`)
 
-*(Properties strictly depends only on `Identity` and `Operations`; it must never import `Rentals`.)*
+*(Properties strictly depends only on `Identity` and `Operations`; it must never import `Rentals`. `apartments.rating` is updated automatically by PostgreSQL trigger `trg_property_reviews_sync_apartment_rating`, not through `PropertiesFacade`.)*
 
 ---
 
@@ -324,8 +340,8 @@ published (default, published_at set, paused_at = NULL) ◄────┐
 
 | Field | Visibility / Rule |
 | --- | --- |
-| `apartments.rating` | Read-only via HTTP; updated solely by `Reviews` through `PropertiesFacade` |
-| `users.national_id`, `phone_number`, `email`, `landlords.business_phone` | **Never exposed** on public listing endpoints (`GET /listings`, `GET /listings/:listingId`) — Rule B03 (staff mediation) |
+| `apartments.rating` | Read-only via HTTP; updated solely by PostgreSQL trigger `trg_property_reviews_sync_apartment_rating` (`20261217031500`) |
+| `users.national_id`, `phone_number`, `email`, `landlords.business_phone` | **Never exposed** on public listing endpoints (`GET /discovery/search`, `GET /listings/:listingId`) — Rule B03 (staff mediation) |
 | `verification_requests.notes`, `cancel_reason`, `apartment_verifications.findings` | Owner, assigned staff, moderator, and admin only; omitted from public listing responses |
 | `verification_requests.assignment_id` | Operational reference visible to assigned staff, moderators, and admins |
 | `listings.apartment_id`, `room_number`, `rental_mode` | Immutable after listing creation |
@@ -347,23 +363,24 @@ GET /me/apartments?after_created_at=2026-11-20T12:00:00Z&after_id=105&limit=20
 
 | # | Internal Sub-module | Prefix(es) | Endpoints | Auth |
 | --- | --- | --- | ---:| --- |
-| 1 | `inventory` | `/apartments/*`, `/me/apartments`, `/amenities/*`, `/admin/amenities/*` | 26 | Mixed (2 public) |
+| 1 | `inventory` | `/apartments/*`, `/me/apartments`, `/amenities/*` | 23 | Mixed (2 public) |
 | 2 | `verification` | `/apartments/:id/verification*`, `/verification-requests/*`, `/moderation/verification-requests*`, `/staff/verification-requests/*` | 12 | All authed |
 | 3 | `listings` | `/listings/*`, `/me/listings`, `/apartments/:id/listings`, `/moderation/listings` | 8 | Mixed (2 public) |
-| 4 | `properties.facade.ts` & `public/` | *(none — cross-module boundary)* | 0 | — |
-| | **Total** | | **46** | |
+| 4 | `tours` | `/apartments/:id/tour`, `/landlord/apartments/:id/tour`, `/apartments/:id/tour/panoramas*` | 5 | Mixed (1 public) |
+| 5 | `properties.facade.ts` & `public/` | *(none — cross-module boundary)* | 0 | — |
+| | **Total** | | **48** | |
+
+*(The 3 `/admin/amenities*` catalog mutation routes are served by `Admin` and delegated to `PropertiesFacade`; see [Admin_Endpoints.md](./Admin_Endpoints.md).)*
 
 ---
 
 # Out of Scope (separate modules)
 
-The following belong to other business domain modules or future migrations and are intentionally excluded from `Properties`:
+The following belong to other business domain modules and are intentionally excluded from `Properties`:
 
-- **Discovery** (`discovery/internal/search`, `matching`, `posts`, `proposals`) — Date-aware availability search, multi-criteria filtering, preference matching, and planned `HOUSE_WANTING_POST` / `PROPOSAL`
-- **Rentals** (`rentals/internal/*`) — `rental_applications`, `contracts`, `extension_requests`, availability overlap queries, and **`landlord-intake`** (kept in Rentals to maintain the acyclic `Rentals -> Properties` dependency direction)
-- **Viewings** (`viewings/internal/*`) — `viewing_requests` and `viewing_appointments`
-- **Operations** (`operations/internal/*`) — `staff_assignments` lifecycle (`accept`, `start`, `reassign`, `decline`) and `staff` working schedules
-- **Admin** (`admin/internal/management`) — `POST/PATCH/DELETE /api/v1/admin/amenities` catalog mutations (delegated via `PropertiesFacade`)
-- **Reviews** (`reviews/internal/*`) — `property_reviews` and `person_reviews` (computes aggregate rating and updates `apartments.rating` via `PropertiesFacade`)
-- **Identity** (`identity/internal/*`) — User registration, JWT auth, `landlords`/`staff`/`moderators`/`admins` role provisioning, and `universities`/`campuses`
-- **Planned ERD Migration (`NEAR`)** — Apartment-to-campus proximity (`distance_km`, `travel_time_minutes`) will be added once the `NEAR` migration lands
+- **Discovery** (`discovery/internal/search`, `matching`, `posts`, `proposals`) — Multi-criteria listing search, housemate preference matching, housing-wanted posts, and accommodation proposals ([Discovery_Endpoints.md](./Discovery_Endpoints.md))
+- **Rentals** (`rentals/internal/applications`, `contracts`, `extensions`, `viewings`) — `rental_applications`, `contracts`, `extension_requests`, `viewing_requests`, `viewing_appointments`, and availability overlap queries ([Rentals_Endpoints.md](./Rentals_Endpoints.md))
+- **Operations** (`operations/internal/*`) — `staff_assignments` lifecycle (`accept`, `decline`, `start`, `complete`, `no-show`, `cancel`) and staff working schedules ([Operations_Design.md](./Operations_Design.md))
+- **Admin** (`admin/internal/management`, `dashboard`) — `POST/PATCH/DELETE /api/v1/admin/amenities` (delegated via `PropertiesFacade`), user/staff/moderator/admin management, and reports ([Admin_Endpoints.md](./Admin_Endpoints.md))
+- **Reviews** (`reviews/internal/*`) — `property_reviews` and `person_reviews`; cached `apartments.rating` is synced by PostgreSQL trigger ([Reviews_Endpoints.md](./Reviews_Endpoints.md))
+- **Identity** (`identity/internal/*`) — User registration, JWT & Google OAuth, sessions, profiles, and role subtypes ([Identity_Endpoints.md](./Identity_Endpoints.md))

@@ -163,7 +163,7 @@ sequenceDiagram
 | HTTP | Condition |
 | :--- | :--- |
 | `400` | Invalid payload, `STAFF_INACTIVE`, or `STAFF_TYPE_MISMATCH` (non-`field` staff) |
-| `403` | Caller is not an active `moderator` |
+| `403` | Caller is not an active `moderator` or `admin` |
 | `404` | Verification request or target `staff_id` not found |
 | `409` | `STAFF_SCHEDULE_CONFLICT` (overlapping `scheduled_start`..`scheduled_end`) |
 | `422` | Verification request is not in `pending` status |
