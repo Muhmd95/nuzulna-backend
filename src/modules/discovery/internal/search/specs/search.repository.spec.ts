@@ -38,4 +38,39 @@ describe('SearchRepository', () => {
       limit: 20,
     });
   });
+
+  it('forwards rating filters, sort params, and zero/null afterRating cursors', async () => {
+    const propertiesFacadeMock = {
+      searchPublicListingsKeyset: vi
+        .fn()
+        .mockResolvedValue({ items: [], nextCursor: null }),
+    };
+    const repository = new SearchRepository(
+      propertiesFacadeMock as unknown as PropertiesFacade,
+    );
+
+    await repository.searchPublicListingsKeyset({
+      minRating: 0,
+      maxRating: 5,
+      sortBy: 'rating',
+      sortDir: 'desc',
+      afterRating: null,
+      afterPublishedAt: '2026-12-01T10:00:00.000Z',
+      afterId: '10',
+      limit: 5,
+    });
+
+    expect(
+      propertiesFacadeMock.searchPublicListingsKeyset,
+    ).toHaveBeenCalledWith({
+      minRating: 0,
+      maxRating: 5,
+      sortBy: 'rating',
+      sortDir: 'desc',
+      afterRating: null,
+      afterPublishedAt: '2026-12-01T10:00:00.000Z',
+      afterId: '10',
+      limit: 5,
+    });
+  });
 });

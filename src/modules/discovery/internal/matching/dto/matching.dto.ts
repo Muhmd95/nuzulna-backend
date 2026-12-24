@@ -3,8 +3,11 @@ import { createZodDto } from 'nestjs-zod';
 import { languages } from '../../../../../generated/prisma/enums.js';
 import {
   KEYSET_CURSOR_PAIR_ERROR,
+  KeysetAfterRatingField,
+  KeysetCursorRatingField,
   KeysetCursorSchema,
   KeysetPaginationFields,
+  SortDirectionSchema,
   hasCompleteKeysetCursor,
 } from '../../../../../shared/schemas/common.schemas.js';
 
@@ -56,14 +59,62 @@ export const MatchPeopleQuerySchema = z
       .describe(
         'Filter by workplace or university substring (case-insensitive)',
       ),
+    min_rating: z.coerce
+      .number()
+      .min(0, 'min_rating cannot be negative.')
+      .max(5, 'min_rating must be at most 5.')
+      .optional()
+      .describe('Optional minimum person rating (0.00-5.00, inclusive)'),
+    max_rating: z.coerce
+      .number()
+      .min(0, 'max_rating cannot be negative.')
+      .max(5, 'max_rating must be at most 5.')
+      .optional()
+      .describe('Optional maximum person rating (0.00-5.00, inclusive)'),
+    sort_by: z
+      .enum(['created_at', 'rating'])
+      .optional()
+      .describe(
+        "Sort field ('created_at' or 'rating'; defaults to 'created_at')",
+      ),
+    sort_dir: SortDirectionSchema.optional(),
     q: filterTextSchema(150, 'Search query')
       .optional()
       .describe(
         'Case-insensitive search across display name, location, workplace, and bio',
       ),
+    after_rating: KeysetAfterRatingField,
     ...KeysetPaginationFields,
   })
-  .refine(hasCompleteKeysetCursor, KEYSET_CURSOR_PAIR_ERROR);
+  .refine(hasCompleteKeysetCursor, KEYSET_CURSOR_PAIR_ERROR)
+  .refine(
+    (query) =>
+      query.min_rating === undefined ||
+      query.max_rating === undefined ||
+      query.min_rating <= query.max_rating,
+    {
+      message: 'min_rating must be less than or equal to max_rating.',
+      path: ['max_rating'],
+    },
+  )
+  .refine(
+    (query) =>
+      query.sort_by !== 'rating' ||
+      (query.after_created_at !== undefined) ===
+        (query.after_rating !== undefined),
+    {
+      message:
+        'after_rating, after_created_at, and after_id must be provided together when sort_by is rating.',
+      path: ['after_rating'],
+    },
+  )
+  .refine(
+    (query) => query.sort_by === 'rating' || query.after_rating === undefined,
+    {
+      message: 'after_rating can only be provided when sort_by is rating.',
+      path: ['after_rating'],
+    },
+  );
 
 export class MatchPeopleQueryDto extends createZodDto(MatchPeopleQuerySchema) {}
 
@@ -71,7 +122,9 @@ export class MatchPeopleQueryDto extends createZodDto(MatchPeopleQuerySchema) {}
 // Matching Response Schemas & DTOs
 // =========================================================
 
-export const MatchPeopleCursorSchema = KeysetCursorSchema;
+export const MatchPeopleCursorSchema = KeysetCursorSchema.extend({
+  after_rating: KeysetCursorRatingField,
+});
 
 export const MatchPersonItemSchema = z.object({
   user_id: z.string().describe('User ID owning the profile'),

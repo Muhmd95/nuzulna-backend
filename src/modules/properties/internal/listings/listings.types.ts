@@ -4,6 +4,10 @@ import type {
   Prisma,
   rental_mode,
 } from '../../../../generated/prisma/client.js';
+import type {
+  PublicListingSortBy,
+  PublicSortDirection,
+} from '../../public/properties.types.js';
 
 // =========================================================
 // Shared Pagination & Access Types
@@ -17,6 +21,7 @@ export interface KeysetCursorInput {
 export interface PublishedKeysetCursorInput {
   readonly afterPublishedAt: Date;
   readonly afterId: bigint;
+  readonly afterRating?: number | null | undefined;
 }
 
 export interface KeysetPageResult<TRecord, TCursor = KeysetCursorInput> {
@@ -82,6 +87,10 @@ export interface ListPublicListingsInput {
   readonly hasPrivateBathroom?: boolean | undefined;
   readonly minBedrooms?: number | undefined;
   readonly minBathrooms?: number | undefined;
+  readonly minRating?: number | undefined;
+  readonly maxRating?: number | undefined;
+  readonly sortBy?: PublicListingSortBy | undefined;
+  readonly sortDir?: PublicSortDirection | undefined;
   readonly query?: string | undefined;
   readonly cursor?: PublishedKeysetCursorInput | undefined;
   readonly limit: number;

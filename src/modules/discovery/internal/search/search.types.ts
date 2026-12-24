@@ -1,8 +1,10 @@
 import type {
   PublicListingCatalogCursor,
   PublicListingCatalogItem,
+  PublicListingSortBy,
   PublicPaymentFrequency,
   PublicRentalMode,
+  PublicSortDirection,
 } from '../../../properties/public/properties.types.js';
 
 export interface SearchListingsInput {
@@ -17,9 +19,14 @@ export interface SearchListingsInput {
   readonly hasPrivateBathroom?: boolean | undefined;
   readonly minBedrooms?: number | undefined;
   readonly minBathrooms?: number | undefined;
+  readonly minRating?: number | undefined;
+  readonly maxRating?: number | undefined;
+  readonly sortBy?: PublicListingSortBy | undefined;
+  readonly sortDir?: PublicSortDirection | undefined;
   readonly query?: string | undefined;
   readonly afterPublishedAt?: string | undefined;
   readonly afterId?: string | undefined;
+  readonly afterRating?: number | null | undefined;
   readonly limit: number;
 }
 

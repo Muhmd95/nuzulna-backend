@@ -1,6 +1,8 @@
 export type PublicRentalMode = 'whole' | 'rooms';
 export type PublicPaymentFrequency = 'monthly' | 'quarterly' | 'annually';
 export type PublicListingStatus = 'published' | 'paused' | 'archived';
+export type PublicListingSortBy = 'published_at' | 'rating';
+export type PublicSortDirection = 'asc' | 'desc';
 
 export interface PublicListingSummary {
   readonly listingId: string;
@@ -93,15 +95,21 @@ export interface SearchPublicListingsInput {
   readonly hasPrivateBathroom?: boolean | undefined;
   readonly minBedrooms?: number | undefined;
   readonly minBathrooms?: number | undefined;
+  readonly minRating?: number | undefined;
+  readonly maxRating?: number | undefined;
+  readonly sortBy?: PublicListingSortBy | undefined;
+  readonly sortDir?: PublicSortDirection | undefined;
   readonly query?: string | undefined;
   readonly afterPublishedAt?: string | undefined;
   readonly afterId?: string | undefined;
+  readonly afterRating?: number | null | undefined;
   readonly limit: number;
 }
 
 export interface PublicListingCatalogCursor {
   readonly afterPublishedAt: string;
   readonly afterId: string;
+  readonly afterRating?: number | null | undefined;
 }
 
 export interface PublicListingCatalogPage {

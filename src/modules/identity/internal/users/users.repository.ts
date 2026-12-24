@@ -386,6 +386,14 @@ export class UsersRepository {
           workplace: { contains: input.workplace, mode: 'insensitive' },
         });
       }
+      if (input.minRating !== undefined || input.maxRating !== undefined) {
+        filters.push({
+          rating_value: {
+            ...(input.minRating !== undefined ? { gte: input.minRating } : {}),
+            ...(input.maxRating !== undefined ? { lte: input.maxRating } : {}),
+          },
+        });
+      }
       if (input.query !== undefined) {
         filters.push({
           OR: [
@@ -396,24 +404,93 @@ export class UsersRepository {
           ],
         });
       }
+
+      const sortBy = input.sortBy ?? 'created_at';
+      const sortDir = input.sortDir ?? 'desc';
+
       if (
         input.afterCreatedAt !== undefined &&
         input.afterUserId !== undefined
       ) {
-        filters.push({
-          OR: [
-            { created_at: { lt: input.afterCreatedAt } },
-            {
-              created_at: input.afterCreatedAt,
-              user_id: { lt: input.afterUserId },
-            },
-          ],
-        });
+        if (sortBy === 'rating') {
+          if (input.afterRating === undefined) {
+            throw DomainError.validation(
+              'INVALID_CURSOR',
+              'after_rating is required when paginating with sort_by=rating.',
+              { field: 'after_rating' },
+            );
+          }
+          if (input.afterRating === null) {
+            filters.push({
+              AND: [
+                { rating_value: null },
+                {
+                  OR: [
+                    { created_at: { lt: input.afterCreatedAt } },
+                    {
+                      created_at: input.afterCreatedAt,
+                      user_id: { lt: input.afterUserId },
+                    },
+                  ],
+                },
+              ],
+            });
+          } else {
+            const ratingComparison =
+              sortDir === 'asc'
+                ? { gt: input.afterRating }
+                : { lt: input.afterRating };
+            filters.push({
+              OR: [
+                { rating_value: null },
+                { rating_value: ratingComparison },
+                {
+                  rating_value: input.afterRating,
+                  created_at: { lt: input.afterCreatedAt },
+                },
+                {
+                  rating_value: input.afterRating,
+                  created_at: input.afterCreatedAt,
+                  user_id: { lt: input.afterUserId },
+                },
+              ],
+            });
+          }
+        } else if (sortDir === 'asc') {
+          filters.push({
+            OR: [
+              { created_at: { gt: input.afterCreatedAt } },
+              {
+                created_at: input.afterCreatedAt,
+                user_id: { gt: input.afterUserId },
+              },
+            ],
+          });
+        } else {
+          filters.push({
+            OR: [
+              { created_at: { lt: input.afterCreatedAt } },
+              {
+                created_at: input.afterCreatedAt,
+                user_id: { lt: input.afterUserId },
+              },
+            ],
+          });
+        }
       }
+
+      const orderBy: Prisma.profilesOrderByWithRelationInput[] =
+        sortBy === 'rating'
+          ? [
+              { rating_value: { sort: sortDir, nulls: 'last' } },
+              { created_at: 'desc' },
+              { user_id: 'desc' },
+            ]
+          : [{ created_at: sortDir }, { user_id: sortDir }];
 
       const rows = await this.prisma.profiles.findMany({
         where: { AND: filters },
-        orderBy: [{ created_at: 'desc' }, { user_id: 'desc' }],
+        orderBy,
         take: input.limit + 1,
         select: MATCH_PROFILE_SELECT,
       });

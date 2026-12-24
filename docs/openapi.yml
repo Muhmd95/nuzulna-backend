@@ -303,6 +303,84 @@ paths:
       summary: Authenticate a user with email and password
       tags:
         - Identity - Authentication
+  /api/v1/auth/oauth/nonce:
+    get:
+      operationId: AuthenticationController_getOAuthNonce
+      parameters: []
+      responses:
+        "200":
+          description: Signed OAuth nonce JWT and expiration timestamp
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthNonceResponseDto"
+      summary: Issue a short-lived signed nonce for Google OAuth Sign-In
+      tags:
+        - Identity - Authentication
+  /api/v1/auth/oauth/google:
+    post:
+      operationId: AuthenticationController_signInWithGoogle
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleOAuthSignInDto"
+      responses:
+        "200":
+          description: Returns authenticated with session cookies, or signup_required with
+            a short-lived signup ticket
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/GoogleOAuthAuthenticatedResponseDto"
+                  - $ref: "#/components/schemas/GoogleOAuthSignupRequiredResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: Invalid or expired Google ID token or nonce
+        "403":
+          description: Account unavailable or email not verified
+        "404":
+          description: Google OAuth provider is not configured
+        "409":
+          description: A different Google account is already linked to this user
+        "503":
+          description: Google authentication service is temporarily unavailable
+      summary: Sign in or initiate signup using a Google ID token
+      tags:
+        - Identity - Authentication
+  /api/v1/auth/oauth/complete-signup:
+    post:
+      operationId: AuthenticationController_completeOAuthSignup
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteOAuthSignupDto"
+      responses:
+        "201":
+          description: Account and profile created; user authenticated with JWT access
+            token and HttpOnly session cookies
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleOAuthAuthenticatedResponseDto"
+        "400":
+          description: Request validation failed
+        "401":
+          description: OAuth signup ticket is invalid or has expired
+        "409":
+          description: Email, username, national ID, registration number, or Google
+            identity already exists
+      summary: Complete Google OAuth registration by supplying username, national ID,
+        and optional landlord details
+      tags:
+        - Identity - Authentication
   /api/v1/auth/resend-otp:
     post:
       operationId: AuthenticationController_resendOtp
@@ -479,6 +557,87 @@ paths:
       security:
         - JWT-auth: []
       summary: Revoke a specific active session belonging to the authenticated user
+      tags:
+        - Identity - Authentication
+  /api/v1/me/oauth-accounts:
+    get:
+      operationId: AuthenticationController_listLinkedOAuthAccounts
+      parameters: []
+      responses:
+        "200":
+          description: Linked OAuth accounts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListOAuthAccountsResponseDto"
+      security:
+        - bearer: []
+      summary: List OAuth accounts linked to the authenticated user
+      tags:
+        - Identity - Authentication
+  /api/v1/me/oauth-accounts/google:
+    post:
+      description: Requires a recent login (auth_time within the last 10 minutes).
+        Idempotent if already linked to the same user.
+      operationId: AuthenticationController_linkGoogleAccount
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleOAuthSignInDto"
+      responses:
+        "200":
+          description: Updated list of linked OAuth accounts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListOAuthAccountsResponseDto"
+        "401":
+          description: Invalid or expired Google ID token or nonce
+        "403":
+          description: Recent re-authentication required (REAUTH_REQUIRED)
+        "409":
+          description: Google identity already linked to another user, or another Google
+            account is already linked
+      security:
+        - bearer: []
+      summary: Link a Google account to the authenticated user
+      tags:
+        - Identity - Authentication
+    delete:
+      description: Refused if Google is the last remaining sign-in method on the account.
+      operationId: AuthenticationController_unlinkGoogleAccount
+      parameters: []
+      responses:
+        "204":
+          description: Google account unlinked
+        "404":
+          description: Google is not linked to this account
+        "409":
+          description: Cannot unlink the last remaining sign-in method
+      security:
+        - bearer: []
+      summary: Unlink Google from the authenticated user
+      tags:
+        - Identity - Authentication
+  /api/v1/internal/cron/purge-pending-users:
+    get:
+      description: Protected by Bearer CRON_SECRET. Intended to be invoked daily by
+        Vercel Cron.
+      operationId: AuthenticationController_purgePendingUsersCron
+      parameters: []
+      responses:
+        "200":
+          description: Purge completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurgePendingUsersResponseDto"
+        "401":
+          description: Missing or invalid CRON_SECRET bearer token
+      summary: Purge stale pending_verification accounts (Vercel Cron)
       tags:
         - Identity - Authentication
   /api/v1/auth/change-password:
@@ -5396,6 +5555,40 @@ paths:
             minimum: 0
             maximum: 50
             type: integer
+        - name: min_rating
+          required: false
+          in: query
+          description: Optional minimum apartment rating (0.00-5.00, inclusive)
+          schema:
+            minimum: 0
+            maximum: 5
+            type: number
+        - name: max_rating
+          required: false
+          in: query
+          description: Optional maximum apartment rating (0.00-5.00, inclusive)
+          schema:
+            minimum: 0
+            maximum: 5
+            type: number
+        - name: sort_by
+          required: false
+          in: query
+          description: Sort field ('published_at' or 'rating'; defaults to 'published_at')
+          schema:
+            type: string
+            enum:
+              - published_at
+              - rating
+        - name: sort_dir
+          required: false
+          in: query
+          description: Sort direction ('asc' or 'desc'; defaults to 'desc')
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
         - name: q
           required: false
           in: query
@@ -5420,6 +5613,18 @@ paths:
           schema:
             pattern: ^[1-9]\d*$
             type: string
+        - name: after_rating
+          required: false
+          in: query
+          description: Cursor rating value (0.00-5.00) or 'null' from the previous page
+            last item when sort_by is rating
+          schema:
+            anyOf:
+              - type: string
+                enum:
+                  - "null"
+              - type: string
+              - type: number
         - name: limit
           required: false
           in: query
@@ -5515,6 +5720,40 @@ paths:
             minLength: 1
             maxLength: 150
             type: string
+        - name: min_rating
+          required: false
+          in: query
+          description: Optional minimum person rating (0.00-5.00, inclusive)
+          schema:
+            minimum: 0
+            maximum: 5
+            type: number
+        - name: max_rating
+          required: false
+          in: query
+          description: Optional maximum person rating (0.00-5.00, inclusive)
+          schema:
+            minimum: 0
+            maximum: 5
+            type: number
+        - name: sort_by
+          required: false
+          in: query
+          description: Sort field ('created_at' or 'rating'; defaults to 'created_at')
+          schema:
+            type: string
+            enum:
+              - created_at
+              - rating
+        - name: sort_dir
+          required: false
+          in: query
+          description: Sort direction ('asc' or 'desc'; defaults to 'desc')
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
         - name: q
           required: false
           in: query
@@ -5524,6 +5763,18 @@ paths:
             minLength: 1
             maxLength: 150
             type: string
+        - name: after_rating
+          required: false
+          in: query
+          description: Cursor rating value (0.00-5.00) or 'null' from the previous page
+            last item when sort_by is rating
+          schema:
+            anyOf:
+              - type: string
+                enum:
+                  - "null"
+              - type: string
+              - type: number
         - name: after_created_at
           required: false
           in: query
@@ -8356,6 +8607,193 @@ components:
         - access_token
         - user
         - logged_in_at
+    OAuthNonceResponseDto:
+      type: object
+      properties:
+        nonce:
+          type: string
+          description: Short-lived signed nonce JWT to pass to Google Sign-In
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC nonce expiration timestamp
+      required:
+        - nonce
+        - expires_at
+    GoogleOAuthAuthenticatedResponseDto:
+      type: object
+      properties:
+        status:
+          type: string
+          description: User is authenticated
+          enum:
+            - authenticated
+        access_token:
+          type: string
+          description: JWT access token containing user_id, session_id, and roles
+        user:
+          type: object
+          properties:
+            user_id:
+              type: string
+              description: User ID
+            user_name:
+              type: string
+              description: Username
+            email:
+              type: string
+              format: email
+              pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+              description: Registered email address
+            role_type:
+              type: string
+              enum:
+                - standard
+                - landlord
+                - staff
+                - moderator
+                - admin
+              description: Assigned user role
+            account_status:
+              type: string
+              enum:
+                - pending_verification
+                - incomplete_profile
+                - active
+                - suspended
+                - deactivated
+              description: Current account status
+          required:
+            - user_id
+            - user_name
+            - email
+            - role_type
+            - account_status
+          description: Authenticated user details
+        logged_in_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC login timestamp
+      required:
+        - status
+        - access_token
+        - user
+        - logged_in_at
+    GoogleOAuthSignupRequiredResponseDto:
+      type: object
+      properties:
+        status:
+          type: string
+          description: Additional registration details required to finish signup
+          enum:
+            - signup_required
+        signup_ticket:
+          type: string
+          description: Short-lived signed ticket to submit to complete-signup
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: UTC ticket expiration timestamp
+        prefill:
+          type: object
+          properties:
+            email:
+              type: string
+              format: email
+              pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+              description: Verified email returned by Google
+            name:
+              description: Display name returned by Google, if available
+              type: string
+              nullable: true
+            picture:
+              type: string
+              format: uri
+              description: Profile picture URL returned by Google, if available
+              nullable: true
+          required:
+            - email
+            - name
+            - picture
+          description: Verified profile hints from Google
+      required:
+        - status
+        - signup_ticket
+        - expires_at
+        - prefill
+    GoogleOAuthSignInDto:
+      type: object
+      properties:
+        id_token:
+          type: string
+          minLength: 1
+          maxLength: 8192
+          description: ID token issued by Google Identity Services
+        nonce:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: Nonce JWT returned by GET /auth/oauth/nonce
+      required:
+        - id_token
+        - nonce
+    CompleteOAuthSignupDto:
+      type: object
+      properties:
+        signup_ticket:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: Short-lived signed ticket from POST /auth/oauth/google
+        user_name:
+          type: string
+          minLength: 3
+          maxLength: 50
+          pattern: ^\S+$
+          description: Unique case-insensitive username
+        national_id:
+          type: string
+          pattern: ^[23]\d{13}$
+          description: 14-digit Egyptian national ID
+        role:
+          default: standard
+          description: Account role to create (standard or landlord)
+          type: string
+          enum:
+            - standard
+            - landlord
+        owner_type:
+          description: Landlord ownership type (required when role is landlord)
+          type: string
+          enum:
+            - individual
+            - agency
+        business_name:
+          description: Business or agency name (required when owner_type is agency)
+          type: string
+          minLength: 2
+          maxLength: 150
+        business_phone:
+          description: Contact phone number (required when role is landlord)
+          type: string
+          minLength: 7
+          maxLength: 20
+        registration_no:
+          description: Optional commercial registration number
+          type: string
+          minLength: 2
+          maxLength: 64
+        about:
+          description: Optional landlord bio or description
+          type: string
+          maxLength: 2000
+      required:
+        - signup_ticket
+        - user_name
+        - national_id
     ResendOtpDto:
       type: object
       properties:
@@ -8509,6 +8947,55 @@ components:
           description: Active non-revoked sessions for the authenticated user
       required:
         - sessions
+    ListOAuthAccountsResponseDto:
+      type: object
+      properties:
+        accounts:
+          type: array
+          items:
+            type: object
+            properties:
+              provider:
+                type: string
+                enum:
+                  - google
+                  - facebook
+                  - apple
+                  - email
+                description: Linked OAuth provider
+              provider_email:
+                description: Snapshot of the email address reported by the provider
+                type: string
+                nullable: true
+              linked_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC timestamp when the provider account was linked
+              last_used_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                description: UTC timestamp of the last sign-in via this provider
+                nullable: true
+            required:
+              - provider
+              - provider_email
+              - linked_at
+              - last_used_at
+          description: OAuth accounts linked to the authenticated user
+      required:
+        - accounts
+    PurgePendingUsersResponseDto:
+      type: object
+      properties:
+        deleted_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Number of stale pending_verification accounts purged
+      required:
+        - deleted_count
     ChangePasswordDto:
       type: object
       properties:
@@ -14819,6 +15306,13 @@ components:
             after_id:
               type: string
               description: Cursor listing ID tie-breaker for the next page
+            after_rating:
+              type: number
+              minimum: 0
+              maximum: 5
+              description: Cursor rating value (0.00-5.00 or null) for fetching the next page
+                when sort_by is rating
+              nullable: true
           required:
             - after_published_at
             - after_id
@@ -14961,6 +15455,13 @@ components:
             after_id:
               type: string
               description: Cursor ID tie-breaker for fetching the next page
+            after_rating:
+              type: number
+              minimum: 0
+              maximum: 5
+              description: Cursor rating value (0.00-5.00 or null) for fetching the next page
+                when sort_by is rating
+              nullable: true
           required:
             - after_created_at
             - after_id

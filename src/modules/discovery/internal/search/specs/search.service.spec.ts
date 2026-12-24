@@ -160,4 +160,74 @@ describe('SearchService', () => {
     expect(result.has_more).toBe(false);
     expect(result.items[0]?.room).toBeNull();
   });
+
+  it('forwards rating filters, sort params, and zero/null after_rating cursor values', async () => {
+    const { service, repositoryMock } = createSut();
+
+    repositoryMock.searchPublicListingsKeyset.mockResolvedValueOnce({
+      items: [catalogItem()],
+      nextCursor: {
+        afterPublishedAt: '2026-12-01T10:00:00.000Z',
+        afterId: '77',
+        afterRating: 0,
+      },
+    });
+
+    const zeroCursorRes = await service.searchListings({
+      min_rating: 0,
+      max_rating: 4.8,
+      sort_by: 'rating',
+      sort_dir: 'asc',
+      after_rating: 0,
+      after_published_at: '2026-12-02T10:00:00.000Z',
+      after_id: '99',
+      limit: 1,
+    });
+
+    expect(repositoryMock.searchPublicListingsKeyset).toHaveBeenCalledWith({
+      minRating: 0,
+      maxRating: 4.8,
+      sortBy: 'rating',
+      sortDir: 'asc',
+      afterRating: 0,
+      afterPublishedAt: '2026-12-02T10:00:00.000Z',
+      afterId: '99',
+      limit: 1,
+    });
+    expect(zeroCursorRes.next_cursor).toEqual({
+      after_published_at: '2026-12-01T10:00:00.000Z',
+      after_id: '77',
+      after_rating: 0,
+    });
+
+    repositoryMock.searchPublicListingsKeyset.mockResolvedValueOnce({
+      items: [catalogItem()],
+      nextCursor: {
+        afterPublishedAt: '2026-12-01T10:00:00.000Z',
+        afterId: '77',
+        afterRating: null,
+      },
+    });
+
+    const nullCursorRes = await service.searchListings({
+      sort_by: 'rating',
+      after_rating: null,
+      after_published_at: '2026-12-02T10:00:00.000Z',
+      after_id: '99',
+      limit: 1,
+    });
+
+    expect(repositoryMock.searchPublicListingsKeyset).toHaveBeenLastCalledWith({
+      sortBy: 'rating',
+      afterRating: null,
+      afterPublishedAt: '2026-12-02T10:00:00.000Z',
+      afterId: '99',
+      limit: 1,
+    });
+    expect(nullCursorRes.next_cursor).toEqual({
+      after_published_at: '2026-12-01T10:00:00.000Z',
+      after_id: '77',
+      after_rating: null,
+    });
+  });
 });

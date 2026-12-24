@@ -80,6 +80,62 @@ export const KeysetPaginationQuerySchema = z
   .object(KeysetPaginationFields)
   .refine(hasCompleteKeysetCursor, keysetCursorPairError('after_created_at'));
 
+/** Standard sort direction schema for discovery endpoints. */
+export const SortDirectionSchema = z
+  .enum(['asc', 'desc'])
+  .describe("Sort direction ('asc' or 'desc'; defaults to 'desc')");
+
+/** Parses a query-string cursor rating: 'null' -> null, numeric string in [0, 5] -> number. */
+export const KeysetAfterRatingField = z
+  .union([z.literal('null'), z.string(), z.number()])
+  .transform((value, ctx): number | null => {
+    if (value === 'null') {
+      return null;
+    }
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message: "after_rating must be a number between 0 and 5, or 'null'.",
+        });
+        return z.NEVER;
+      }
+      const parsed = Number(trimmed);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 5) {
+        ctx.addIssue({
+          code: 'custom',
+          message: "after_rating must be a number between 0 and 5, or 'null'.",
+        });
+        return z.NEVER;
+      }
+      return parsed;
+    }
+    if (!Number.isFinite(value) || value < 0 || value > 5) {
+      ctx.addIssue({
+        code: 'custom',
+        message: "after_rating must be a number between 0 and 5, or 'null'.",
+      });
+      return z.NEVER;
+    }
+    return value;
+  })
+  .optional()
+  .describe(
+    "Cursor rating value (0.00-5.00) or 'null' from the previous page last item when sort_by is rating",
+  );
+
+/** Optional rating cursor value for response `next_cursor` schemas. */
+export const KeysetCursorRatingField = z
+  .number()
+  .min(0)
+  .max(5)
+  .nullable()
+  .optional()
+  .describe(
+    'Cursor rating value (0.00-5.00 or null) for fetching the next page when sort_by is rating',
+  );
+
 /** Standard `next_cursor` object schema for `created_at` + `id` keyset responses. */
 export const KeysetCursorSchema = z.object({
   after_created_at: z

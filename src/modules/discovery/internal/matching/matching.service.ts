@@ -55,11 +55,22 @@ export class MatchingService {
       ...(query.language !== undefined ? { language: query.language } : {}),
       ...(query.location !== undefined ? { location: query.location } : {}),
       ...(query.workplace !== undefined ? { workplace: query.workplace } : {}),
+      ...(query.min_rating !== undefined
+        ? { minRating: query.min_rating }
+        : {}),
+      ...(query.max_rating !== undefined
+        ? { maxRating: query.max_rating }
+        : {}),
+      ...(query.sort_by !== undefined ? { sortBy: query.sort_by } : {}),
+      ...(query.sort_dir !== undefined ? { sortDir: query.sort_dir } : {}),
       ...(query.q !== undefined ? { query: query.q } : {}),
       ...(query.after_created_at !== undefined
         ? { afterCreatedAt: query.after_created_at }
         : {}),
       ...(query.after_id !== undefined ? { afterUserId: query.after_id } : {}),
+      ...(query.after_rating !== undefined
+        ? { afterRating: query.after_rating }
+        : {}),
     };
 
     const [callerProfile, page] = await Promise.all([
@@ -89,6 +100,9 @@ export class MatchingService {
         ? {
             after_created_at: page.nextCursor.afterCreatedAt,
             after_id: page.nextCursor.afterUserId,
+            ...(page.nextCursor.afterRating !== undefined
+              ? { after_rating: page.nextCursor.afterRating }
+              : {}),
           }
         : null,
       has_more: page.hasMore,

@@ -498,4 +498,80 @@ describe('ListingsService', () => {
       city: 'Cairo',
     });
   });
+
+  it('forwards rating filters, sort params, and zero/null afterRating cursors in searchPublicListingsForFacade', async () => {
+    const { service, repositoryMock } = createSut();
+    repositoryMock.findPublicListingsKeyset.mockResolvedValueOnce({
+      items: [],
+      nextCursor: {
+        afterPublishedAt: new Date('2026-12-01T10:00:00.000Z'),
+        afterId: 77n,
+        afterRating: 0,
+      },
+    });
+
+    const page = await service.searchPublicListingsForFacade({
+      minRating: 0,
+      maxRating: 4.5,
+      sortBy: 'rating',
+      sortDir: 'asc',
+      afterRating: 0,
+      afterPublishedAt: '2026-12-02T10:00:00.000Z',
+      afterId: '88',
+      limit: 1,
+    });
+
+    expect(repositoryMock.findPublicListingsKeyset).toHaveBeenCalledWith(
+      expect.objectContaining({
+        minRating: 0,
+        maxRating: 4.5,
+        sortBy: 'rating',
+        sortDir: 'asc',
+        cursor: {
+          afterPublishedAt: new Date('2026-12-02T10:00:00.000Z'),
+          afterId: 88n,
+          afterRating: 0,
+        },
+        limit: 1,
+      }),
+    );
+    expect(page.nextCursor).toEqual({
+      afterPublishedAt: '2026-12-01T10:00:00.000Z',
+      afterId: '77',
+      afterRating: 0,
+    });
+
+    repositoryMock.findPublicListingsKeyset.mockResolvedValueOnce({
+      items: [],
+      nextCursor: {
+        afterPublishedAt: new Date('2026-12-01T10:00:00.000Z'),
+        afterId: 77n,
+        afterRating: null,
+      },
+    });
+
+    const nullPage = await service.searchPublicListingsForFacade({
+      sortBy: 'rating',
+      afterRating: null,
+      afterPublishedAt: '2026-12-02T10:00:00.000Z',
+      afterId: '88',
+      limit: 1,
+    });
+
+    expect(repositoryMock.findPublicListingsKeyset).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sortBy: 'rating',
+        cursor: {
+          afterPublishedAt: new Date('2026-12-02T10:00:00.000Z'),
+          afterId: 88n,
+          afterRating: null,
+        },
+      }),
+    );
+    expect(nullPage.nextCursor).toEqual({
+      afterPublishedAt: '2026-12-01T10:00:00.000Z',
+      afterId: '77',
+      afterRating: null,
+    });
+  });
 });

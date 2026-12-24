@@ -142,4 +142,102 @@ describe('Search DTO schemas', () => {
 
     expect(valid.success).toBe(true);
   });
+
+  it('accepts valid rating filters, sort options, and numeric or null after_rating cursors', () => {
+    const parsedZero = SearchListingsQuerySchema.parse({
+      min_rating: '0',
+      max_rating: '5',
+      sort_by: 'rating',
+      sort_dir: 'asc',
+      after_rating: '0',
+      after_published_at: '2026-12-01T10:00:00.000Z',
+      after_id: '10',
+    });
+    expect(parsedZero).toMatchObject({
+      min_rating: 0,
+      max_rating: 5,
+      sort_by: 'rating',
+      sort_dir: 'asc',
+      after_rating: 0,
+      after_published_at: '2026-12-01T10:00:00.000Z',
+      after_id: '10',
+    });
+
+    const parsedDecimal = SearchListingsQuerySchema.parse({
+      min_rating: '4.5',
+      sort_by: 'rating',
+      sort_dir: 'desc',
+      after_rating: '4.5',
+      after_published_at: '2026-12-01T10:00:00.000Z',
+      after_id: '12',
+    });
+    expect(parsedDecimal.after_rating).toBe(4.5);
+
+    const parsedNull = SearchListingsQuerySchema.parse({
+      sort_by: 'rating',
+      after_rating: 'null',
+      after_published_at: '2026-12-01T10:00:00.000Z',
+      after_id: '13',
+    });
+    expect(parsedNull.after_rating).toBeNull();
+  });
+
+  it('rejects invalid rating bounds, malformed after_rating, and invalid cursor pairing', () => {
+    expect(
+      SearchListingsQuerySchema.safeParse({
+        min_rating: '4.5',
+        max_rating: '3',
+      }).success,
+    ).toBe(false);
+    expect(
+      SearchListingsQuerySchema.safeParse({ min_rating: '-0.1' }).success,
+    ).toBe(false);
+    expect(
+      SearchListingsQuerySchema.safeParse({ max_rating: '5.1' }).success,
+    ).toBe(false);
+    expect(
+      SearchListingsQuerySchema.safeParse({
+        sort_by: 'rating',
+        after_rating: '',
+        after_published_at: '2026-12-01T10:00:00.000Z',
+        after_id: '10',
+      }).success,
+    ).toBe(false);
+    expect(
+      SearchListingsQuerySchema.safeParse({
+        sort_by: 'rating',
+        after_rating: '6',
+        after_published_at: '2026-12-01T10:00:00.000Z',
+        after_id: '10',
+      }).success,
+    ).toBe(false);
+    expect(
+      SearchListingsQuerySchema.safeParse({
+        sort_by: 'rating',
+        after_published_at: '2026-12-01T10:00:00.000Z',
+        after_id: '10',
+      }).success,
+    ).toBe(false);
+    expect(
+      SearchListingsQuerySchema.safeParse({
+        sort_by: 'rating',
+        after_rating: '4.2',
+      }).success,
+    ).toBe(false);
+    expect(
+      SearchListingsQuerySchema.safeParse({
+        after_rating: '4.2',
+        after_published_at: '2026-12-01T10:00:00.000Z',
+        after_id: '10',
+      }).success,
+    ).toBe(false);
+    expect(
+      SearchListingsQuerySchema.safeParse({
+        sort_by: 'published_at',
+        after_rating: '4.2',
+        after_published_at: '2026-12-01T10:00:00.000Z',
+        after_id: '10',
+      }).success,
+    ).toBe(false);
+  });
 });

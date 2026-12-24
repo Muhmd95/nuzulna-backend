@@ -7,8 +7,11 @@ import {
 } from '../../../../../generated/prisma/enums.js';
 import {
   KeysetAfterIdField,
+  KeysetAfterRatingField,
+  KeysetCursorRatingField,
   KeysetLimitSchema,
   PositiveNumericIdSchema,
+  SortDirectionSchema,
   createKeysetTimestampField,
   hasCompleteCursorPair,
   keysetCursorPairError,
@@ -96,6 +99,25 @@ export const SearchListingsQuerySchema = z
       .max(50, 'min_bathrooms must be at most 50.')
       .optional()
       .describe('Optional minimum apartment bathroom count (inclusive)'),
+    min_rating: z.coerce
+      .number()
+      .min(0, 'min_rating cannot be negative.')
+      .max(5, 'min_rating must be at most 5.')
+      .optional()
+      .describe('Optional minimum apartment rating (0.00-5.00, inclusive)'),
+    max_rating: z.coerce
+      .number()
+      .min(0, 'max_rating cannot be negative.')
+      .max(5, 'max_rating must be at most 5.')
+      .optional()
+      .describe('Optional maximum apartment rating (0.00-5.00, inclusive)'),
+    sort_by: z
+      .enum(['published_at', 'rating'])
+      .optional()
+      .describe(
+        "Sort field ('published_at' or 'rating'; defaults to 'published_at')",
+      ),
+    sort_dir: SortDirectionSchema.optional(),
     q: filterTextSchema(150, 'Search query')
       .optional()
       .describe(
@@ -103,6 +125,7 @@ export const SearchListingsQuerySchema = z
       ),
     after_published_at: createKeysetTimestampField('after_published_at'),
     after_id: KeysetAfterIdField,
+    after_rating: KeysetAfterRatingField,
     limit: KeysetLimitSchema,
   })
   .refine(
@@ -117,6 +140,34 @@ export const SearchListingsQuerySchema = z
     {
       message: 'min_rent must be less than or equal to max_rent.',
       path: ['max_rent'],
+    },
+  )
+  .refine(
+    (query) =>
+      query.min_rating === undefined ||
+      query.max_rating === undefined ||
+      query.min_rating <= query.max_rating,
+    {
+      message: 'min_rating must be less than or equal to max_rating.',
+      path: ['max_rating'],
+    },
+  )
+  .refine(
+    (query) =>
+      query.sort_by !== 'rating' ||
+      (query.after_published_at !== undefined) ===
+        (query.after_rating !== undefined),
+    {
+      message:
+        'after_rating, after_published_at, and after_id must be provided together when sort_by is rating.',
+      path: ['after_rating'],
+    },
+  )
+  .refine(
+    (query) => query.sort_by === 'rating' || query.after_rating === undefined,
+    {
+      message: 'after_rating can only be provided when sort_by is rating.',
+      path: ['after_rating'],
     },
   );
 
@@ -136,6 +187,7 @@ export const SearchPublishedCursorSchema = z.object({
   after_id: z
     .string()
     .describe('Cursor listing ID tie-breaker for the next page'),
+  after_rating: KeysetCursorRatingField,
 });
 
 export const SearchListingPhotoSchema = z.object({
