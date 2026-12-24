@@ -43,13 +43,11 @@
   <img src="docs/archify/nuzulna-backend-system-architecture.svg" alt="Nuzulna Backend System Architecture" width="100%" />
 </a>
 
-<details>
-<summary><strong>Module Dependency Architecture</strong> (click to expand — interactive view available)</summary>
+<summary><strong>Module Dependency Architecture</strong></summary>
 <br />
 <a href="https://muhmd95.github.io/nuzulna-backend/diagrams/nuzulna-module-boundaries.html">
   <img src="docs/archify/nuzulna-module-dependency-architecture.svg" alt="Nuzulna Module Dependency Architecture" width="100%" />
 </a>
-</details>
 
 <details>
 <summary><strong>Protected Request, Guard Chain &amp; Notification Flow</strong> (click to expand — interactive view available)</summary>
