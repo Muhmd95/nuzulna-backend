@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "c1a69cb6-46a2-4946-9edb-08a226f4543a",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "E:\\Database project\\nuzulna-backend\\.archify\\nuzulna-backend-20261224-2039\\nuzulna-module-boundaries.candidate.json",
+  "output": "E:\\Database project\\nuzulna-backend\\.archify\\nuzulna-backend-20261224-2039\\nuzulna-module-boundaries.html",
+  "specification": {
+    "sha256": "cfcde38d4348e0f32fa0c0fbc3de4e897f43125ba63edcf42e614322627b65bb",
+    "bytes": 8909
+  },
+  "artifact": {
+    "sha256": "45058ace9163f041f112a0abcc4d85c276556aea8fb0bc1d02e24c22719935e7",
+    "bytes": 1253179
+  }
+}

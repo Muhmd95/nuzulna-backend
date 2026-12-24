@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "4690194b-7231-41f9-8dba-756b898461af",
+  "status": "current",
+  "command": "deliver",
+  "type": "lifecycle",
+  "input": "E:\\Database project\\nuzulna-backend\\.archify\\nuzulna-backend-20261224-2039\\nuzulna-rental-application.candidate.json",
+  "output": "E:\\Database project\\nuzulna-backend\\.archify\\nuzulna-backend-20261224-2039\\nuzulna-rental-application.html",
+  "specification": {
+    "sha256": "d0ee1afea94cefcd65767ab6b1a56600d81b370f89b204b6285a866ac6d588e2",
+    "bytes": 5149
+  },
+  "artifact": {
+    "sha256": "3a7aa1c07936f303643583fdee3d8257cfce407665549e1d32c54eeaef433c74",
+    "bytes": 1211676
+  }
+}

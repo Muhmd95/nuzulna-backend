@@ -1,0 +1,333 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Nuzulna Backend System Architecture",
+    "locale": "en",
+    "output": ".archify/nuzulna-backend-20261224-2039/nuzulna-system-overview.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Muhmd95/nuzulna-backend.git",
+      "provider": "github",
+      "revision": "fb261cafc7598cf54c00aeac1828d746ac468baf"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "clients",
+      "type": "frontend",
+      "label": "Web & Mobile Clients",
+      "sublabel": "REST + Ably subscribe",
+      "sources": [
+        { "path": "src/platform/http/configure-http.ts", "line": 15, "end_line": 31 }
+      ],
+      "detail": "Credentialed CORS browser clients call /api/v1 with Bearer tokens and X-Request-Id, and subscribe to private user channels on Ably."
+    },
+    {
+      "id": "cron",
+      "type": "cloud",
+      "label": "Vercel Cron",
+      "sublabel": "Daily 03:00 UTC purge",
+      "tag": "scheduled",
+      "sources": [
+        { "path": "vercel.json", "line": 7, "end_line": 12 },
+        { "path": "src/modules/identity/internal/auth/auth.controller.ts", "line": 656, "end_line": 677 }
+      ],
+      "detail": "Invokes GET /api/v1/internal/cron/purge-pending-users daily at 03:00 UTC with Bearer CRON_SECRET."
+    },
+    {
+      "id": "pipeline",
+      "type": "security",
+      "label": "HTTP & Guard Pipeline",
+      "sublabel": "JWT → Throttle → Roles",
+      "tag": "global",
+      "sources": [
+        { "path": "src/app.module.ts", "line": 55, "end_line": 72 },
+        { "path": "src/platform/http/http.module.ts", "line": 6, "end_line": 18 }
+      ],
+      "detail": "Registers global JwtAuthGuard, AppThrottlerGuard, RolesGuard, ZodValidationPipe, and GlobalExceptionFilter across all /api/v1 routes.",
+      "drilldowns": [
+        {
+          "href": "nuzulna-request-lifecycle.html",
+          "label": "Request & guard sequence",
+          "diagram_type": "sequence"
+        }
+      ]
+    },
+    {
+      "id": "modules",
+      "type": "backend",
+      "label": "Domain Modules",
+      "sublabel": "7 live, 2 scaffolded",
+      "tag": "193 routes",
+      "sources": [
+        { "path": "src/app.module.ts", "line": 42, "end_line": 51 },
+        { "path": "test/support/module-boundaries.ts", "line": 9, "end_line": 27 }
+      ],
+      "detail": "Vertical-slice modules: Identity (28), Admin (24), Operations (17), Properties (48), Discovery (15), Rentals (45), and Reviews (16) are live; Communication and Maintenance have 0 handlers. AppController adds /health (1) and NotificationsController adds 5 platform routes.",
+      "drilldowns": [
+        {
+          "href": "nuzulna-module-boundaries.html",
+          "label": "Module dependency DAG",
+          "diagram_type": "architecture"
+        },
+        {
+          "href": "nuzulna-rental-application.html",
+          "label": "Rental application lifecycle",
+          "diagram_type": "lifecycle"
+        }
+      ]
+    },
+    {
+      "id": "events",
+      "type": "messagebus",
+      "label": "EventEmitter2 Bus",
+      "sublabel": "In-process async events",
+      "tag": "notifications",
+      "sources": [
+        { "path": "src/platform/notifications/notification-event.publisher.ts", "line": 16, "end_line": 36 },
+        { "path": "src/platform/notifications/notifications.listener.ts", "line": 21, "end_line": 26 }
+      ],
+      "detail": "NotificationEventPublisher awaits emitAsync listeners inside a catch block so notification failures never abort business mutations."
+    },
+    {
+      "id": "notifications",
+      "type": "backend",
+      "label": "Notifications Service",
+      "sublabel": "REST + token minting",
+      "tag": "5 routes",
+      "sources": [
+        { "path": "src/platform/notifications/notifications.controller.ts", "line": 34, "end_line": 95 },
+        { "path": "src/platform/notifications/notifications-realtime.service.ts", "line": 32, "end_line": 80 }
+      ],
+      "detail": "Persists in-app notifications, serves keyset-paginated REST endpoints, and mints subscribe-only Ably TokenRequests via Ably.Rest."
+    },
+    {
+      "id": "prisma",
+      "type": "backend",
+      "label": "PrismaService",
+      "sublabel": "pg.Pool + PrismaPg",
+      "sources": [
+        { "path": "src/platform/database/prisma.service.ts", "line": 9, "end_line": 32 }
+      ],
+      "detail": "Connects PrismaClient to PostgreSQL through PrismaPg and pg.Pool with graceful shutdown in onModuleDestroy."
+    },
+    {
+      "id": "telemetry",
+      "type": "backend",
+      "label": "Telemetry & Logging",
+      "sublabel": "OTel SDK + Pino HTTP",
+      "sources": [
+        { "path": "src/platform/telemetry/tracer.ts", "line": 14, "end_line": 71 },
+        { "path": "src/platform/logger/logger.module.ts", "line": 135, "end_line": 260 }
+      ],
+      "detail": "Initializes NodeSDK before NestFactory and correlates W3C traceId/spanId in structured Pino logs with secret redaction."
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "34 models, 2 views",
+      "tag": "primary",
+      "sources": [
+        { "path": "prisma/schema.prisma", "line": 16, "end_line": 40 },
+        { "path": "prisma/schema.prisma", "line": 868, "end_line": 888 }
+      ],
+      "detail": "Managed via hand-written SQL migrations and Prisma schema introspection covering Identity, Properties, Operations, Discovery, Rentals, Reviews, and Notifications."
+    },
+    {
+      "id": "ably",
+      "type": "external",
+      "label": "Ably Realtime",
+      "sublabel": "Stateless REST publish",
+      "sources": [
+        { "path": "src/platform/notifications/notifications-realtime.service.ts", "line": 109, "end_line": 152 }
+      ],
+      "detail": "Receives notification.created, notification.read, and notifications.read_all over Ably.Rest (no persistent socket in serverless mode)."
+    },
+    {
+      "id": "cloudinary",
+      "type": "external",
+      "label": "Cloudinary CDN",
+      "sublabel": "WebP image storage",
+      "sources": [
+        { "path": "src/platform/cloudinary/cloudinary.service.ts", "line": 42, "end_line": 104 }
+      ],
+      "detail": "Streams validated Multer memory buffers directly via upload_stream (converting uploads to WebP by default) and handles batch deletion with rollback."
+    },
+    {
+      "id": "smtp",
+      "type": "external",
+      "label": "SMTP Mailer",
+      "sublabel": "Nodemailer dispatch",
+      "sources": [
+        { "path": "src/platform/mailer/mailer.service.ts", "line": 14, "end_line": 70 }
+      ],
+      "detail": "Sends verification and password-reset emails via SMTP; skips silently in non-production when MAIL_HOST is unset."
+    },
+    {
+      "id": "google",
+      "type": "external",
+      "label": "Google OAuth",
+      "sublabel": "ID token JWKS verify",
+      "sources": [
+        { "path": "src/modules/identity/internal/auth/ports/oauth-identity-verifier.port.ts", "line": 48, "end_line": 100 }
+      ],
+      "detail": "Verifies Google ID tokens (signature, audience, issuer, verified email, constant-time nonce match) via google-auth-library."
+    },
+    {
+      "id": "otlp",
+      "type": "external",
+      "label": "OTLP Collector",
+      "sublabel": "Optional HTTP traces",
+      "sources": [
+        { "path": "src/platform/telemetry/tracer.ts", "line": 36, "end_line": 58 }
+      ],
+      "detail": "Exports spans to OTEL_EXPORTER_OTLP_ENDPOINT when set; falls back to ConsoleSpanExporter or InMemorySpanExporter locally and disables export on Vercel without an endpoint."
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Nuzulna NestJS Modular Monolith (Vercel / Node.js 24)",
+      "wraps": ["pipeline", "modules", "events", "notifications", "prisma", "telemetry"]
+    }
+  ],
+  "connections": [
+    {
+      "from": "clients",
+      "to": "pipeline",
+      "label": "HTTPS /api/v1",
+      "variant": "emphasis",
+      "citations": [{ "path": "src/platform/http/configure-http.ts", "line": 15, "end_line": 31 }]
+    },
+    {
+      "from": "cron",
+      "to": "pipeline",
+      "label": "CRON_SECRET",
+      "variant": "security",
+      "citations": [
+        { "path": "vercel.json", "line": 7, "end_line": 12 },
+        { "path": "src/modules/identity/internal/auth/auth.controller.ts", "line": 656, "end_line": 677 }
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "modules",
+      "label": "authorized request",
+      "variant": "emphasis",
+      "citations": [{ "path": "src/app.module.ts", "line": 55, "end_line": 72 }]
+    },
+    {
+      "from": "pipeline",
+      "to": "prisma",
+      "label": "live role check",
+      "variant": "security",
+      "detail": "RolesGuard checks admin, moderator, and staff rows live in PostgreSQL after JWT verification.",
+      "citations": [{ "path": "src/modules/identity/internal/auth/guards/roles.guard.ts", "line": 89, "end_line": 144 }]
+    },
+    {
+      "from": "modules",
+      "to": "prisma",
+      "label": "queries & tx",
+      "variant": "emphasis",
+      "citations": [{ "path": "src/platform/database/prisma.service.ts", "line": 9, "end_line": 27 }]
+    },
+    {
+      "from": "modules",
+      "to": "events",
+      "label": "emitAsync",
+      "variant": "dashed",
+      "citations": [{ "path": "src/platform/notifications/notification-event.publisher.ts", "line": 24, "end_line": 35 }]
+    },
+    {
+      "from": "events",
+      "to": "notifications",
+      "label": "@OnEvent",
+      "variant": "dashed",
+      "citations": [{ "path": "src/platform/notifications/notifications.listener.ts", "line": 21, "end_line": 39 }]
+    },
+    {
+      "from": "notifications",
+      "to": "prisma",
+      "label": "persist rows",
+      "citations": [{ "path": "src/platform/notifications/notifications.service.ts", "line": 142, "end_line": 152 }]
+    },
+    {
+      "from": "notifications",
+      "to": "ably",
+      "label": "Ably.Rest publish",
+      "variant": "dashed",
+      "citations": [{ "path": "src/platform/notifications/notifications-realtime.service.ts", "line": 129, "end_line": 135 }]
+    },
+    {
+      "from": "ably",
+      "to": "clients",
+      "label": "push event",
+      "variant": "dashed",
+      "citations": [{ "path": "src/platform/notifications/notifications-realtime.service.ts", "line": 57, "end_line": 62 }]
+    },
+    {
+      "from": "prisma",
+      "to": "postgres",
+      "label": "TCP / pg.Pool",
+      "variant": "emphasis",
+      "citations": [{ "path": "src/platform/database/prisma.service.ts", "line": 17, "end_line": 25 }]
+    },
+    {
+      "from": "modules",
+      "to": "cloudinary",
+      "label": "upload_stream",
+      "citations": [{ "path": "src/platform/cloudinary/cloudinary.service.ts", "line": 79, "end_line": 89 }]
+    },
+    {
+      "from": "modules",
+      "to": "smtp",
+      "label": "SMTP mail",
+      "citations": [{ "path": "src/platform/mailer/mailer.service.ts", "line": 53, "end_line": 60 }]
+    },
+    {
+      "from": "modules",
+      "to": "google",
+      "label": "verifyIdToken",
+      "variant": "security",
+      "citations": [{ "path": "src/modules/identity/internal/auth/ports/oauth-identity-verifier.port.ts", "line": 71, "end_line": 76 }]
+    },
+    {
+      "from": "telemetry",
+      "to": "otlp",
+      "label": "OTLP / HTTP",
+      "variant": "dashed",
+      "citations": [{ "path": "src/platform/telemetry/tracer.ts", "line": 36, "end_line": 46 }]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Code vs README Status",
+      "items": [
+        "199 total route handlers exist in source (193 in 7 live domain modules, 5 notifications, 1 health).",
+        "Communication and Maintenance remain empty scaffolds (0 route handlers)."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Serverless Constraints",
+      "items": [
+        "AppThrottlerGuard stores hit buckets in an in-process Map; limits are per instance, not globally shared.",
+        "Notifications use Ably.Rest and local HMAC TokenRequests instead of persistent server WebSockets."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Drill-Down Diagrams",
+      "items": [
+        "Click Domain Modules for the enforced module dependency DAG and rental application lifecycle.",
+        "Click HTTP & Guard Pipeline for the full protected request and notification sequence."
+      ]
+    }
+  ]
+}

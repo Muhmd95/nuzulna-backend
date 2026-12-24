@@ -1,0 +1,142 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Rental Application Lifecycle",
+    "locale": "en",
+    "output": ".archify/nuzulna-backend-20261224-2039/nuzulna-rental-application.html",
+    "quality_profile": "showcase",
+    "parentHref": "nuzulna-system-overview.html",
+    "repository": {
+      "url": "https://github.com/Muhmd95/nuzulna-backend.git",
+      "provider": "github",
+      "revision": "fb261cafc7598cf54c00aeac1828d746ac468baf"
+    }
+  },
+  "mainPath": ["pending", "landlord_approved", "approved"],
+  "states": [
+    {
+      "id": "pending",
+      "type": "start",
+      "label": "Pending",
+      "sublabel": "submitted by tenant",
+      "tag": "availability checked",
+      "step": "01",
+      "sources": [
+        { "path": "src/modules/rentals/internal/applications/rental-applications.controller.ts", "line": 53, "end_line": 75 },
+        { "path": "prisma/schema.prisma", "line": 805, "end_line": 811 }
+      ]
+    },
+    {
+      "id": "landlord_approved",
+      "type": "waiting",
+      "label": "Landlord Approved",
+      "sublabel": "in moderation queue",
+      "tag": "assignable",
+      "step": "02",
+      "sources": [
+        { "path": "src/modules/rentals/internal/applications/rental-applications.controller.ts", "line": 166, "end_line": 185 },
+        { "path": "src/modules/rentals/internal/applications/rental-applications.controller.ts", "line": 226, "end_line": 248 }
+      ]
+    },
+    {
+      "id": "approved",
+      "type": "success",
+      "label": "Approved",
+      "sublabel": "active contract created",
+      "tag": "terminal",
+      "step": "03",
+      "sources": [
+        { "path": "src/modules/rentals/internal/applications/rental-applications.service.ts", "line": 386, "end_line": 462 }
+      ]
+    },
+    {
+      "id": "refused",
+      "type": "failure",
+      "label": "Refused",
+      "sublabel": "by landlord or staff",
+      "tag": "terminal",
+      "sources": [
+        { "path": "src/modules/rentals/internal/applications/rental-applications.controller.ts", "line": 186, "end_line": 200 },
+        { "path": "src/modules/rentals/internal/applications/rental-applications.service.ts", "line": 464, "end_line": 519 }
+      ]
+    },
+    {
+      "id": "withdrawn",
+      "type": "neutral",
+      "label": "Withdrawn",
+      "sublabel": "cancelled by tenant",
+      "tag": "terminal",
+      "sources": [
+        { "path": "src/modules/rentals/internal/applications/rental-applications.controller.ts", "line": 120, "end_line": 141 }
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "id": "pending-landlord-approved",
+      "from": "pending",
+      "to": "landlord_approved",
+      "label": "landlord approves",
+      "variant": "emphasis",
+      "citations": [{ "path": "src/modules/rentals/internal/applications/rental-applications.controller.ts", "line": 166, "end_line": 185 }]
+    },
+    {
+      "id": "landlord-approved-approved",
+      "from": "landlord_approved",
+      "to": "approved",
+      "label": "staff approves + creates contract",
+      "variant": "emphasis",
+      "citations": [{ "path": "src/modules/rentals/internal/applications/rental-applications.service.ts", "line": 411, "end_line": 454 }]
+    },
+    {
+      "id": "pending-refused",
+      "from": "pending",
+      "to": "refused",
+      "label": "landlord refuses",
+      "variant": "security",
+      "citations": [{ "path": "src/modules/rentals/internal/applications/rental-applications.controller.ts", "line": 186, "end_line": 200 }]
+    },
+    {
+      "id": "landlord-approved-refused",
+      "from": "landlord_approved",
+      "to": "refused",
+      "label": "staff/mod refuses",
+      "variant": "security",
+      "citations": [{ "path": "src/modules/rentals/internal/applications/rental-applications.service.ts", "line": 464, "end_line": 484 }]
+    },
+    {
+      "id": "pending-withdrawn",
+      "from": "pending",
+      "to": "withdrawn",
+      "label": "tenant withdraws",
+      "citations": [{ "path": "src/modules/rentals/internal/applications/rental-applications.controller.ts", "line": 120, "end_line": 141 }]
+    },
+    {
+      "id": "landlord-approved-withdrawn",
+      "from": "landlord_approved",
+      "to": "withdrawn",
+      "label": "tenant withdraws",
+      "note": "Cancels any linked staff assignment",
+      "citations": [{ "path": "src/modules/rentals/internal/applications/rental-applications.service.ts", "line": 183, "end_line": 195 }]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Two-Stage Approval & Dispatch",
+      "items": [
+        "Submission verifies the listing is published, not owned by the caller, and available for the requested dates.",
+        "Moderators/admins assign landlord_approved rows to office staff (concern_code = application) before final review."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Side Effects & Downstream State",
+      "items": [
+        "staffApprove atomically approves the application and creates an active contract, then emits CONTRACT_CONFIRMED.",
+        "Withdrawals and staff refusals close any linked staff assignment atomically and emit notifications."
+      ]
+    }
+  ]
+}

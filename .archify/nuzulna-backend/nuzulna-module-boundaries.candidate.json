@@ -1,0 +1,272 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Nuzulna Module Dependency Architecture",
+    "locale": "en",
+    "output": ".archify/nuzulna-backend-20261224-2039/nuzulna-module-boundaries.html",
+    "quality_profile": "showcase",
+    "parentHref": "nuzulna-system-overview.html",
+    "repository": {
+      "url": "https://github.com/Muhmd95/nuzulna-backend.git",
+      "provider": "github",
+      "revision": "fb261cafc7598cf54c00aeac1828d746ac468baf"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "admin",
+      "type": "backend",
+      "label": "Admin",
+      "sublabel": "dashboard, management (24)",
+      "tag": "top layer",
+      "sources": [
+        { "path": "src/modules/admin/admin.module.ts", "line": 1, "end_line": 9 },
+        { "path": "test/support/module-boundaries.ts", "line": 18, "end_line": 26 }
+      ]
+    },
+    {
+      "id": "discovery",
+      "type": "backend",
+      "label": "Discovery",
+      "sublabel": "search, match, posts (15)",
+      "tag": "live",
+      "sources": [
+        { "path": "src/modules/discovery/discovery.module.ts", "line": 1, "end_line": 10 }
+      ]
+    },
+    {
+      "id": "reviews",
+      "type": "backend",
+      "label": "Reviews",
+      "sublabel": "property & people (16)",
+      "tag": "live",
+      "sources": [
+        { "path": "src/modules/reviews/reviews.module.ts", "line": 1, "end_line": 11 }
+      ]
+    },
+    {
+      "id": "rentals",
+      "type": "backend",
+      "label": "Rentals",
+      "sublabel": "apps, viewings, leases (45)",
+      "tag": "live",
+      "sources": [
+        { "path": "src/modules/rentals/rentals.module.ts", "line": 1, "end_line": 18 },
+        { "path": "src/modules/rentals/rentals.facade.ts", "line": 7, "end_line": 52 }
+      ],
+      "drilldowns": [
+        {
+          "href": "nuzulna-rental-application.html",
+          "label": "Rental application lifecycle",
+          "diagram_type": "lifecycle"
+        }
+      ]
+    },
+    {
+      "id": "properties",
+      "type": "backend",
+      "label": "Properties",
+      "sublabel": "inventory, verify, tours (48)",
+      "tag": "live",
+      "sources": [
+        { "path": "src/modules/properties/properties.module.ts", "line": 1, "end_line": 13 },
+        { "path": "src/modules/properties/properties.facade.ts", "line": 20, "end_line": 100 }
+      ]
+    },
+    {
+      "id": "operations",
+      "type": "backend",
+      "label": "Operations",
+      "sublabel": "assignments, schedules (17)",
+      "tag": "live",
+      "sources": [
+        { "path": "src/modules/operations/operations.module.ts", "line": 1, "end_line": 11 },
+        { "path": "src/modules/operations/operations.facade.ts", "line": 12, "end_line": 38 }
+      ]
+    },
+    {
+      "id": "identity",
+      "type": "security",
+      "label": "Identity",
+      "sublabel": "auth, guards, users (28)",
+      "tag": "0 outgoing",
+      "sources": [
+        { "path": "src/modules/identity/identity.module.ts", "line": 1, "end_line": 15 },
+        { "path": "src/modules/identity/identity.facade.ts", "line": 11, "end_line": 35 }
+      ]
+    },
+    {
+      "id": "communication",
+      "type": "external",
+      "label": "Communication",
+      "sublabel": "conversations, messages",
+      "tag": "scaffold (0)",
+      "sources": [
+        { "path": "src/modules/communication/communication.module.ts", "line": 1, "end_line": 11 }
+      ]
+    },
+    {
+      "id": "maintenance",
+      "type": "external",
+      "label": "Maintenance",
+      "sublabel": "requests",
+      "tag": "scaffold (0)",
+      "sources": [
+        { "path": "src/modules/maintenance/maintenance.module.ts", "line": 1, "end_line": 10 }
+      ]
+    },
+    {
+      "id": "platform",
+      "type": "cloud",
+      "label": "Platform & Shared",
+      "sublabel": "db, http, errors, events",
+      "tag": "0 module imports",
+      "sources": [
+        { "path": "test/support/module-boundaries.ts", "line": 101, "end_line": 113 },
+        { "path": "src/platform/notifications/notifications.module.ts", "line": 9, "end_line": 25 }
+      ],
+      "detail": "platform/ and shared/ are forbidden from importing any business module under src/modules/. NotificationsModule is @Global() and consumes EventEmitter2 events."
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Live Business Modules (public/* and *.facade.ts imports only)",
+      "wraps": ["admin", "discovery", "reviews", "rentals", "properties", "operations", "identity"]
+    },
+    {
+      "kind": "security-group",
+      "label": "Empty Scaffolds (policy defined, 0 HTTP routes)",
+      "wraps": ["communication", "maintenance"]
+    }
+  ],
+  "connections": [
+    {
+      "from": "admin",
+      "to": "properties",
+      "label": "PropertiesFacade",
+      "variant": "emphasis",
+      "citations": [{ "path": "src/modules/properties/properties.facade.ts", "line": 79, "end_line": 100 }]
+    },
+    {
+      "from": "admin",
+      "to": "identity",
+      "label": "public/* auth",
+      "citations": [{ "path": "test/support/module-boundaries.ts", "line": 18, "end_line": 26 }]
+    },
+    {
+      "from": "discovery",
+      "to": "properties",
+      "label": "PropertiesFacade",
+      "variant": "emphasis",
+      "citations": [{ "path": "src/modules/properties/properties.facade.ts", "line": 52, "end_line": 64 }]
+    },
+    {
+      "from": "discovery",
+      "to": "identity",
+      "label": "IdentityFacade",
+      "citations": [{ "path": "src/modules/identity/identity.facade.ts", "line": 18, "end_line": 34 }]
+    },
+    {
+      "from": "reviews",
+      "to": "rentals",
+      "label": "RentalsFacade",
+      "variant": "emphasis",
+      "citations": [{ "path": "src/modules/rentals/rentals.facade.ts", "line": 36, "end_line": 51 }]
+    },
+    {
+      "from": "reviews",
+      "to": "properties",
+      "label": "PropertiesFacade",
+      "citations": [{ "path": "src/modules/properties/properties.facade.ts", "line": 66, "end_line": 77 }]
+    },
+    {
+      "from": "reviews",
+      "to": "identity",
+      "label": "IdentityFacade",
+      "citations": [{ "path": "src/modules/identity/identity.facade.ts", "line": 30, "end_line": 34 }]
+    },
+    {
+      "from": "rentals",
+      "to": "properties",
+      "label": "PropertiesFacade",
+      "variant": "emphasis",
+      "citations": [{ "path": "src/modules/properties/properties.facade.ts", "line": 31, "end_line": 50 }]
+    },
+    {
+      "from": "rentals",
+      "to": "operations",
+      "label": "pg-error helper",
+      "variant": "dashed",
+      "citations": [{ "path": "test/support/module-boundaries.ts", "line": 14, "end_line": 14 }]
+    },
+    {
+      "from": "rentals",
+      "to": "identity",
+      "label": "IdentityFacade",
+      "citations": [{ "path": "src/modules/rentals/internal/applications/rental-applications.service.ts", "line": 6, "end_line": 11 }]
+    },
+    {
+      "from": "properties",
+      "to": "operations",
+      "label": "pg-error helper",
+      "variant": "dashed",
+      "citations": [{ "path": "test/support/module-boundaries.ts", "line": 13, "end_line": 13 }]
+    },
+    {
+      "from": "properties",
+      "to": "identity",
+      "label": "public/* auth",
+      "citations": [{ "path": "test/support/module-boundaries.ts", "line": 13, "end_line": 13 }]
+    },
+    {
+      "from": "operations",
+      "to": "identity",
+      "label": "public/* auth",
+      "citations": [{ "path": "test/support/module-boundaries.ts", "line": 12, "end_line": 12 }]
+    },
+    {
+      "from": "communication",
+      "to": "identity",
+      "label": "policy only",
+      "variant": "dashed",
+      "citations": [{ "path": "test/support/module-boundaries.ts", "line": 17, "end_line": 17 }]
+    },
+    {
+      "from": "maintenance",
+      "to": "rentals",
+      "label": "policy only",
+      "variant": "dashed",
+      "citations": [{ "path": "test/support/module-boundaries.ts", "line": 18, "end_line": 18 }]
+    },
+    {
+      "from": "rentals",
+      "to": "platform",
+      "label": "events / DB",
+      "variant": "dashed",
+      "citations": [{ "path": "src/modules/rentals/internal/applications/rental-applications.service.ts", "line": 3, "end_line": 5 }]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Boundary Rules (AST-tested)",
+      "items": [
+        "Cross-module imports may only target <module>.module.ts, <module>.facade.ts, or public/*.",
+        "Zero cycles allowed; identity has 0 outgoing dependencies; platform/ and shared/ never import modules/."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Allowed vs Observed Imports",
+      "items": [
+        "Only observed cross-module imports are drawn as solid arrows; dashed scaffold edges reflect allowedDependencies.",
+        "Discovery is allowed to import Rentals, and Admin may import Operations/Rentals/Discovery/Reviews, though those code imports are not present yet."
+      ]
+    }
+  ]
+}
